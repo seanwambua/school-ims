@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FilePlus, PackageOpen, ShoppingCart, TrendingUp, AlertTriangle } from "lucide-react";
+import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 export default function DashboardPage() {
@@ -13,7 +13,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8">
+    <>
       <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-8">
@@ -116,7 +116,7 @@ export default function DashboardPage() {
        </div>
        */}
 
-    </div>
+    </>
   );
 }
 

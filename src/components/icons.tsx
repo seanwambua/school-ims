@@ -1,6 +1,12 @@
 import {
   LucideProps,
   Package, // Example inventory icon
+  PanelLeft, // Icon for sidebar trigger
+  LayoutDashboard,
+  FileText,
+  Truck,
+  BarChart,
+  Settings,
   // Add other icons from lucide-react as needed
 } from "lucide-react";
 
@@ -26,6 +32,13 @@ const Logo = (props: LucideProps) => (
 export const Icons = {
   logo: Logo,
   inventory: Package,
+  panelLeft: PanelLeft,
+  dashboard: LayoutDashboard,
+  requisitions: FileText,
+  issuance: Truck,
+  purchaseOrders: FileText, // Consider ShoppingCart icon if available and distinct
+  reports: BarChart,
+  settings: Settings,
   // Add other icon mappings here
 };
 
