@@ -1,16 +1,11 @@
+
+'use client'; // Add 'use client' because we need state for pagination
+
+import * as React from 'react'; // Import React
 import Link from 'next/link';
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2 } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -19,74 +14,30 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Item, StorageLocation } from "@/lib/types"; // Import the Item and StorageLocation types
+import type { Item, StorageLocation } from "@/lib/types";
+import InventoryItemsTable from '@/components/inventory-items-table'; // Import the new component
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
-// Mock data based on the Item type with location
-const mockInventoryItems: Item[] = [
-  {
-    id: "item-001",
-    name: "A4 Exercise Books",
-    category: "Stationery",
-    quantity: 150,
-    unit: "pieces",
-    reorderPoint: 50,
-    location: "Main Store - Shelf A1",
-    lastUpdated: new Date("2024-07-20T10:00:00Z"),
-    supplier: "Kasuku Paper Ltd",
-  },
-  {
-    id: "item-002",
-    name: "Blue Ballpoint Pens",
-    category: "Stationery",
-    quantity: 300,
-    unit: "pieces",
-    reorderPoint: 100,
-    location: "Main Store - Shelf A2",
-    lastUpdated: new Date("2024-07-21T14:30:00Z"),
-  },
-  {
-    id: "item-003",
-    name: "Whiteboard Markers (Black)",
-    category: "Stationery",
-    quantity: 45, // Below reorder point
-    unit: "pieces",
-    reorderPoint: 50,
-    location: "Staff Room Cabinet",
-    lastUpdated: new Date("2024-07-15T09:15:00Z"),
-    supplier: "OfficeMart",
-  },
-  {
-    id: "item-004",
-    name: "Hand Soap",
-    category: "Cleaning Supplies",
-    quantity: 25,
-    unit: "liters",
-    reorderPoint: 10,
-    location: "Cleaning Closet",
-    lastUpdated: new Date("2024-07-22T11:00:00Z"),
-  },
-  {
-    id: "item-005",
-    name: "Projector Lamp",
-    category: "IT Equipment",
-    quantity: 5,
-    unit: "pieces",
-    reorderPoint: 2,
-    location: "IT Office",
-    lastUpdated: new Date("2024-06-30T16:45:00Z"),
-    supplier: "TechGadgets Inc.",
-  },
-  {
-    id: "item-006",
-    name: "Stapler",
-    category: "Stationery",
-    quantity: 20,
-    unit: "pieces",
-    reorderPoint: 5,
-    location: "Admin Office Desk",
-    lastUpdated: new Date("2024-07-18T08:00:00Z"),
-  },
-];
+// Mock data (assuming it could be larger)
+const mockInventoryItems: Item[] = Array.from({ length: 105 }, (_, i) => ({ // Generate 105 items for testing pagination
+  id: `item-${String(i + 1).padStart(3, '0')}`,
+  name: `Item Name ${i + 1}`,
+  category: i % 3 === 0 ? "Stationery" : i % 3 === 1 ? "Cleaning Supplies" : "IT Equipment",
+  quantity: Math.floor(Math.random() * 200) + 1,
+  unit: "pieces",
+  reorderPoint: 50,
+  location: `Shelf ${String.fromCharCode(65 + (i % 5))}${Math.ceil((i + 1) / 5)}`,
+  lastUpdated: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000), // Random date in last 30 days
+  supplier: `Supplier ${String.fromCharCode(65 + (i % 4))}`,
+}));
+
 
 // Mock data for Storage Locations
 const mockStorageLocations: StorageLocation[] = [
@@ -98,12 +49,30 @@ const mockStorageLocations: StorageLocation[] = [
     { id: "loc-006", name: "Admin Office Desk", description: "Common office supplies" },
 ];
 
-// TODO: Implement Add/Edit/Delete functionality for locations (e.g., using Dialogs)
-
+const ITEMS_PER_PAGE = 10; // Number of items to show per page
 
 export default function InventoryPage() {
-  const items = mockInventoryItems; // Use mock data for now
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const items = mockInventoryItems; // Use mock data
   const locations = mockStorageLocations; // Use mock data for now
+
+  // Calculate pagination
+  const totalPages = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const endIndex = startIndex + ITEMS_PER_PAGE;
+  const currentItems = items.slice(startIndex, endIndex);
+
+  const handlePreviousPage = () => {
+    setCurrentPage((prev) => Math.max(prev - 1, 1));
+  };
+
+  const handleNextPage = () => {
+    setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+  };
+
+
+  // TODO: Implement Add/Edit/Delete functionality for locations (e.g., using Dialogs)
+  // TODO: Implement Add/Edit/Delete functionality for items
 
   return (
     <>
@@ -119,85 +88,42 @@ export default function InventoryPage() {
       {/* TODO: Add Filters/Search Bar here */}
       {/* <div className="mb-4">...</div> */}
 
-      {/* Inventory Items Table */}
+      {/* Inventory Items Table Section */}
       <Card className="mb-8">
         <CardHeader>
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>List of all items currently in stock.</CardDescription>
         </CardHeader>
         <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden md:table-cell">Category</TableHead>
-                  <TableHead>Quantity</TableHead>
-                  <TableHead className="hidden sm:table-cell">Unit</TableHead>
-                  <TableHead className="hidden md:table-cell">Location</TableHead> {/* Added Location Header */}
-                  <TableHead className="hidden lg:table-cell">Reorder Point</TableHead>
-                  <TableHead className="hidden xl:table-cell">Last Updated</TableHead> {/* Changed breakpoint */}
-                  <TableHead>Status</TableHead>
-                  <TableHead><span className="sr-only">Actions</span></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.length > 0 ? (
-                  items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="font-medium">{item.name}</TableCell>
-                      <TableCell className="hidden md:table-cell">{item.category}</TableCell>
-                      <TableCell>{item.quantity}</TableCell>
-                      <TableCell className="hidden sm:table-cell">{item.unit}</TableCell>
-                      <TableCell className="hidden md:table-cell">{item.location ?? 'N/A'}</TableCell> {/* Added Location Cell */}
-                      <TableCell className="hidden lg:table-cell">{item.reorderPoint}</TableCell>
-                      <TableCell className="hidden xl:table-cell"> {/* Changed breakpoint */}
-                        {item.lastUpdated.toLocaleDateString()}
-                      </TableCell>
-                      <TableCell>
-                        {item.quantity <= item.reorderPoint ? (
-                          <Badge variant="destructive">Low Stock</Badge>
-                        ) : (
-                          <Badge variant="secondary">In Stock</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button aria-haspopup="true" size="icon" variant="ghost">
-                              <MoreHorizontal className="h-4 w-4" />
-                              <span className="sr-only">Toggle menu</span>
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                             <DropdownMenuItem>
-                                <FileEdit className="mr-2 h-4 w-4" />
-                                Edit
-                             </DropdownMenuItem>
-                            <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={9} className="h-24 text-center"> {/* Updated colSpan */}
-                      No inventory items found.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+            <InventoryItemsTable items={currentItems} />
+             {/* Pagination Controls */}
+             {totalPages > 1 && (
+                <div className="flex items-center justify-end space-x-2 pt-4">
+                    <span className="text-sm text-muted-foreground">
+                        Page {currentPage} of {totalPages}
+                    </span>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handlePreviousPage}
+                        disabled={currentPage === 1}
+                    >
+                        <ChevronLeft className="h-4 w-4 mr-1" />
+                        Previous
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleNextPage}
+                        disabled={currentPage === totalPages}
+                    >
+                        Next
+                        <ChevronRight className="h-4 w-4 ml-1" />
+                    </Button>
+                </div>
+             )}
         </CardContent>
       </Card>
-
-
-       {/* TODO: Add Pagination if needed */}
-       {/* <div className="mt-4">...</div> */}
 
 
       {/* Storage Locations Section */}
@@ -216,7 +142,7 @@ export default function InventoryPage() {
                      <TableHeader>
                          <TableRow>
                              <TableHead>Name</TableHead>
-                             <TableHead>Description</TableHead>
+                             <TableHead className="hidden sm:table-cell">Description</TableHead>
                              <TableHead><span className="sr-only">Actions</span></TableHead>
                          </TableRow>
                      </TableHeader>
@@ -225,7 +151,7 @@ export default function InventoryPage() {
                             locations.map((location) => (
                                 <TableRow key={location.id}>
                                     <TableCell className="font-medium">{location.name}</TableCell>
-                                    <TableCell>{location.description ?? '-'}</TableCell>
+                                    <TableCell className="hidden sm:table-cell">{location.description ?? '-'}</TableCell>
                                     <TableCell className="text-right">
                                          <DropdownMenu>
                                              <DropdownMenuTrigger asChild>
@@ -258,6 +184,7 @@ export default function InventoryPage() {
                          )}
                      </TableBody>
                  </Table>
+                 {/* Consider adding pagination for locations if needed */}
             </CardContent>
        </Card>
 
