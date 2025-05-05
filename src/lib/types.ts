@@ -1,12 +1,12 @@
 export interface Item {
   id: string;
   name: string;
-  description?: string;
+  description?: string; // Make optional
   category: string; // e.g., Stationery, Cleaning Supplies, IT Equipment
   quantity: number;
   unit: string; // e.g., pieces, boxes, reams, liters
   reorderPoint: number;
-  supplier?: string; // Optional: preferred supplier
+  supplier?: string; // Make optional
   lastUpdated: Date;
 }
 
