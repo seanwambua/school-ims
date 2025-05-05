@@ -1,3 +1,4 @@
+
 import {
   LucideProps,
   Package, // Example inventory icon
@@ -7,6 +8,7 @@ import {
   Truck,
   BarChart,
   Settings,
+  ShoppingCart, // Added ShoppingCart
   // Add other icons from lucide-react as needed
 } from "lucide-react";
 
@@ -36,7 +38,7 @@ export const Icons = {
   dashboard: LayoutDashboard,
   requisitions: FileText,
   issuance: Truck,
-  purchaseOrders: FileText, // Consider ShoppingCart icon if available and distinct
+  purchaseOrders: ShoppingCart, // Updated icon
   reports: BarChart,
   settings: Settings,
   // Add other icon mappings here
