@@ -1,4 +1,9 @@
 import type { NavItem } from '@/lib/types/nav';
+import type { LucideIcon } from 'lucide-react'; // Import LucideIcon type
+
+// Import icons directly for type safety if needed, or rely on mapping in VerticalNav
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings } from 'lucide-react';
+
 
 export type SiteConfig = typeof siteConfig;
 
@@ -9,33 +14,51 @@ export const siteConfig = {
     {
       title: 'Dashboard',
       href: '/',
+      // icon: LayoutDashboard, // Optional: reference icon component directly
     },
     {
       title: 'Inventory',
       href: '/inventory',
+      // icon: Package,
     },
     {
       title: 'Requisitions',
       href: '/requisitions',
+      // icon: FileText,
     },
     {
       title: 'Issuance',
       href: '/issuance',
+      // icon: Truck,
     },
     {
         title: 'Purchase Orders',
         href: '/purchase-orders',
+        // icon: ShoppingCart, // Updated icon reference
     },
     {
       title: 'Reports',
       href: '/reports',
+      // icon: BarChart,
     },
     {
       title: 'Settings',
       href: '/settings', // For managing items, staff, grades etc.
+      // icon: Settings,
     },
   ] satisfies NavItem[],
   links: {
     // Add external links if needed, e.g., github, docs
   },
 };
+
+// Define NavItem type with optional icon
+export interface NavItem {
+  title: string;
+  href?: string;
+  disabled?: boolean;
+  external?: boolean;
+  icon?: LucideIcon; // Allow Lucide icons
+  label?: string;
+  description?: string;
+}

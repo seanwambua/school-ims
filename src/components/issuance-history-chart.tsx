@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from 'recharts';
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts'; // Added ResponsiveContainer
 import {
   ChartContainer,
   ChartTooltip,
@@ -61,29 +61,33 @@ export function IssuanceHistoryChart({ data }: IssuanceHistoryChartProps) {
 
       {/* Render chart based on active tab */}
       <TabsContent value={activePeriod}>
-         <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
-              <BarChart accessibilityLayer data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}> {/* Adjusted margins */}
-                 <CartesianGrid vertical={false} />
-                 <XAxis
-                    dataKey="period"
-                    tickLine={false}
-                    tickMargin={10}
-                    axisLine={false}
-                    // tickFormatter={(value) => value.slice(0, 3)} // Example formatter if needed
-                 />
-                  <YAxis
-                     tickLine={false}
-                     axisLine={false}
-                     tickMargin={8}
-                     // width={30} // Adjust if labels are cut off
-                 />
-                 <ChartTooltip
-                    cursor={false}
-                    content={<ChartTooltipContent indicator="dot" />}
-                 />
-                 {/* <ChartLegend content={<ChartLegendContent />} /> */} {/* Optional: Add legend if needed */}
-                 <Bar dataKey="issues" fill="var(--color-issues)" radius={4} />
-              </BarChart>
+         {/* Use ResponsiveContainer for automatic resizing */}
+         <ChartContainer config={chartConfig} className="h-[250px] sm:h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                  <BarChart accessibilityLayer data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}> {/* Adjusted margins for responsiveness */}
+                     <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                     <XAxis
+                        dataKey="period"
+                        tickLine={false}
+                        tickMargin={10}
+                        axisLine={false}
+                        // tickFormatter={(value) => value.slice(0, 3)} // Example formatter if needed
+                     />
+                      <YAxis
+                         tickLine={false}
+                         axisLine={false}
+                         tickMargin={8}
+                         // width={30} // Adjust if labels are cut off
+                         allowDecimals={false} // Ensure whole numbers on Y-axis
+                     />
+                     <ChartTooltip
+                        cursor={false}
+                        content={<ChartTooltipContent indicator="dot" />}
+                     />
+                     {/* <ChartLegend content={<ChartLegendContent />} /> */} {/* Optional: Add legend if needed */}
+                     <Bar dataKey="issues" fill="var(--color-issues)" radius={4} />
+                  </BarChart>
+              </ResponsiveContainer>
           </ChartContainer>
       </TabsContent>
 

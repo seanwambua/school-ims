@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle } from "lucide-react";
+import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; // Import FileText and Truck
 import Link from "next/link";
 import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; // Import the chart component
 
@@ -42,7 +42,7 @@ export default function DashboardPage() {
       <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-6 md:mb-8">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
@@ -51,7 +51,7 @@ export default function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold text-destructive">{summaryData.lowStockItems}</div>
             <p className="text-xs text-muted-foreground">Items needing reorder</p>
-            <Button variant="outline" size="sm" className="mt-4" asChild>
+            <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/inventory?filter=low_stock">View Items</Link>
             </Button>
           </CardContent>
@@ -64,7 +64,7 @@ export default function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">{summaryData.pendingRequisitions}</div>
             <p className="text-xs text-muted-foreground">Waiting for approval/issuance</p>
-             <Button variant="outline" size="sm" className="mt-4" asChild>
+             <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/requisitions?status=pending">View Requisitions</Link>
             </Button>
           </CardContent>
@@ -77,7 +77,7 @@ export default function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">{summaryData.pendingPOs}</div>
             <p className="text-xs text-muted-foreground">Awaiting approval or order</p>
-             <Button variant="outline" size="sm" className="mt-4" asChild>
+             <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/purchase-orders?status=pending">View POs</Link>
             </Button>
           </CardContent>
@@ -90,7 +90,7 @@ export default function DashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">{summaryData.impromptuIssuesToday}</div>
             <p className="text-xs text-muted-foreground">Items issued without requisition</p>
-             <Button variant="outline" size="sm" className="mt-4" asChild>
+             <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/issuance?type=impromptu&period=today">View Issues</Link>
             </Button>
           </CardContent>
@@ -98,35 +98,44 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick Actions & Recent Activity - Adjusted grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 mb-8">
-         <Card>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 mb-6 md:mb-8">
+         <Card className="lg:col-span-1">
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-2">
-               <Button asChild>
+            <CardContent className="flex flex-col space-y-2">
+               <Button asChild className="w-full justify-start">
                   <Link href="/requisitions/new"><FilePlus className="mr-2 h-4 w-4" /> New Requisition</Link>
                </Button>
-                <Button variant="secondary" asChild>
+                <Button variant="secondary" asChild className="w-full justify-start">
                   <Link href="/issuance/new"><PackageOpen className="mr-2 h-4 w-4" /> Issue Item</Link>
                </Button>
-               <Button variant="secondary" asChild>
+               <Button variant="secondary" asChild className="w-full justify-start">
                   <Link href="/inventory/add"><ShoppingCart className="mr-2 h-4 w-4" /> Add Stock</Link>
                </Button>
             </CardContent>
          </Card>
-         <Card>
+         <Card className="lg:col-span-2">
             <CardHeader>
                <CardTitle>Recent Activity</CardTitle>
                  <CardDescription>Latest inventory movements.</CardDescription>
             </CardHeader>
             <CardContent>
                {/* Placeholder for recent activity feed */}
-               <ul className="space-y-2 text-sm text-muted-foreground">
-                  <li>Item 'Notebooks' stock updated (+50).</li>
-                  <li>Requisition #REQ-012 approved.</li>
-                  <li>Item 'Pens' issued (10 units) to Grade 5.</li>
+               <ul className="space-y-3 text-sm text-muted-foreground">
+                  <li className="flex items-center gap-2">
+                    <span className="bg-green-100 text-green-800 p-1 rounded-full dark:bg-green-900 dark:text-green-300"><PackageOpen className="h-3 w-3"/></span>
+                    <span>Item 'Notebooks' stock updated (+50). <span className="text-xs">(2 hours ago)</span></span>
+                  </li>
+                   <li className="flex items-center gap-2">
+                    <span className="bg-blue-100 text-blue-800 p-1 rounded-full dark:bg-blue-900 dark:text-blue-300"><FileText className="h-3 w-3"/></span>
+                    <span>Requisition #REQ-012 approved. <span className="text-xs">(Yesterday)</span></span>
+                  </li>
+                   <li className="flex items-center gap-2">
+                    <span className="bg-yellow-100 text-yellow-800 p-1 rounded-full dark:bg-yellow-900 dark:text-yellow-300"><Truck className="h-3 w-3"/></span>
+                    <span>Item 'Pens' issued (10 units) to Grade 5. <span className="text-xs">(Yesterday)</span></span>
+                  </li>
                   {/* Add more dynamic items later */}
                 </ul>
                {/* <p className="text-sm text-muted-foreground">No recent activity to display.</p> */}
@@ -135,17 +144,15 @@ export default function DashboardPage() {
       </div>
 
        {/* Issuance History Chart */}
-       <div className="mt-8">
-          <Card>
-             <CardHeader>
-                <CardTitle>Issuance History</CardTitle>
-                <CardDescription>Overview of item issuance over selected periods.</CardDescription>
-             </CardHeader>
-             <CardContent className="pl-2"> {/* Adjusted padding for chart */}
-                <IssuanceHistoryChart data={issuanceData} />
-             </CardContent>
-          </Card>
-       </div>
+       <Card>
+          <CardHeader>
+             <CardTitle>Issuance History</CardTitle>
+             <CardDescription>Overview of item issuance over selected periods.</CardDescription>
+          </CardHeader>
+          <CardContent className="pl-2 pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
+             <IssuanceHistoryChart data={issuanceData} />
+          </CardContent>
+       </Card>
     </>
   );
 }

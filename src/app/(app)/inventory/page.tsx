@@ -76,7 +76,7 @@ export default function InventoryPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-3xl font-bold">Inventory</h1>
         <Button asChild>
           <Link href="/inventory/add"> {/* Assuming an add item page exists */}
@@ -89,7 +89,7 @@ export default function InventoryPage() {
       {/* <div className="mb-4">...</div> */}
 
       {/* Inventory Items Table Section */}
-      <Card className="mb-8">
+      <Card className="mb-6 md:mb-8">
         <CardHeader>
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>List of all items currently in stock.</CardDescription>
@@ -98,28 +98,30 @@ export default function InventoryPage() {
             <InventoryItemsTable items={currentItems} />
              {/* Pagination Controls */}
              {totalPages > 1 && (
-                <div className="flex items-center justify-end space-x-2 pt-4">
-                    <span className="text-sm text-muted-foreground">
+                <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+                    <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
                         Page {currentPage} of {totalPages}
                     </span>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handlePreviousPage}
-                        disabled={currentPage === 1}
-                    >
-                        <ChevronLeft className="h-4 w-4 mr-1" />
-                        Previous
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleNextPage}
-                        disabled={currentPage === totalPages}
-                    >
-                        Next
-                        <ChevronRight className="h-4 w-4 ml-1" />
-                    </Button>
+                    <div className="flex space-x-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handlePreviousPage}
+                            disabled={currentPage === 1}
+                        >
+                            <ChevronLeft className="h-4 w-4 md:mr-1" />
+                            <span className="hidden md:inline">Previous</span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleNextPage}
+                            disabled={currentPage === totalPages}
+                        >
+                            <span className="hidden md:inline">Next</span>
+                             <ChevronRight className="h-4 w-4 md:ml-1" />
+                        </Button>
+                    </div>
                 </div>
              )}
         </CardContent>
@@ -128,12 +130,12 @@ export default function InventoryPage() {
 
       {/* Storage Locations Section */}
        <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
                  <div>
                     <CardTitle>Storage Locations</CardTitle>
                     <CardDescription>Manage where items are stored.</CardDescription>
                  </div>
-                 <Button size="sm"> {/* TODO: Implement add location functionality */}
+                 <Button size="sm" className="w-full sm:w-auto"> {/* TODO: Implement add location functionality */}
                     <PlusCircle className="mr-2 h-4 w-4" /> Add Location
                  </Button>
             </CardHeader>
@@ -143,7 +145,7 @@ export default function InventoryPage() {
                          <TableRow>
                              <TableHead>Name</TableHead>
                              <TableHead className="hidden sm:table-cell">Description</TableHead>
-                             <TableHead><span className="sr-only">Actions</span></TableHead>
+                             <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                          </TableRow>
                      </TableHeader>
                      <TableBody>

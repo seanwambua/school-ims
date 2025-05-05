@@ -1,9 +1,11 @@
+import type { LucideIcon } from 'lucide-react'; // Import LucideIcon type
+
 export interface NavItem {
   title: string;
   href?: string;
   disabled?: boolean;
   external?: boolean;
-  icon?: React.ReactNode; // Allow icons in nav items
+  icon?: LucideIcon; // Allow Lucide icons in nav items
   label?: string;
   description?: string;
 }
