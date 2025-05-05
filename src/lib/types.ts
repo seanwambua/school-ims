@@ -7,8 +7,16 @@ export interface Item {
   unit: string; // e.g., pieces, boxes, reams, liters
   reorderPoint: number;
   supplier?: string; // Make optional
+  location?: string; // Add location field (e.g., Store A, Shelf B-3)
   lastUpdated: Date;
 }
+
+export interface StorageLocation {
+    id: string;
+    name: string;
+    description?: string;
+}
+
 
 export type RequisitionStatus = 'Pending' | 'Approved' | 'Rejected' | 'Issued' | 'Partially Issued';
 
