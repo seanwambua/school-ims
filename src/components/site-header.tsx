@@ -2,7 +2,7 @@ import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button"; // Import Button if needed elsewhere, or remove if not
 import { SidebarTrigger } from "@/components/ui/sidebar"; // Import SidebarTrigger
-// import { ModeToggle } from "@/components/mode-toggle"; // Optional: if dark mode is needed
+import { ModeToggle } from "@/components/mode-toggle"; // Import ModeToggle
 import { UserNav } from "@/components/user-nav"; // Placeholder for user auth/profile
 
 export function SiteHeader() {
@@ -22,10 +22,8 @@ export function SiteHeader() {
 
         <div className="flex flex-1 items-center justify-end space-x-2">
           <nav className="flex items-center">
-            {/* Optional: Add ModeToggle for dark/light mode */}
-            {/* <ModeToggle /> */}
-            {/* Placeholder for User Authentication/Profile Dropdown */}
-             <UserNav />
+             <ModeToggle /> {/* Add ModeToggle for dark/light mode */}
+             <UserNav /> {/* Placeholder for User Authentication/Profile Dropdown */}
           </nav>
         </div>
       </div>
