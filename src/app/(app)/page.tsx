@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle } from "lucide-react";
 import Link from "next/link";
+import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; // Import the new chart component
 
 export default function DashboardPage() {
   // Placeholder data - replace with actual data fetching
@@ -12,11 +13,38 @@ export default function DashboardPage() {
     impromptuIssuesToday: 7,
   };
 
+  // Placeholder issuance data for the chart - replace with actual fetched data
+  // Structure: { term: [...], quarterly: [...], halfYearly: [...], yearly: [...] }
+  // Example item structure: { period: string, issues: number }
+  const issuanceData = {
+      term: [ // Example: Assuming 3 terms per year
+        { period: "Term 1", issues: 150 },
+        { period: "Term 2", issues: 180 },
+        { period: "Term 3", issues: 165 },
+      ],
+      quarterly: [
+        { period: "Q1", issues: 120 },
+        { period: "Q2", issues: 130 },
+        { period: "Q3", issues: 145 },
+        { period: "Q4", issues: 150 },
+      ],
+      halfYearly: [
+        { period: "H1", issues: 250 },
+        { period: "H2", issues: 295 },
+      ],
+      yearly: [
+        { period: "2023", issues: 545 },
+        { period: "2024", issues: 610 }, // Example data points
+      ],
+   };
+
+
   return (
     <>
       <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-8">
+      {/* Summary Cards - Adjusted grid for responsiveness */}
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-8">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
@@ -71,13 +99,14 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      {/* Quick Actions & Recent Activity - Adjusted grid */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 mb-8">
          <Card>
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col space-y-2 md:flex-row md:space-y-0 md:space-x-2">
+            <CardContent className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-2">
                <Button asChild>
                   <Link href="/requisitions/new"><FilePlus className="mr-2 h-4 w-4" /> New Requisition</Link>
                </Button>
@@ -96,34 +125,29 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
                {/* Placeholder for recent activity feed */}
-               <p className="text-sm text-muted-foreground">No recent activity to display.</p>
+               <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li>Item 'Notebooks' stock updated (+50).</li>
+                  <li>Requisition #REQ-012 approved.</li>
+                  <li>Item 'Pens' issued (10 units) to Grade 5.</li>
+                  {/* Add more dynamic items later */}
+                </ul>
+               {/* <p className="text-sm text-muted-foreground">No recent activity to display.</p> */}
             </CardContent>
          </Card>
       </div>
 
-       {/* Placeholder for charts/graphs */}
-       {/*
+       {/* Issuance History Chart */}
        <div className="mt-8">
           <Card>
              <CardHeader>
-                <CardTitle>Usage Trends</CardTitle>
-                <CardDescription>Monthly item usage overview.</CardDescription>
+                <CardTitle>Issuance History</CardTitle>
+                <CardDescription>Overview of item issuance over selected periods.</CardDescription>
              </CardHeader>
-             <CardContent>
-                <PlaceholderChart />
+             <CardContent className="pl-2"> {/* Adjusted padding for chart */}
+                <IssuanceHistoryChart data={issuanceData} />
              </CardContent>
           </Card>
        </div>
-       */}
-
     </>
   );
 }
-
-// Placeholder chart component - replace with actual charting library usage
-const PlaceholderChart = () => (
-   <div className="w-full h-64 bg-secondary rounded-md flex items-center justify-center">
-      <p className="text-muted-foreground">Chart Placeholder</p>
-   </div>
-);
-
