@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle } from "lucide-react";
 import Link from "next/link";
-import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; // Import the new chart component
+import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; // Import the chart component
 
 export default function DashboardPage() {
   // Placeholder data - replace with actual data fetching
@@ -14,10 +14,8 @@ export default function DashboardPage() {
   };
 
   // Placeholder issuance data for the chart - replace with actual fetched data
-  // Structure: { term: [...], quarterly: [...], halfYearly: [...], yearly: [...] }
-  // Example item structure: { period: string, issues: number }
   const issuanceData = {
-      term: [ // Example: Assuming 3 terms per year
+      term: [
         { period: "Term 1", issues: 150 },
         { period: "Term 2", issues: 180 },
         { period: "Term 3", issues: 165 },
@@ -34,7 +32,7 @@ export default function DashboardPage() {
       ],
       yearly: [
         { period: "2023", issues: 545 },
-        { period: "2024", issues: 610 }, // Example data points
+        { period: "2024", issues: 610 },
       ],
    };
 
