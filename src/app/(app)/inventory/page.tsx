@@ -51,6 +51,7 @@ import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item
 import { useInventoryStore, useSettingsStore, useUIStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import type { Item, StorageLocation } from '@/lib/types';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -61,6 +62,12 @@ export default function InventoryPage() {
   const uiStore = useUIStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
+  const [isClient, setIsClient] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsClient(true);
+  }, []);
+
 
   // Local state for form inputs not directly tied to dialog open state
   const [newLocationName, setNewLocationName] = React.useState('');
@@ -258,33 +265,43 @@ export default function InventoryPage() {
         </CardHeader>
         <CardContent>
             <InventoryItemsTable items={currentItems} onEditItem={uiStore.openEditItemDialog} />
-             {totalItemPages > 1 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
-                    <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                        Page {currentPage} of {totalItemPages}
-                    </span>
+            {isClient ? (
+                totalItemPages > 1 && (
+                    <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+                        <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
+                            Page {currentPage} of {totalItemPages}
+                        </span>
+                        <div className="flex space-x-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={handlePreviousPage}
+                                disabled={currentPage === 1}
+                            >
+                                <ChevronLeft className="h-4 w-4 md:mr-1" />
+                                <span className="hidden md:inline">Previous</span>
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={handleNextPage}
+                                disabled={currentPage === totalItemPages}
+                            >
+                                <span className="hidden md:inline">Next</span>
+                                <ChevronRight className="h-4 w-4 md:ml-1" />
+                            </Button>
+                        </div>
+                    </div>
+                )
+            ) : (
+                <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
+                    <Skeleton className="h-5 w-20 rounded-md" />
                     <div className="flex space-x-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handlePreviousPage}
-                            disabled={currentPage === 1}
-                        >
-                            <ChevronLeft className="h-4 w-4 md:mr-1" />
-                            <span className="hidden md:inline">Previous</span>
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handleNextPage}
-                            disabled={currentPage === totalItemPages}
-                        >
-                            <span className="hidden md:inline">Next</span>
-                             <ChevronRight className="h-4 w-4 md:ml-1" />
-                        </Button>
+                        <Skeleton className="h-9 w-[90px] rounded-md" />
+                        <Skeleton className="h-9 w-[70px] rounded-md" />
                     </div>
                 </div>
-             )}
+            )}
         </CardContent>
       </Card>
 

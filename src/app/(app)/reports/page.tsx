@@ -4,21 +4,21 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileDown, Calendar as CalendarIcon, BarChart2, Package, Truck, ShoppingCart } from "lucide-react"; // Added specific icons
+import { FileDown, Calendar as CalendarIcon, BarChart2, Package, Truck, ShoppingCart, FileText } from "lucide-react"; 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { format, addDays, isValid, parseISO } from "date-fns"; // For date formatting and validation
+import { format, addDays, isValid, parseISO } from "date-fns"; 
 import type { DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
-import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
+import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton
 
 // Define report types
 const reportTypes = [
   { value: "stock_level", label: "Current Stock Levels", icon: Package },
   { value: "low_stock", label: "Low Stock Report", icon: Package },
   { value: "issuance_summary", label: "Issuance Summary", icon: Truck },
-  { value: "requisition_status", label: "Requisition Status Overview", icon: FileText }, // Assuming FileText icon exists
+  { value: "requisition_status", label: "Requisition Status Overview", icon: FileText },
   { value: "po_status", label: "Purchase Order Status", icon: ShoppingCart },
   { value: "inventory_movement", label: "Inventory Movement History", icon: BarChart2 },
   // Add more report types as needed
@@ -118,7 +118,7 @@ export default function ReportsPage() {
                     {/* Conditional Filters */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {/* Date Range Picker */}
-                         {showDateFilter && isClient && ( // Ensure this only renders on client
+                         {showDateFilter && isClient && ( 
                             <div className="space-y-2">
                                 <label className="text-sm font-medium">Date Range</label>
                                 <Popover>
@@ -159,13 +159,10 @@ export default function ReportsPage() {
                                 </Popover>
                             </div>
                          )}
-                         {showDateFilter && !isClient && ( // Placeholder for SSR
+                         {showDateFilter && !isClient && (
                             <div className="space-y-2">
                                 <label className="text-sm font-medium">Date Range</label>
-                                <Button variant="outline" className="w-full justify-start text-left font-normal text-muted-foreground">
-                                    <CalendarIcon className="mr-2 h-4 w-4" />
-                                    Loading date range...
-                                </Button>
+                                <Skeleton className="h-10 w-full rounded-md" />
                             </div>
                          )}
 
@@ -248,6 +245,3 @@ export default function ReportsPage() {
         </>
     );
 }
-
-// Assume FileText icon exists or replace it
-import { FileText } from 'lucide-react';
