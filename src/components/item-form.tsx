@@ -3,7 +3,7 @@
 
 import type * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import type { z } from 'zod';
+import { z } from 'zod'; // Import z from zod
 
 import {
   FormControl,
