@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
-import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft, PlusCircle, Trash2 } from "lucide-react";
 import { useRouter } from 'next/navigation';
@@ -20,7 +19,6 @@ import {
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -38,23 +36,13 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, useRequisitionStore } from '@/lib/store';
 import type { Item, StaffMember, Grade, RequisitionItem } from '@/lib/types';
+import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
 
 const requesterTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-const requisitionItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
-  quantityRequested: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
-});
-
-const formSchema = z.object({
-  requesterType: z.string().min(1, { message: "Please select requester type." }),
-  requesterId: z.string().min(1, { message: "Please select the specific requester." }),
-  reason: z.string().optional(),
-  items: z.array(requisitionItemSchema).min(1, { message: "Please add at least one item." }),
-});
 
 export default function NewRequisitionPage() {
     const { toast } = useToast();
@@ -63,8 +51,8 @@ export default function NewRequisitionPage() {
     const { staffMembers, grades } = useSettingsStore();
     const { addRequisition } = useRequisitionStore();
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
+    const form = useForm<RequisitionFormValues>({
+        resolver: zodResolver(requisitionFormSchema),
         defaultValues: {
           requesterType: "",
           requesterId: "",
@@ -80,7 +68,7 @@ export default function NewRequisitionPage() {
 
     const selectedRequesterType = form.watch("requesterType");
 
-    function onSubmit(values: z.infer<typeof formSchema>) {
+    function onSubmit(values: RequisitionFormValues) {
         const requestedBy = selectedRequesterType === 'Staff'
             ? staffMembers.find(s => s.id === values.requesterId)
             : grades.find(g => g.id === values.requesterId);
@@ -307,3 +295,4 @@ export default function NewRequisitionPage() {
     </>
   );
 }
+

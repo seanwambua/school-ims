@@ -35,9 +35,12 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsStore } from '@/lib/store';
 import type { Grade } from '@/lib/types';
+import { gradeFormSchema, type GradeFormValues } from '@/lib/schemas';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 type DialogMode = 'add' | 'edit';
 
@@ -45,9 +48,6 @@ export default function GradesSettingsPage() {
     const { toast } = useToast();
     const { grades, addGrade, updateGrade, deleteGrade, getGradeById } = useSettingsStore();
 
-    const [gradeName, setGradeName] = React.useState('');
-
-    // Local state for dialogs and alerts
     const [isGradeFormDialogOpen, setIsGradeFormDialogOpen] = React.useState(false);
     const [editingGradeId, setEditingGradeId] = React.useState<string | null>(null);
     const [gradeFormDialogMode, setGradeFormDialogMode] = React.useState<DialogMode>('add');
@@ -58,37 +58,44 @@ export default function GradesSettingsPage() {
     const gradeToEdit = editingGradeId ? getGradeById(editingGradeId) : null;
     const gradeAboutToBeDeleted = gradeToDeleteId ? getGradeById(gradeToDeleteId) : null;
 
+    const form = useForm<GradeFormValues>({
+        resolver: zodResolver(gradeFormSchema),
+        defaultValues: { name: "" },
+    });
+
     React.useEffect(() => {
         if (gradeToEdit && gradeFormDialogMode === 'edit') {
-            setGradeName(gradeToEdit.name);
+            form.reset({ name: gradeToEdit.name });
         } else {
-            setGradeName(''); 
+            form.reset({ name: "" });
         }
-    }, [gradeToEdit, gradeFormDialogMode]);
+    }, [gradeToEdit, gradeFormDialogMode, form]);
 
     const openGradeFormDialog = (mode: DialogMode, currentGradeId?: string) => {
         setGradeFormDialogMode(mode);
         setEditingGradeId(currentGradeId || null);
+        if (mode === 'edit' && currentGradeId) {
+            const grade = getGradeById(currentGradeId);
+            if (grade) form.reset({ name: grade.name });
+        } else {
+            form.reset({ name: "" });
+        }
         setIsGradeFormDialogOpen(true);
     };
 
     const closeGradeFormDialog = () => {
         setIsGradeFormDialogOpen(false);
         setEditingGradeId(null);
-        setGradeName('');
+        form.reset({name: ""});
     };
 
-    const handleGradeDialogSubmit = () => {
-        if (!gradeName.trim()) {
-            toast({ title: "Invalid Input", description: "Grade name cannot be empty.", variant: "destructive" });
-            return;
-        }
+    const handleGradeDialogSubmit = (values: GradeFormValues) => {
         if (gradeFormDialogMode === 'edit' && gradeToEdit) {
-            updateGrade({ ...gradeToEdit, name: gradeName.trim() });
-            toast({ title: "Grade Updated", description: `"${gradeName.trim()}" updated.` });
+            updateGrade({ ...gradeToEdit, name: values.name.trim() });
+            toast({ title: "Grade Updated", description: `"${values.name.trim()}" updated.` });
         } else {
-            addGrade({ name: gradeName.trim() });
-            toast({ title: "Grade Added", description: `"${gradeName.trim()}" added.` });
+            addGrade({ name: values.name.trim() });
+            toast({ title: "Grade Added", description: `"${values.name.trim()}" added.` });
         }
         closeGradeFormDialog();
     };
@@ -168,16 +175,27 @@ export default function GradesSettingsPage() {
                              {gradeFormDialogMode === 'edit' && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="grade-name" className="text-right">Name *</Label>
-                            <Input id="grade-name" value={gradeName} onChange={(e) => setGradeName(e.target.value)} className="col-span-3" placeholder="e.g., Grade 6B, Art Class" />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <DialogClose asChild><Button variant="outline" onClick={closeGradeFormDialog}>Cancel</Button></DialogClose>
-                        <Button onClick={handleGradeDialogSubmit}>{gradeFormDialogMode === 'edit' ? 'Save Changes' : 'Add Grade'}</Button>
-                    </DialogFooter>
+                    <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handleGradeDialogSubmit)} className="grid gap-4 py-4">
+                             <FormField
+                                control={form.control}
+                                name="name"
+                                render={({ field }) => (
+                                    <FormItem className="grid grid-cols-4 items-center gap-4">
+                                        <FormLabel className="text-right">Name *</FormLabel>
+                                        <FormControl className="col-span-3">
+                                            <Input placeholder="e.g., Grade 6B, Art Class" {...field} />
+                                        </FormControl>
+                                        <FormMessage className="col-span-4 text-right" />
+                                    </FormItem>
+                                )}
+                            />
+                            <DialogFooter>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={closeGradeFormDialog}>Cancel</Button></DialogClose>
+                                <Button type="submit">{gradeFormDialogMode === 'edit' ? 'Save Changes' : 'Add Grade'}</Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
                 </DialogContent>
             </Dialog>
 
@@ -202,3 +220,4 @@ export default function GradesSettingsPage() {
         </>
     );
 }
+

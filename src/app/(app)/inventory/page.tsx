@@ -4,8 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
-
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save } from "lucide-react";
@@ -48,7 +46,8 @@ import {
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
-import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item-form';
+import { ItemForm } from '@/components/item-form';
+import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import type { Item, StorageLocation } from '@/lib/types';
@@ -57,12 +56,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 
 const ITEMS_PER_PAGE = 10;
-
-const locationFormSchema = z.object({
-  name: z.string().min(1, { message: "Location name is required." }),
-  description: z.string().optional(),
-});
-type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 export default function InventoryPage() {
   const { toast } = useToast();
@@ -249,11 +242,11 @@ export default function InventoryPage() {
 
   const handlePreviousPage = () => {
     setCurrentPage((prev) => Math.max(prev - 1, 1));
-    setSelectedItemIds([]); // Clear selection on page change
+    setSelectedItemIds([]); 
   }
   const handleNextPage = () => {
     setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
-    setSelectedItemIds([]); // Clear selection on page change
+    setSelectedItemIds([]); 
   }
 
   const executeBatchDeleteItem = () => {
@@ -660,3 +653,4 @@ export default function InventoryPage() {
     </>
   );
 }
+

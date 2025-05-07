@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
-import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft, PlusCircle, Trash2, DollarSign } from "lucide-react";
 import { useRouter } from 'next/navigation';
@@ -38,18 +37,9 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, usePurchaseOrderStore } from '@/lib/store';
 import type { Item, PurchaseOrderItem } from '@/lib/types';
+import { purchaseOrderFormSchema, type PurchaseOrderFormValues } from '@/lib/schemas';
+import { calculatePurchaseOrderTotal } from '@/lib/utils';
 
-const purchaseOrderItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
-  quantity: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
-  unitPrice: z.coerce.number().min(0, { message: "Price cannot be negative." }).optional(),
-});
-
-const formSchema = z.object({
-  supplier: z.string().optional(),
-  notes: z.string().optional(),
-  items: z.array(purchaseOrderItemSchema).min(1, { message: "Please add at least one item to the order." }),
-});
 
 export default function NewPurchaseOrderPage() {
     const { toast } = useToast();
@@ -58,8 +48,8 @@ export default function NewPurchaseOrderPage() {
     const { suppliers } = useSettingsStore();
     const { addPurchaseOrder } = usePurchaseOrderStore();
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
+    const form = useForm<PurchaseOrderFormValues>({
+        resolver: zodResolver(purchaseOrderFormSchema),
         defaultValues: {
           supplier: "",
           notes: "",
@@ -74,14 +64,10 @@ export default function NewPurchaseOrderPage() {
 
      const watchedItems = form.watch('items');
      const totalAmount = React.useMemo(() => {
-         return watchedItems.reduce((sum, item) => {
-             const price = item.unitPrice ?? 0;
-             const quantity = item.quantity ?? 0;
-             return sum + (price * quantity);
-         }, 0);
+         return calculatePurchaseOrderTotal(watchedItems);
      }, [watchedItems]);
 
-    function onSubmit(values: z.infer<typeof formSchema>) {
+    function onSubmit(values: PurchaseOrderFormValues) {
         const orderItems: PurchaseOrderItem[] = values.items.map(item => {
             const invItem = inventoryItems.find(i => i.id === item.itemId);
             return {
@@ -97,7 +83,7 @@ export default function NewPurchaseOrderPage() {
                 supplier: values.supplier,
                 notes: values.notes,
                 items: orderItems,
-                createdBy: "staff-current-user-mock", // Replace with actual user ID
+                createdBy: "staff-current-user-mock", 
             });
             toast({
                 title: "Purchase Order Created",
@@ -295,3 +281,4 @@ export default function NewPurchaseOrderPage() {
     </>
   );
 }
+

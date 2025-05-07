@@ -2,6 +2,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
+import { generateId } from '@/lib/utils';
+import type { ItemFormValues } from '@/lib/schemas'; // Use ItemFormValues for adding
 
 const initialMockItems: Item[] = [];
 const initialMockStorageLocations: StorageLocation[] = [];
@@ -9,16 +11,17 @@ const initialMockStorageLocations: StorageLocation[] = [];
 interface InventoryState {
   items: Item[];
   locations: StorageLocation[];
-  addItem: (itemData: Omit<Item, 'id' | 'lastUpdated'>) => Item;
+  addItem: (itemData: ItemFormValues) => Item; // Use ItemFormValues
   updateItem: (updatedItem: Item) => void;
   deleteItem: (itemId: string) => void;
-  deleteMultipleItems: (itemIds: string[]) => void; // New
+  deleteMultipleItems: (itemIds: string[]) => void; 
   addLocation: (locationData: Omit<StorageLocation, 'id'>) => StorageLocation;
   updateLocation: (updatedLocation: StorageLocation) => void;
   deleteLocation: (locationId: string) => void;
-  deleteMultipleLocations: (locationIds: string[]) => void; // New
+  deleteMultipleLocations: (locationIds: string[]) => void; 
   getItemById: (itemId: string) => Item | undefined;
   getLocationById: (locationId: string) => StorageLocation | undefined;
+  getLowStockItems: () => Item[];
 }
 
 export const useInventoryStore = create(
@@ -30,7 +33,7 @@ export const useInventoryStore = create(
       addItem: (itemData) => {
         const newItem: Item = {
           ...itemData,
-          id: `item-${Date.now()}`, 
+          id: generateId('item'), 
           lastUpdated: new Date(),
         };
         set((state) => ({ items: [newItem, ...state.items].sort((a,b) => a.name.localeCompare(b.name)) }));
@@ -60,7 +63,7 @@ export const useInventoryStore = create(
       addLocation: (locationData) => {
         const newLocation: StorageLocation = {
           ...locationData,
-          id: `loc-${Date.now()}`, 
+          id: generateId('loc'), 
         };
         set((state) => ({ locations: [...state.locations, newLocation].sort((a,b) => a.name.localeCompare(b.name)) }));
         return newLocation;
@@ -96,6 +99,9 @@ export const useInventoryStore = create(
 
       getLocationById: (locationId: string) => {
         return get().locations.find(loc => loc.id === locationId);
+      },
+      getLowStockItems: () => {
+        return get().items.filter(item => item.quantity <= item.reorderPoint);
       }
     }),
     {
@@ -129,3 +135,4 @@ export const useInventoryStore = create(
     }
   )
 );
+

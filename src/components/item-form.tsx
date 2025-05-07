@@ -3,7 +3,7 @@
 
 import type * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import { z } from 'zod'; // Import z from zod
+import { ItemFormValues, itemFormSchema } from '@/lib/schemas'; // Import from centralized schemas
 
 import {
   FormControl,
@@ -24,30 +24,13 @@ import {
 } from '@/components/ui/select';
 import type { StorageLocation } from '@/lib/types';
 
-// Define the Zod schema for the item form.
-// This can be imported if used in multiple places, but for now,
-// it's assumed to be primarily used with this form component logic.
-export const itemFormSchema = z.object({
-  name: z.string().min(2, {
-    message: "Item name must be at least 2 characters.",
-  }),
-  description: z.string().optional(),
-  category: z.string().min(1, { message: "Please select a category." }),
-  quantity: z.coerce.number().int().min(0, { message: "Quantity cannot be negative." }),
-  unit: z.string().min(1, { message: "Please select a unit." }),
-  reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }),
-  location: z.string().optional(),
-  supplier: z.string().optional(),
-});
-
-export type ItemFormValues = z.infer<typeof itemFormSchema>;
 
 interface ItemFormProps {
   form: UseFormReturn<ItemFormValues>;
   categories: string[];
   units: string[];
   locations: StorageLocation[];
-  isEditing?: boolean; // To adjust labels like "Initial Quantity" vs "Current Quantity"
+  isEditing?: boolean; 
 }
 
 export function ItemForm({ form, categories, units, locations, isEditing = false }: ItemFormProps) {

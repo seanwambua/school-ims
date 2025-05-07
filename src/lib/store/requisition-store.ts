@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
+import { generateId } from '@/lib/utils';
 
 const initialMockRequisitions: Requisition[] = [];
 
@@ -12,8 +13,9 @@ interface RequisitionState {
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
   updateRequisition: (updatedRequisition: Requisition) => void;
   deleteRequisition: (requisitionId: string) => void;
-  deleteMultipleRequisitions: (requisitionIds: string[]) => void; // New
+  deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
+  getPendingRequisitionsCount: () => number;
 }
 
 export const useRequisitionStore = create(
@@ -24,8 +26,8 @@ export const useRequisitionStore = create(
       addRequisition: (requisitionData) => {
         const newRequisition: Requisition = {
           ...requisitionData,
-          id: `req-${Date.now()}`,
-          requisitionNumber: `REQ-${Date.now().toString().slice(-6)}`,
+          id: generateId('req'),
+          requisitionNumber: `REQ-${generateId('').split('-')[1]}`, // Use part of generated ID for user-facing number
           dateRequested: new Date(),
           status: 'Pending',
         };
@@ -80,6 +82,9 @@ export const useRequisitionStore = create(
           };
         }
         return undefined;
+      },
+      getPendingRequisitionsCount: () => {
+        return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
       }
     }),
     {
@@ -117,3 +122,4 @@ export const useRequisitionStore = create(
     }
   )
 );
+

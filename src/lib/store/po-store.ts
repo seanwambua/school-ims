@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
+import { generateId, calculatePurchaseOrderTotal } from '@/lib/utils';
 
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
 
@@ -12,8 +13,9 @@ interface PurchaseOrderState {
   updatePurchaseOrder: (updatedPO: PurchaseOrder) => void;
   updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus) => void;
   deletePurchaseOrder: (poId: string) => void;
-  deleteMultiplePurchaseOrders: (poIds: string[]) => void; // New
+  deleteMultiplePurchaseOrders: (poIds: string[]) => void; 
   getPurchaseOrderById: (poId: string) => PurchaseOrder | undefined;
+  getPendingPurchaseOrdersCount: () => number;
 }
 
 export const usePurchaseOrderStore = create(
@@ -22,11 +24,11 @@ export const usePurchaseOrderStore = create(
       purchaseOrders: initialMockPurchaseOrders,
 
       addPurchaseOrder: (poData) => {
-        const totalAmount = poData.items.reduce((sum, item) => sum + (item.quantity * (item.unitPrice ?? 0)), 0);
+        const totalAmount = calculatePurchaseOrderTotal(poData.items);
         const newPurchaseOrder: PurchaseOrder = {
           ...poData,
-          id: `po-${Date.now()}`,
-          poNumber: `PO-${Date.now().toString().slice(-6)}`,
+          id: generateId('po'),
+          poNumber: `PO-${generateId('').split('-')[1]}`, // Use part of generated ID for user-facing number
           dateGenerated: new Date(),
           status: 'Draft',
           totalAmount,
@@ -36,7 +38,7 @@ export const usePurchaseOrderStore = create(
       },
 
       updatePurchaseOrder: (updatedPO) => {
-        const totalAmount = updatedPO.items.reduce((sum, item) => sum + (item.quantity * (item.unitPrice ?? 0)), 0);
+        const totalAmount = calculatePurchaseOrderTotal(updatedPO.items);
         set((state) => ({
           purchaseOrders: state.purchaseOrders.map((po) =>
             po.id === updatedPO.id ? { ...updatedPO, totalAmount, dateGenerated: new Date(updatedPO.dateGenerated) } : po
@@ -70,6 +72,9 @@ export const usePurchaseOrderStore = create(
           return { ...po, dateGenerated: new Date(po.dateGenerated) };
         }
         return undefined;
+      },
+      getPendingPurchaseOrdersCount: () => {
+        return get().purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
       }
     }),
     {
@@ -103,3 +108,4 @@ export const usePurchaseOrderStore = create(
     }
   )
 );
+

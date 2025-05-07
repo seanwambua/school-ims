@@ -35,9 +35,13 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsStore } from '@/lib/store';
 import type { StaffMember } from '@/lib/types';
+import { staffFormSchema, type StaffFormValues } from '@/lib/schemas';
+import { zodResolver } from '@hookform/resolvers/zod';
+
 
 type DialogMode = 'add' | 'edit';
 
@@ -45,10 +49,6 @@ export default function StaffSettingsPage() {
     const { toast } = useToast();
     const { staffMembers, addStaffMember, updateStaffMember, deleteStaffMember, getStaffMemberById } = useSettingsStore();
     
-    const [staffName, setStaffName] = React.useState('');
-    const [staffRole, setStaffRole] = React.useState('');
-
-    // Local state for dialogs and alerts
     const [isStaffFormDialogOpen, setIsStaffFormDialogOpen] = React.useState(false);
     const [editingStaffId, setEditingStaffId] = React.useState<string | null>(null);
     const [staffFormDialogMode, setStaffFormDialogMode] = React.useState<DialogMode>('add');
@@ -59,40 +59,45 @@ export default function StaffSettingsPage() {
     const staffToEdit = editingStaffId ? getStaffMemberById(editingStaffId) : null;
     const staffAboutToBeDeleted = staffToDeleteId ? getStaffMemberById(staffToDeleteId) : null;
 
+    const form = useForm<StaffFormValues>({
+        resolver: zodResolver(staffFormSchema),
+        defaultValues: { name: "", role: "" },
+    });
+
+
     React.useEffect(() => {
         if (staffToEdit && staffFormDialogMode === 'edit') {
-            setStaffName(staffToEdit.name);
-            setStaffRole(staffToEdit.role);
+            form.reset({ name: staffToEdit.name, role: staffToEdit.role });
         } else {
-            setStaffName(''); 
-            setStaffRole('');
+            form.reset({ name: "", role: "" });
         }
-    }, [staffToEdit, staffFormDialogMode]);
+    }, [staffToEdit, staffFormDialogMode, form]);
 
     const openStaffFormDialog = (mode: DialogMode, currentStaffId?: string) => {
         setStaffFormDialogMode(mode);
         setEditingStaffId(currentStaffId || null);
+        if (mode === 'edit' && currentStaffId) {
+            const staff = getStaffMemberById(currentStaffId);
+            if (staff) form.reset({ name: staff.name, role: staff.role });
+        } else {
+            form.reset({ name: "", role: ""});
+        }
         setIsStaffFormDialogOpen(true);
     };
 
     const closeStaffFormDialog = () => {
         setIsStaffFormDialogOpen(false);
         setEditingStaffId(null);
-        setStaffName('');
-        setStaffRole('');
+        form.reset({ name: "", role: ""});
     };
 
-    const handleStaffDialogSubmit = () => {
-        if (!staffName.trim() || !staffRole.trim()) {
-            toast({ title: "Invalid Input", description: "Staff name and role cannot be empty.", variant: "destructive" });
-            return;
-        }
+    const handleStaffDialogSubmit = (values: StaffFormValues) => {
         if (staffFormDialogMode === 'edit' && staffToEdit) {
-            updateStaffMember({ ...staffToEdit, name: staffName.trim(), role: staffRole.trim() });
-            toast({ title: "Staff Updated", description: `"${staffName.trim()}" updated.` });
+            updateStaffMember({ ...staffToEdit, name: values.name.trim(), role: values.role.trim() });
+            toast({ title: "Staff Updated", description: `"${values.name.trim()}" updated.` });
         } else {
-            addStaffMember({ name: staffName.trim(), role: staffRole.trim() });
-            toast({ title: "Staff Added", description: `"${staffName.trim()}" added.` });
+            addStaffMember({ name: values.name.trim(), role: values.role.trim() });
+            toast({ title: "Staff Added", description: `"${values.name.trim()}" added.` });
         }
         closeStaffFormDialog();
     };
@@ -174,20 +179,40 @@ export default function StaffSettingsPage() {
                             {staffFormDialogMode === 'edit' && staffToEdit ? `Update details for ${staffToEdit.name}.` : 'Enter the details for the new staff member.'}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="staff-name" className="text-right">Name *</Label>
-                            <Input id="staff-name" value={staffName} onChange={(e) => setStaffName(e.target.value)} className="col-span-3" placeholder="e.g., John Doe" />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="staff-role" className="text-right">Role *</Label>
-                            <Input id="staff-role" value={staffRole} onChange={(e) => setStaffRole(e.target.value)} className="col-span-3" placeholder="e.g., Teacher, Administrator" />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <DialogClose asChild><Button variant="outline" onClick={closeStaffFormDialog}>Cancel</Button></DialogClose>
-                        <Button onClick={handleStaffDialogSubmit}>{staffFormDialogMode === 'edit' ? 'Save Changes' : 'Add Staff'}</Button>
-                    </DialogFooter>
+                    <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handleStaffDialogSubmit)} className="grid gap-4 py-4">
+                            <FormField
+                                control={form.control}
+                                name="name"
+                                render={({ field }) => (
+                                    <FormItem className="grid grid-cols-4 items-center gap-4">
+                                        <FormLabel className="text-right">Name *</FormLabel>
+                                        <FormControl className="col-span-3">
+                                            <Input placeholder="e.g., John Doe" {...field} />
+                                        </FormControl>
+                                        <FormMessage className="col-span-4 text-right"/>
+                                    </FormItem>
+                                )}
+                            />
+                             <FormField
+                                control={form.control}
+                                name="role"
+                                render={({ field }) => (
+                                    <FormItem className="grid grid-cols-4 items-center gap-4">
+                                        <FormLabel className="text-right">Role *</FormLabel>
+                                        <FormControl className="col-span-3">
+                                            <Input placeholder="e.g., Teacher, Administrator" {...field} />
+                                        </FormControl>
+                                        <FormMessage className="col-span-4 text-right"/>
+                                    </FormItem>
+                                )}
+                            />
+                            <DialogFooter>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={closeStaffFormDialog}>Cancel</Button></DialogClose>
+                                <Button type="submit">{staffFormDialogMode === 'edit' ? 'Save Changes' : 'Add Staff'}</Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
                 </DialogContent>
             </Dialog>
 
@@ -212,3 +237,4 @@ export default function StaffSettingsPage() {
         </>
     );
 }
+

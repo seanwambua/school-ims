@@ -2,8 +2,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
+import { generateId } from '@/lib/utils';
 
-// Initial data removed
 const initialCategories: string[] = [];
 const initialUnits: string[] = [];
 const initialStaff: StaffMember[] = [];
@@ -47,8 +47,8 @@ export const useSettingsStore = create(
     (set, get) => ({
       categories: [...new Set(initialCategories)].sort(),
       units: [...new Set(initialUnits)].sort(),
-      staffMembers: initialStaff.filter((staff, index, self) => index === self.findIndex(s => s.id === staff.id)).sort((a,b) => a.name.localeCompare(b.name)), // Unique by ID
-      grades: initialGrades.filter((grade, index, self) => index === self.findIndex(g => g.id === grade.id)).sort((a,b) => a.name.localeCompare(b.name)), // Unique by ID
+      staffMembers: initialStaff.filter((staff, index, self) => index === self.findIndex(s => s.id === staff.id)).sort((a,b) => a.name.localeCompare(b.name)), 
+      grades: initialGrades.filter((grade, index, self) => index === self.findIndex(g => g.id === grade.id)).sort((a,b) => a.name.localeCompare(b.name)), 
       suppliers: [...new Set(initialSuppliers)].sort(),
 
       addCategory: (category) => {
@@ -56,7 +56,7 @@ export const useSettingsStore = create(
         if (!trimmedCategory) {
           return { success: false, message: "Category name cannot be empty." };
         }
-        if (get().categories.includes(trimmedCategory)) {
+        if (get().categories.find(c => c.toLowerCase() === trimmedCategory.toLowerCase())) {
           return { success: false, message: "This category already exists." };
         }
         set((state) => ({ categories: [...state.categories, trimmedCategory].sort() }));
@@ -67,10 +67,12 @@ export const useSettingsStore = create(
         if (!trimmedNewCategory) {
           return { success: false, message: "Category name cannot be empty." };
         }
-        if (oldCategory === trimmedNewCategory) {
-          return { success: true, message: "No changes made."}; // Or { success: false, message: "No changes made."}
+        if (oldCategory.toLowerCase() === trimmedNewCategory.toLowerCase() && oldCategory !== trimmedNewCategory) {
+             // Allow case change
+        } else if (oldCategory === trimmedNewCategory) {
+            return { success: true, message: "No changes made."}; 
         }
-        if (get().categories.includes(trimmedNewCategory)) {
+        if (get().categories.find(c => c.toLowerCase() === trimmedNewCategory.toLowerCase() && c !== oldCategory )) {
           return { success: false, message: "This category already exists." };
         }
         set((state) => ({
@@ -87,7 +89,7 @@ export const useSettingsStore = create(
         if (!trimmedUnit) {
           return { success: false, message: "Unit name cannot be empty." };
         }
-        if (get().units.includes(trimmedUnit)) {
+        if (get().units.find(u => u.toLowerCase() === trimmedUnit.toLowerCase())) {
           return { success: false, message: "This unit already exists." };
         }
         set((state) => ({ units: [...state.units, trimmedUnit].sort() }));
@@ -98,10 +100,12 @@ export const useSettingsStore = create(
         if (!trimmedNewUnit) {
           return { success: false, message: "Unit name cannot be empty." };
         }
-        if (oldUnit === trimmedNewUnit) {
+        if (oldUnit.toLowerCase() === trimmedNewUnit.toLowerCase() && oldUnit !== newUnit) {
+            // Allow case change
+        } else if (oldUnit === trimmedNewUnit) {
            return { success: true, message: "No changes made."};
         }
-        if (get().units.includes(trimmedNewUnit)) {
+        if (get().units.find(u => u.toLowerCase() === trimmedNewUnit.toLowerCase() && u !== oldUnit)) {
           return { success: false, message: "This unit already exists." };
         }
         set((state) => ({
@@ -116,7 +120,7 @@ export const useSettingsStore = create(
       addStaffMember: (staffData) => {
         const newStaffMember: StaffMember = {
           ...staffData,
-          id: `staff-${Date.now()}`,
+          id: generateId('staff'),
         };
         set((state) => ({ staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)) }));
         return newStaffMember;
@@ -140,7 +144,7 @@ export const useSettingsStore = create(
       addGrade: (gradeData) => {
         const newGrade: Grade = {
           ...gradeData,
-          id: `grade-${Date.now()}`,
+          id: generateId('grade'),
         };
         set((state) => ({ grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)) }));
         return newGrade;
@@ -164,7 +168,7 @@ export const useSettingsStore = create(
         if (!trimmedSupplier) {
           return { success: false, message: "Supplier name cannot be empty." };
         }
-        if (get().suppliers.includes(trimmedSupplier)) {
+        if (get().suppliers.find(s => s.toLowerCase() === trimmedSupplier.toLowerCase())) {
           return { success: false, message: "This supplier already exists." };
         }
         set((state) => ({ suppliers: [...state.suppliers, trimmedSupplier].sort() }));
@@ -175,10 +179,12 @@ export const useSettingsStore = create(
         if (!trimmedNewSupplier) {
           return { success: false, message: "Supplier name cannot be empty." };
         }
-         if (oldSupplier === trimmedNewSupplier) {
+        if (oldSupplier.toLowerCase() === trimmedNewSupplier.toLowerCase() && oldSupplier !== newSupplier) {
+            // Allow case change
+        } else if (oldSupplier === trimmedNewSupplier) {
            return { success: true, message: "No changes made."};
         }
-        if (get().suppliers.includes(trimmedNewSupplier)) {
+        if (get().suppliers.find(s => s.toLowerCase() === trimmedNewSupplier.toLowerCase() && s !== oldSupplier )) {
           return { success: false, message: "This supplier already exists." };
         }
         set((state) => ({
@@ -196,3 +202,4 @@ export const useSettingsStore = create(
     }
   )
 );
+

@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
-import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft, PlusCircle, Trash2, Save } from "lucide-react";
 import { useRouter, useParams } from 'next/navigation';
@@ -37,23 +36,14 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, useRequisitionStore } from '@/lib/store';
 import type { Item, StaffMember, Grade, RequisitionItem, Requisition } from '@/lib/types';
+import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
+
 
 const requesterTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-const requisitionItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
-  quantityRequested: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
-});
-
-const formSchema = z.object({
-  requesterType: z.string().min(1, { message: "Please select requester type." }),
-  requesterId: z.string().min(1, { message: "Please select the specific requester." }),
-  reason: z.string().optional(),
-  items: z.array(requisitionItemSchema).min(1, { message: "Please add at least one item." }),
-});
 
 export default function EditRequisitionPage() {
     const { toast } = useToast();
@@ -67,8 +57,8 @@ export default function EditRequisitionPage() {
 
     const requisitionToEdit = React.useMemo(() => getRequisitionById(requisitionId), [requisitionId, getRequisitionById]);
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
+    const form = useForm<RequisitionFormValues>({
+        resolver: zodResolver(requisitionFormSchema),
         defaultValues: {
           requesterType: "",
           requesterId: "",
@@ -114,7 +104,7 @@ export default function EditRequisitionPage() {
 
     const selectedRequesterType = form.watch("requesterType");
 
-    function onSubmit(values: z.infer<typeof formSchema>) {
+    function onSubmit(values: RequisitionFormValues) {
         if (!requisitionToEdit) {
             toast({ title: "Error", description: "Cannot update requisition, original not found.", variant: "destructive" });
             return;
@@ -148,7 +138,7 @@ export default function EditRequisitionPage() {
                 },
                 items: requisitionItems,
                 reason: values.reason,
-                status: 'Pending', // Reset status to Pending on edit
+                status: 'Pending', 
                 dateApproved: undefined,
                 approvedBy: undefined,
                 dateIssued: undefined,
@@ -356,3 +346,4 @@ export default function EditRequisitionPage() {
     </>
   );
 }
+

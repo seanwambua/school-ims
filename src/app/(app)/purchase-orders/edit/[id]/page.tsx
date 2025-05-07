@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
-import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft, PlusCircle, Trash2, DollarSign, Save } from "lucide-react";
 import { useRouter, useParams } from 'next/navigation';
@@ -38,18 +37,9 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, usePurchaseOrderStore } from '@/lib/store';
 import type { Item, PurchaseOrderItem, PurchaseOrder } from '@/lib/types';
+import { purchaseOrderFormSchema, type PurchaseOrderFormValues } from '@/lib/schemas';
+import { calculatePurchaseOrderTotal } from '@/lib/utils';
 
-const purchaseOrderItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
-  quantity: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
-  unitPrice: z.coerce.number().min(0, { message: "Price cannot be negative." }).optional(),
-});
-
-const formSchema = z.object({
-  supplier: z.string().optional(),
-  notes: z.string().optional(),
-  items: z.array(purchaseOrderItemSchema).min(1, { message: "Please add at least one item to the order." }),
-});
 
 export default function EditPurchaseOrderPage() {
     const { toast } = useToast();
@@ -63,8 +53,8 @@ export default function EditPurchaseOrderPage() {
 
     const poToEdit = React.useMemo(() => getPurchaseOrderById(poId), [poId, getPurchaseOrderById]);
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
+    const form = useForm<PurchaseOrderFormValues>({
+        resolver: zodResolver(purchaseOrderFormSchema),
         defaultValues: {
           supplier: "",
           notes: "",
@@ -110,14 +100,10 @@ export default function EditPurchaseOrderPage() {
 
      const watchedItems = form.watch('items');
      const totalAmount = React.useMemo(() => {
-         return watchedItems.reduce((sum, item) => {
-             const price = item.unitPrice ?? 0;
-             const quantity = item.quantity ?? 0;
-             return sum + (price * quantity);
-         }, 0);
+         return calculatePurchaseOrderTotal(watchedItems);
      }, [watchedItems]);
 
-    function onSubmit(values: z.infer<typeof formSchema>) {
+    function onSubmit(values: PurchaseOrderFormValues) {
         if (!poToEdit) {
              toast({ title: "Error", description: "Cannot update PO, original not found.", variant: "destructive" });
             return;
@@ -138,7 +124,7 @@ export default function EditPurchaseOrderPage() {
                 supplier: values.supplier,
                 notes: values.notes,
                 items: orderItems,
-                status: poToEdit.status === 'Pending Approval' ? 'Pending Approval' : 'Draft', // Keep Pending Approval or reset to Draft
+                status: poToEdit.status === 'Pending Approval' ? 'Pending Approval' : 'Draft', 
             });
             toast({
                 title: "Purchase Order Updated",
@@ -283,7 +269,7 @@ export default function EditPurchaseOrderPage() {
                                   placeholder="0.00"
                                   className="pl-8"
                                   {...priceField}
-                                  value={priceField.value ?? ''} // Ensure controlled component
+                                  value={priceField.value ?? ''} 
                                   />
                               </FormControl>
                            </div>
@@ -340,3 +326,4 @@ export default function EditPurchaseOrderPage() {
     </>
   );
 }
+

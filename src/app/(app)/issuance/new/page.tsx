@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
-import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft, PlusCircle, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -38,24 +37,13 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, useIssuanceStore, useRequisitionStore } from '@/lib/store';
 import type { Item, StaffMember, Grade } from '@/lib/types';
+import { issuanceFormSchema, type IssuanceFormValues } from '@/lib/schemas';
 
 const recipientTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-const issuedItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
-  quantityIssued: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
-});
-
-const formSchema = z.object({
-  recipientType: z.string().min(1, { message: "Please select recipient type." }),
-  recipientId: z.string().min(1, { message: "Please select the specific recipient." }),
-  notes: z.string().optional(),
-  items: z.array(issuedItemSchema).min(1, { message: "Please add at least one item to issue." }),
-  requisitionId: z.string().optional(), // For linking if this issuance fulfills a requisition
-});
 
 export default function NewImpromptuIssuancePage() {
     const { toast } = useToast();
@@ -68,8 +56,8 @@ export default function NewImpromptuIssuancePage() {
     const { addIssue } = useIssuanceStore();
     const { getRequisitionById, updateRequisitionStatus } = useRequisitionStore();
 
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
+    const form = useForm<IssuanceFormValues>({
+        resolver: zodResolver(issuanceFormSchema),
         defaultValues: {
           recipientType: "",
           recipientId: "",
@@ -93,7 +81,6 @@ export default function NewImpromptuIssuancePage() {
                 form.setValue('notes', requisition.reason || '');
                 form.setValue('items', requisition.items.map(item => ({
                     itemId: item.itemId,
-                    // Check available stock for requested quantity, default to min(requested, available) or 1
                     quantityIssued: Math.min(
                         item.quantityRequested,
                         inventoryItems.find(invItem => invItem.id === item.itemId)?.quantity || item.quantityRequested
@@ -106,7 +93,7 @@ export default function NewImpromptuIssuancePage() {
 
     const selectedRecipientType = form.watch("recipientType");
 
-    function onSubmit(values: z.infer<typeof formSchema>) {
+    function onSubmit(values: IssuanceFormValues) {
         const issuedTo = selectedRecipientType === 'Staff'
             ? staffMembers.find(s => s.id === values.recipientId)
             : grades.find(g => g.id === values.recipientId);
@@ -116,7 +103,6 @@ export default function NewImpromptuIssuancePage() {
             return;
         }
 
-        // Stock availability check and update
         for (const issuedItem of values.items) {
             const stockItem = getItemById(issuedItem.itemId);
             if (!stockItem || stockItem.quantity < issuedItem.quantityIssued) {
@@ -130,9 +116,8 @@ export default function NewImpromptuIssuancePage() {
         }
 
         try {
-            // Record each issued item
             values.items.forEach(issuedItem => {
-                 const stockItem = getItemById(issuedItem.itemId); // Fetch fresh item data
+                 const stockItem = getItemById(issuedItem.itemId); 
                  if (stockItem) {
                     addIssue({
                         itemId: issuedItem.itemId,
@@ -143,13 +128,12 @@ export default function NewImpromptuIssuancePage() {
                             name: issuedTo.name,
                             type: selectedRecipientType as 'Staff' | 'Grade',
                         },
-                        issuedBy: "staff-current-user-mock", // Replace with actual logged-in user ID
+                        issuedBy: "staff-current-user-mock", 
                         type: values.requisitionId ? 'Requisition' : 'Impromptu',
                         requisitionId: values.requisitionId,
                         notes: values.notes,
                     });
 
-                    // Update inventory quantity
                     updateInventoryItem({
                         ...stockItem,
                         quantity: stockItem.quantity - issuedItem.quantityIssued,
@@ -157,10 +141,7 @@ export default function NewImpromptuIssuancePage() {
                  }
             });
 
-            // If this issuance is tied to a requisition, update its status
             if (values.requisitionId) {
-                // Basic logic: if all items are issued (or more), mark as 'Issued'.
-                // More complex logic for 'Partially Issued' could be added.
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
                     const allItemsIssued = requisition.items.every(reqItem => {
@@ -170,7 +151,6 @@ export default function NewImpromptuIssuancePage() {
                     if (allItemsIssued) {
                         updateRequisitionStatus(values.requisitionId, 'Issued');
                     } else {
-                         // Basic partial issue check, could be more robust
                         const someItemsIssued = requisition.items.some(reqItem => {
                              const issued = values.items.find(issItem => issItem.itemId === reqItem.itemId);
                              return issued && issued.quantityIssued > 0;
@@ -392,3 +372,4 @@ export default function NewImpromptuIssuancePage() {
     </>
   );
 }
+
