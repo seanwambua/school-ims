@@ -35,19 +35,21 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
 
 
 interface InventoryItemsTableProps {
   items: Item[];
   onEditItem: (itemId: string) => void;
+  selectedItems: string[];
+  onSelectedItemsChange: (selectedIds: string[]) => void;
 }
 
-export default function InventoryItemsTable({ items, onEditItem }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ items, onEditItem, selectedItems, onSelectedItemsChange }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
-  // Local state for delete item alert dialog
   const [isDeleteItemAlertDialogOpen, setIsDeleteItemAlertDialogOpen] = React.useState(false);
   const [itemToDeleteId, setItemToDeleteId] = React.useState<string | null>(null);
 
@@ -74,12 +76,36 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
     }
   };
 
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      onSelectedItemsChange(items.map(item => item.id));
+    } else {
+      onSelectedItemsChange([]);
+    }
+  };
+
+  const handleSelectSingle = (itemId: string, checked: boolean) => {
+    if (checked) {
+      onSelectedItemsChange([...selectedItems, itemId]);
+    } else {
+      onSelectedItemsChange(selectedItems.filter(id => id !== itemId));
+    }
+  };
+
   return (
     <>
       <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead padding="checkbox" className="w-[40px]">
+                  <Checkbox
+                    checked={selectedItems.length === items.length && items.length > 0}
+                    indeterminate={selectedItems.length > 0 && selectedItems.length < items.length}
+                    onCheckedChange={(checked) => handleSelectAll(Boolean(checked))}
+                    aria-label="Select all items on this page"
+                  />
+                </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden md:table-cell">Category</TableHead>
                 <TableHead className="text-right md:text-left">Qty</TableHead>
@@ -93,14 +119,30 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
             </TableHeader>
             <TableBody>
               {!isClient ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="h-24 text-center">
-                    Loading inventory...
-                  </TableCell>
-                </TableRow>
+                Array(5).fill(null).map((_, index) => (
+                  <TableRow key={`skeleton-item-${index}`}>
+                    <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
+                    <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
+                    <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell>
+                    <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell>
+                    <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell>
+                    <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
+                    <TableCell className="hidden xl:table-cell"><Skeleton className="h-5 w-12 rounded" /></TableCell>
+                    <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
+                    <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
+                    <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
+                  </TableRow>
+                ))
               ) : items.length > 0 ? (
                 items.map((item) => (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} data-state={selectedItems.includes(item.id) ? "selected" : ""}>
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        checked={selectedItems.includes(item.id)}
+                        onCheckedChange={(checked) => handleSelectSingle(item.id, Boolean(checked))}
+                        aria-label={`Select item ${item.name}`}
+                      />
+                    </TableCell>
                     <TableCell className="font-medium">{item.name}</TableCell>
                     <TableCell className="hidden md:table-cell">{item.category}</TableCell>
                     <TableCell className="text-right md:text-left">{item.quantity}</TableCell>
@@ -145,7 +187,7 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={9} className="h-24 text-center">
+                  <TableCell colSpan={10} className="h-24 text-center">
                     No inventory items found.
                   </TableCell>
                 </TableRow>

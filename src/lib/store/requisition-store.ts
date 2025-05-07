@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
 
-// Mock data removed
 const initialMockRequisitions: Requisition[] = [];
 
 
@@ -13,6 +12,7 @@ interface RequisitionState {
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
   updateRequisition: (updatedRequisition: Requisition) => void;
   deleteRequisition: (requisitionId: string) => void;
+  deleteMultipleRequisitions: (requisitionIds: string[]) => void; // New
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
 }
 
@@ -36,7 +36,7 @@ export const useRequisitionStore = create(
       updateRequisition: (updatedRequisition) => {
         set((state) => ({
           requisitions: state.requisitions.map((req) =>
-            req.id === updatedRequisition.id ? { ...updatedRequisition, dateRequested: new Date(updatedRequisition.dateRequested) } : req // Ensure date is Date object
+            req.id === updatedRequisition.id ? { ...updatedRequisition, dateRequested: new Date(updatedRequisition.dateRequested) } : req 
           ).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
         }));
       },
@@ -62,6 +62,12 @@ export const useRequisitionStore = create(
           requisitions: state.requisitions.filter((req) => req.id !== requisitionId),
         }));
       },
+
+      deleteMultipleRequisitions: (requisitionIds: string[]) => {
+        set((state) => ({
+          requisitions: state.requisitions.filter((req) => !requisitionIds.includes(req.id)),
+        }));
+      },
       
       getRequisitionById: (requisitionId: string) => {
         const req = get().requisitions.find(req => req.id === requisitionId);
@@ -79,7 +85,6 @@ export const useRequisitionStore = create(
     {
       name: 'requisition-storage',
       storage: createJSONStorage(() => localStorage),
-      // Custom serialization/deserialization for Date objects
       serialize: (data) => {
         return JSON.stringify({
           ...data,

@@ -40,22 +40,27 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from "@/components/ui/checkbox";
 
 
 const ITEMS_PER_PAGE = 10;
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
-    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById } = useRequisitionStore();
+    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions } = useRequisitionStore();
     
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<RequisitionStatus | 'all'>('all');
     const [isClient, setIsClient] = React.useState(false);
 
-    // Local state for delete requisition alert dialog
     const [isDeleteRequisitionAlertDialogOpen, setIsDeleteRequisitionAlertDialogOpen] = React.useState(false);
     const [requisitionToDeleteId, setRequisitionToDeleteId] = React.useState<string | null>(null);
+
+    // State for batch delete
+    const [selectedRequisitionIds, setSelectedRequisitionIds] = React.useState<string[]>([]);
+    const [isBatchDeleteRequisitionDialogOpen, setIsBatchDeleteRequisitionDialogOpen] = React.useState(false);
+
 
     React.useEffect(() => {
       setIsClient(true);
@@ -83,10 +88,12 @@ export default function RequisitionsPage() {
 
     const handlePreviousPage = () => {
         setCurrentPage((prev) => Math.max(prev - 1, 1));
+        setSelectedRequisitionIds([]); // Clear selection on page change
     };
 
     const handleNextPage = () => {
         setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+        setSelectedRequisitionIds([]); // Clear selection on page change
     };
 
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -132,17 +139,50 @@ export default function RequisitionsPage() {
             setRequisitionToDeleteId(null);
         }
     };
+
+    const executeBatchDeleteRequisition = () => {
+        deleteMultipleRequisitions(selectedRequisitionIds);
+        toast({
+        title: `${selectedRequisitionIds.length} Requisition(s) Deleted`,
+        description: "Selected requisitions have been removed.",
+        });
+        setIsBatchDeleteRequisitionDialogOpen(false);
+        setSelectedRequisitionIds([]);
+    };
+
+    const handleSelectAllRequisitions = (checked: boolean) => {
+        if (checked) {
+        setSelectedRequisitionIds(currentRequisitions.map(req => req.id));
+        } else {
+        setSelectedRequisitionIds([]);
+        }
+    };
+
+    const handleSelectRequisition = (requisitionId: string, checked: boolean) => {
+        if (checked) {
+        setSelectedRequisitionIds([...selectedRequisitionIds, requisitionId]);
+        } else {
+        setSelectedRequisitionIds(selectedRequisitionIds.filter(id => id !== requisitionId));
+        }
+    };
     
 
     return (
         <>
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
                 <h1 className="text-3xl font-bold">Requisitions</h1>
-                <Button asChild>
-                     <Link href="/requisitions/new">
-                        <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
-                    </Link>
-                </Button>
+                <div className="flex gap-2">
+                    {selectedRequisitionIds.length > 0 && (
+                        <Button variant="destructive" onClick={() => setIsBatchDeleteRequisitionDialogOpen(true)}>
+                            <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedRequisitionIds.length})
+                        </Button>
+                    )}
+                    <Button asChild>
+                        <Link href="/requisitions/new">
+                            <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
@@ -177,6 +217,14 @@ export default function RequisitionsPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
+                                    <TableHead padding="checkbox" className="w-[40px]">
+                                    <Checkbox
+                                        checked={selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0}
+                                        indeterminate={selectedRequisitionIds.length > 0 && selectedRequisitionIds.length < currentRequisitions.length}
+                                        onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
+                                        aria-label="Select all requisitions on this page"
+                                    />
+                                    </TableHead>
                                     <TableHead>Req No</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Requested By</TableHead>
@@ -186,9 +234,28 @@ export default function RequisitionsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {currentRequisitions.length > 0 ? (
+                                {!isClient && currentRequisitions.length === 0 ? (
+                                    Array(5).fill(null).map((_, index) => (
+                                        <TableRow key={`skeleton-req-${index}`}>
+                                            <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
+                                            <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
+                                            <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
+                                        </TableRow>
+                                    ))
+                                ) : currentRequisitions.length > 0 ? (
                                     currentRequisitions.map((req) => (
-                                        <TableRow key={req.id}>
+                                        <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}>
+                                             <TableCell padding="checkbox">
+                                                <Checkbox
+                                                    checked={selectedRequisitionIds.includes(req.id)}
+                                                    onCheckedChange={(checked) => handleSelectRequisition(req.id, Boolean(checked))}
+                                                    aria-label={`Select requisition ${req.requisitionNumber}`}
+                                                />
+                                            </TableCell>
                                             <TableCell className="font-medium">{req.requisitionNumber}</TableCell>
                                             <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
                                             <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
@@ -259,7 +326,7 @@ export default function RequisitionsPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={6} className="h-24 text-center">
+                                        <TableCell colSpan={7} className="h-24 text-center">
                                             No requisitions found matching your criteria.
                                         </TableCell>
                                     </TableRow>
@@ -326,6 +393,24 @@ export default function RequisitionsPage() {
                     </AlertDialogContent>
                 </AlertDialog>
             )}
+
+            <AlertDialog open={isBatchDeleteRequisitionDialogOpen} onOpenChange={setIsBatchDeleteRequisitionDialogOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Selected Requisitions?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Are you sure you want to delete {selectedRequisitionIds.length} requisition(s)? This action cannot be undone.
+                    </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={executeBatchDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        Delete Requisitions
+                    </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
         </>
     );
 }

@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
 
-// Mock data removed
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
 
 
@@ -13,6 +12,7 @@ interface PurchaseOrderState {
   updatePurchaseOrder: (updatedPO: PurchaseOrder) => void;
   updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus) => void;
   deletePurchaseOrder: (poId: string) => void;
+  deleteMultiplePurchaseOrders: (poIds: string[]) => void; // New
   getPurchaseOrderById: (poId: string) => PurchaseOrder | undefined;
 }
 
@@ -50,12 +50,17 @@ export const usePurchaseOrderStore = create(
             po.id === poId ? { ...po, status } : po
           ).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
         }));
-        // TODO: If status is 'Received', update inventoryStore.items (handled in purchase-orders/page.tsx)
       },
 
       deletePurchaseOrder: (poId) => {
         set((state) => ({
           purchaseOrders: state.purchaseOrders.filter((po) => po.id !== poId),
+        }));
+      },
+      
+      deleteMultiplePurchaseOrders: (poIds: string[]) => {
+        set((state) => ({
+          purchaseOrders: state.purchaseOrders.filter((po) => !poIds.includes(po.id)),
         }));
       },
 
@@ -70,7 +75,6 @@ export const usePurchaseOrderStore = create(
     {
       name: 'po-storage',
       storage: createJSONStorage(() => localStorage),
-      // Custom serialization/deserialization for Date objects
       serialize: (data) => {
         return JSON.stringify({
           ...data,

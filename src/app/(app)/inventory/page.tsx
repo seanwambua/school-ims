@@ -53,6 +53,8 @@ import { useInventoryStore, useSettingsStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from "@/components/ui/checkbox";
+
 
 const ITEMS_PER_PAGE = 10;
 
@@ -64,7 +66,7 @@ type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addItem, updateItem, addLocation, deleteLocation, updateLocation, getLocationById, getItemById } = useInventoryStore();
+  const { items, locations, addItem, updateItem, deleteItem, deleteMultipleItems, addLocation, deleteLocation, updateLocation, getLocationById, getItemById, deleteMultipleLocations } = useInventoryStore();
   const { categories, units } = useSettingsStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -81,6 +83,13 @@ export default function InventoryPage() {
   
   const [isDeleteLocationAlertDialogOpen, setIsDeleteLocationAlertDialogOpen] = React.useState(false);
   const [locationToDeleteId, setLocationToDeleteId] = React.useState<string | null>(null);
+
+  // State for batch delete
+  const [selectedItemIds, setSelectedItemIds] = React.useState<string[]>([]);
+  const [selectedLocationIds, setSelectedLocationIds] = React.useState<string[]>([]);
+  const [isBatchDeleteItemDialogOpen, setIsBatchDeleteItemDialogOpen] = React.useState(false);
+  const [isBatchDeleteLocationDialogOpen, setIsBatchDeleteLocationDialogOpen] = React.useState(false);
+
 
   React.useEffect(() => {
     setIsClient(true);
@@ -238,45 +247,95 @@ export default function InventoryPage() {
   const endIndex = startIndex + ITEMS_PER_PAGE;
   const currentItems = items.slice(startIndex, endIndex);
 
-  const handlePreviousPage = () => setCurrentPage((prev) => Math.max(prev - 1, 1));
-  const handleNextPage = () => setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
+  const handlePreviousPage = () => {
+    setCurrentPage((prev) => Math.max(prev - 1, 1));
+    setSelectedItemIds([]); // Clear selection on page change
+  }
+  const handleNextPage = () => {
+    setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
+    setSelectedItemIds([]); // Clear selection on page change
+  }
+
+  const executeBatchDeleteItem = () => {
+    deleteMultipleItems(selectedItemIds);
+    toast({
+      title: `${selectedItemIds.length} Item(s) Deleted`,
+      description: "Selected items have been removed from inventory.",
+    });
+    setIsBatchDeleteItemDialogOpen(false);
+    setSelectedItemIds([]);
+  };
+
+  const handleBatchDeleteLocation = () => {
+    deleteMultipleLocations(selectedLocationIds);
+    toast({
+      title: `${selectedLocationIds.length} Location(s) Deleted`,
+      description: "Selected locations have been removed.",
+    });
+    setIsBatchDeleteLocationDialogOpen(false);
+    setSelectedLocationIds([]);
+  };
+
+  const handleSelectAllLocations = (checked: boolean) => {
+    if (checked) {
+      setSelectedLocationIds(locations.map(loc => loc.id));
+    } else {
+      setSelectedLocationIds([]);
+    }
+  };
+
+  const handleSelectLocation = (locationId: string, checked: boolean) => {
+    if (checked) {
+      setSelectedLocationIds([...selectedLocationIds, locationId]);
+    } else {
+      setSelectedLocationIds(selectedLocationIds.filter(id => id !== locationId));
+    }
+  };
+
 
   return (
     <>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-3xl font-bold">Inventory</h1>
-         <Dialog open={isAddItemDialogOpen} onOpenChange={setIsAddItemDialogOpen}>
-            <DialogTrigger asChild>
-                <Button onClick={handleOpenAddItemDialog}>
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add Item
-                </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle>Add New Inventory Item</DialogTitle>
-                    <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
-                </DialogHeader>
-                <Form {...addItemForm}>
-                    <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
-                        <ItemForm
-                            form={addItemForm}
-                            categories={categories}
-                            units={units}
-                            locations={locations}
-                            isEditing={false}
-                        />
-                        <DialogFooter className="pt-6">
-                            <DialogClose asChild>
-                                <Button type="button" variant="outline">Cancel</Button>
-                            </DialogClose>
-                            <Button type="submit" disabled={addItemForm.formState.isSubmitting}>
-                                {addItemForm.formState.isSubmitting ? "Adding..." : "Add Item"}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </Form>
-            </DialogContent>
-        </Dialog>
+        <div className="flex gap-2">
+          {selectedItemIds.length > 0 && (
+            <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)}>
+              <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
+            </Button>
+          )}
+          <Dialog open={isAddItemDialogOpen} onOpenChange={setIsAddItemDialogOpen}>
+              <DialogTrigger asChild>
+                  <Button onClick={handleOpenAddItemDialog}>
+                      <PlusCircle className="mr-2 h-4 w-4" /> Add Item
+                  </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-2xl">
+                  <DialogHeader>
+                      <DialogTitle>Add New Inventory Item</DialogTitle>
+                      <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
+                  </DialogHeader>
+                  <Form {...addItemForm}>
+                      <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
+                          <ItemForm
+                              form={addItemForm}
+                              categories={categories}
+                              units={units}
+                              locations={locations}
+                              isEditing={false}
+                          />
+                          <DialogFooter className="pt-6">
+                              <DialogClose asChild>
+                                  <Button type="button" variant="outline">Cancel</Button>
+                              </DialogClose>
+                              <Button type="submit" disabled={addItemForm.formState.isSubmitting}>
+                                  {addItemForm.formState.isSubmitting ? "Adding..." : "Add Item"}
+                              </Button>
+                          </DialogFooter>
+                      </form>
+                  </Form>
+              </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <Card className="mb-6 md:mb-8">
@@ -285,7 +344,12 @@ export default function InventoryPage() {
             <CardDescription>List of all items currently in stock.</CardDescription>
         </CardHeader>
         <CardContent>
-            <InventoryItemsTable items={currentItems} onEditItem={handleOpenEditItemDialog} />
+            <InventoryItemsTable 
+              items={currentItems} 
+              onEditItem={handleOpenEditItemDialog} 
+              selectedItems={selectedItemIds}
+              onSelectedItemsChange={setSelectedItemIds}
+            />
             {isClient ? (
                 totalItemPages > 1 && (
                     <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
@@ -332,64 +396,79 @@ export default function InventoryPage() {
                     <CardTitle>Storage Locations</CardTitle>
                     <CardDescription>Manage where items are stored.</CardDescription>
                  </div>
-                 <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialog}>
-                            <PlusCircle className="mr-2 h-4 w-4" /> Add Location
+                 <div className="flex gap-2 w-full sm:w-auto">
+                    {selectedLocationIds.length > 0 && (
+                        <Button variant="destructive" size="sm" onClick={() => setIsBatchDeleteLocationDialogOpen(true)} className="w-full sm:w-auto">
+                            <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length})
                         </Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-[425px]">
-                        <DialogHeader>
-                        <DialogTitle>Add New Location</DialogTitle>
-                        <DialogDescription>
-                            Enter the details for the new storage location.
-                        </DialogDescription>
-                        </DialogHeader>
-                        <Form {...addLocationForm}>
-                          <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
-                            <FormField
-                              control={addLocationForm.control}
-                              name="name"
-                              render={({ field }) => (
-                                <FormItem className="grid grid-cols-4 items-center gap-4">
-                                  <FormLabel className="text-right">Name *</FormLabel>
-                                  <FormControl className="col-span-3">
-                                    <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
-                                  </FormControl>
-                                  <FormMessage className="col-span-4 text-right" />
-                                </FormItem>
-                              )}
-                            />
-                            <FormField
-                              control={addLocationForm.control}
-                              name="description"
-                              render={({ field }) => (
-                                <FormItem className="grid grid-cols-4 items-center gap-4">
-                                  <FormLabel className="text-right">Description</FormLabel>
-                                  <FormControl className="col-span-3">
-                                    <Input placeholder="Optional details" {...field} />
-                                  </FormControl>
-                                  <FormMessage className="col-span-4 text-right" />
-                                </FormItem>
-                              )}
-                            />
-                            <DialogFooter>
-                              <DialogClose asChild>
-                                <Button type="button" variant="outline">Cancel</Button>
-                              </DialogClose>
-                              <Button type="submit" disabled={addLocationForm.formState.isSubmitting}>
-                                {addLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
-                              </Button>
-                            </DialogFooter>
-                          </form>
-                        </Form>
-                    </DialogContent>
-                 </Dialog>
+                    )}
+                    <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
+                        <DialogTrigger asChild>
+                            <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialog}>
+                                <PlusCircle className="mr-2 h-4 w-4" /> Add Location
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent className="sm:max-w-[425px]">
+                            <DialogHeader>
+                            <DialogTitle>Add New Location</DialogTitle>
+                            <DialogDescription>
+                                Enter the details for the new storage location.
+                            </DialogDescription>
+                            </DialogHeader>
+                            <Form {...addLocationForm}>
+                              <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
+                                <FormField
+                                  control={addLocationForm.control}
+                                  name="name"
+                                  render={({ field }) => (
+                                    <FormItem className="grid grid-cols-4 items-center gap-4">
+                                      <FormLabel className="text-right">Name *</FormLabel>
+                                      <FormControl className="col-span-3">
+                                        <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
+                                      </FormControl>
+                                      <FormMessage className="col-span-4 text-right" />
+                                    </FormItem>
+                                  )}
+                                />
+                                <FormField
+                                  control={addLocationForm.control}
+                                  name="description"
+                                  render={({ field }) => (
+                                    <FormItem className="grid grid-cols-4 items-center gap-4">
+                                      <FormLabel className="text-right">Description</FormLabel>
+                                      <FormControl className="col-span-3">
+                                        <Input placeholder="Optional details" {...field} />
+                                      </FormControl>
+                                      <FormMessage className="col-span-4 text-right" />
+                                    </FormItem>
+                                  )}
+                                />
+                                <DialogFooter>
+                                  <DialogClose asChild>
+                                    <Button type="button" variant="outline">Cancel</Button>
+                                  </DialogClose>
+                                  <Button type="submit" disabled={addLocationForm.formState.isSubmitting}>
+                                    {addLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
+                                  </Button>
+                                </DialogFooter>
+                              </form>
+                            </Form>
+                        </DialogContent>
+                    </Dialog>
+                 </div>
             </CardHeader>
             <CardContent>
                  <Table>
                      <TableHeader>
                          <TableRow>
+                            <TableHead padding="checkbox" className="w-[40px]">
+                                <Checkbox
+                                    checked={selectedLocationIds.length === locations.length && locations.length > 0}
+                                    indeterminate={selectedLocationIds.length > 0 && selectedLocationIds.length < locations.length}
+                                    onCheckedChange={(checked) => handleSelectAllLocations(Boolean(checked))}
+                                    aria-label="Select all locations"
+                                />
+                            </TableHead>
                              <TableHead>Name</TableHead>
                              <TableHead className="hidden sm:table-cell">Description</TableHead>
                              <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
@@ -398,7 +477,14 @@ export default function InventoryPage() {
                      <TableBody>
                          {locations.length > 0 ? (
                             locations.map((location) => (
-                                <TableRow key={location.id}>
+                                <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : ""}>
+                                    <TableCell padding="checkbox">
+                                      <Checkbox
+                                        checked={selectedLocationIds.includes(location.id)}
+                                        onCheckedChange={(checked) => handleSelectLocation(location.id, Boolean(checked))}
+                                        aria-label={`Select location ${location.name}`}
+                                      />
+                                    </TableCell>
                                     <TableCell className="font-medium">{location.name}</TableCell>
                                     <TableCell className="hidden sm:table-cell">{location.description ?? '-'}</TableCell>
                                     <TableCell className="text-right">
@@ -429,7 +515,7 @@ export default function InventoryPage() {
                             ))
                          ) : (
                             <TableRow>
-                                 <TableCell colSpan={3} className="h-24 text-center">
+                                 <TableCell colSpan={4} className="h-24 text-center">
                                     No storage locations defined. Add one to get started.
                                  </TableCell>
                             </TableRow>
@@ -535,6 +621,42 @@ export default function InventoryPage() {
                 </AlertDialogContent>
             </AlertDialog>
         )}
+
+        <AlertDialog open={isBatchDeleteItemDialogOpen} onOpenChange={setIsBatchDeleteItemDialogOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                <AlertDialogTitle>Delete Selected Items?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Are you sure you want to delete {selectedItemIds.length} item(s)? This action cannot be undone.
+                </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                    Delete Items
+                </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={isBatchDeleteLocationDialogOpen} onOpenChange={setIsBatchDeleteLocationDialogOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                <AlertDialogTitle>Delete Selected Locations?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
+                    Items assigned to these locations will need to be updated.
+                </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                    Delete Locations
+                </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+
     </>
   );
 }

@@ -40,12 +40,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from "@/components/ui/checkbox";
 
 const ITEMS_PER_PAGE = 10;
 
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
-    const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById } = usePurchaseOrderStore();
+    const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders } = usePurchaseOrderStore();
     const { updateItem: updateInventoryItem, getItemById: getInventoryItemById } = useInventoryStore(); 
     
     const [currentPage, setCurrentPage] = React.useState(1);
@@ -53,9 +54,13 @@ export default function PurchaseOrdersPage() {
     const [statusFilter, setStatusFilter] = React.useState<PurchaseOrderStatus | 'all'>('all');
     const [isClient, setIsClient] = React.useState(false);
 
-    // Local state for delete PO alert dialog
     const [isDeletePurchaseOrderAlertDialogOpen, setIsDeletePurchaseOrderAlertDialogOpen] = React.useState(false);
     const [purchaseOrderToDeleteId, setPurchaseOrderToDeleteId] = React.useState<string | null>(null);
+
+    // State for batch delete
+    const [selectedPOIds, setSelectedPOIds] = React.useState<string[]>([]);
+    const [isBatchDeletePODialogOpen, setIsBatchDeletePODialogOpen] = React.useState(false);
+
 
     React.useEffect(() => {
       setIsClient(true);
@@ -84,10 +89,12 @@ export default function PurchaseOrdersPage() {
 
     const handlePreviousPage = () => {
         setCurrentPage((prev) => Math.max(prev - 1, 1));
+        setSelectedPOIds([]);
     };
 
     const handleNextPage = () => {
         setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+        setSelectedPOIds([]);
     };
 
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -104,9 +111,9 @@ export default function PurchaseOrdersPage() {
         switch (status) {
             case 'Draft': return 'secondary';
             case 'Pending Approval': return 'outline';
-            case 'Approved': return 'default';
-            case 'Ordered': return 'default';
-            case 'Received': return 'default';
+            case 'Approved': return 'default'; // Consider a success-like variant if you add one
+            case 'Ordered': return 'default'; // Consider a different color for ordered
+            case 'Received': return 'default'; // Consider a success variant
             case 'Cancelled': return 'destructive';
             default: return 'secondary';
         }
@@ -160,15 +167,63 @@ export default function PurchaseOrdersPage() {
         }
     };
 
+    const executeBatchDeletePO = () => {
+        // Filter to only delete POs that are in 'Draft' or 'Cancelled' status
+        const deletablePOs = selectedPOIds.filter(id => {
+            const po = getPurchaseOrderById(id);
+            return po && (po.status === 'Draft' || po.status === 'Cancelled');
+        });
+
+        if (deletablePOs.length > 0) {
+            deleteMultiplePurchaseOrders(deletablePOs);
+            toast({
+            title: `${deletablePOs.length} Purchase Order(s) Deleted`,
+            description: "Selected draft or cancelled POs have been removed.",
+            });
+        } else {
+            toast({
+            title: "No POs Deleted",
+            description: "Only Draft or Cancelled POs can be batch deleted.",
+            variant: "destructive"
+            });
+        }
+        setIsBatchDeletePODialogOpen(false);
+        setSelectedPOIds([]);
+    };
+
+    const handleSelectAllPOs = (checked: boolean) => {
+        if (checked) {
+            setSelectedPOIds(currentPOs.map(po => po.id));
+        } else {
+            setSelectedPOIds([]);
+        }
+    };
+
+    const handleSelectPO = (poId: string, checked: boolean) => {
+        if (checked) {
+            setSelectedPOIds([...selectedPOIds, poId]);
+        } else {
+            setSelectedPOIds(selectedPOIds.filter(id => id !== poId));
+        }
+    };
+
+
     return (
         <>
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
                 <h1 className="text-3xl font-bold">Purchase Orders</h1>
-                <Button asChild>
-                    <Link href="/purchase-orders/new">
-                        <PlusCircle className="mr-2 h-4 w-4" /> Create Purchase Order
-                    </Link>
-                </Button>
+                <div className="flex gap-2">
+                    {selectedPOIds.length > 0 && (
+                         <Button variant="destructive" onClick={() => setIsBatchDeletePODialogOpen(true)}>
+                            <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedPOIds.length})
+                        </Button>
+                    )}
+                    <Button asChild>
+                        <Link href="/purchase-orders/new">
+                            <PlusCircle className="mr-2 h-4 w-4" /> Create Purchase Order
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
@@ -207,6 +262,14 @@ export default function PurchaseOrdersPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
+                                    <TableHead padding="checkbox" className="w-[40px]">
+                                        <Checkbox
+                                            checked={selectedPOIds.length === currentPOs.length && currentPOs.length > 0}
+                                            indeterminate={selectedPOIds.length > 0 && selectedPOIds.length < currentPOs.length}
+                                            onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))}
+                                            aria-label="Select all purchase orders on this page"
+                                        />
+                                    </TableHead>
                                     <TableHead>PO No</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Supplier</TableHead>
@@ -216,9 +279,28 @@ export default function PurchaseOrdersPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {currentPOs.length > 0 ? (
+                                {!isClient && currentPOs.length === 0 ? (
+                                     Array(5).fill(null).map((_, index) => (
+                                        <TableRow key={`skeleton-po-${index}`}>
+                                            <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
+                                            <TableCell className="hidden md:table-cell text-right"><Skeleton className="h-5 w-16 rounded ml-auto" /></TableCell>
+                                            <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>
+                                            <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
+                                        </TableRow>
+                                    ))
+                                ) : currentPOs.length > 0 ? (
                                     currentPOs.map((po) => (
-                                        <TableRow key={po.id}>
+                                        <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}>
+                                            <TableCell padding="checkbox">
+                                                <Checkbox
+                                                    checked={selectedPOIds.includes(po.id)}
+                                                    onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))}
+                                                    aria-label={`Select purchase order ${po.poNumber}`}
+                                                />
+                                            </TableCell>
                                             <TableCell className="font-medium">{po.poNumber}</TableCell>
                                             <TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell>
                                             <TableCell>{po.supplier ?? 'N/A'}</TableCell>
@@ -285,7 +367,7 @@ export default function PurchaseOrdersPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={6} className="h-24 text-center">
+                                        <TableCell colSpan={7} className="h-24 text-center">
                                             No purchase orders found matching your criteria.
                                         </TableCell>
                                     </TableRow>
@@ -351,6 +433,22 @@ export default function PurchaseOrdersPage() {
                     </AlertDialogContent>
                 </AlertDialog>
             )}
+             <AlertDialog open={isBatchDeletePODialogOpen} onOpenChange={setIsBatchDeletePODialogOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Selected Purchase Orders?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Are you sure you want to delete {selectedPOIds.length} purchase order(s)? This action cannot be undone. Only Draft or Cancelled POs will be deleted.
+                    </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={executeBatchDeletePO} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        Delete POs
+                    </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </>
     );
 }

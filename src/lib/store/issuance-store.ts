@@ -3,13 +3,13 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Issue, IssueType } from '@/lib/types';
 
-// Mock data removed
 const initialMockIssues: Issue[] = [];
 
 interface IssuanceState {
   issues: Issue[];
   addIssue: (issueData: Omit<Issue, 'id' | 'dateIssued'>) => Issue;
-  // Add other actions like getIssueById if needed
+  deleteIssue: (issueId: string) => void; // New
+  deleteMultipleIssues: (issueIds: string[]) => void; // New
 }
 
 export const useIssuanceStore = create(
@@ -24,14 +24,24 @@ export const useIssuanceStore = create(
           dateIssued: new Date(),
         };
         set((state) => ({ issues: [newIssue, ...state.issues].sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()) }));
-        // TODO: Implement logic to deduct from inventoryStore.items (already handled in NewImpromptuIssuancePage)
         return newIssue;
+      },
+
+      deleteIssue: (issueId) => {
+        set((state) => ({
+          issues: state.issues.filter((issue) => issue.id !== issueId),
+        }));
+      },
+
+      deleteMultipleIssues: (issueIds) => {
+        set((state) => ({
+          issues: state.issues.filter((issue) => !issueIds.includes(issue.id)),
+        }));
       },
     }),
     {
       name: 'issuance-storage',
       storage: createJSONStorage(() => localStorage),
-      // Custom serialization/deserialization for Date objects
       serialize: (data) => {
         return JSON.stringify({
           ...data,

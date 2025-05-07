@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
 
-// Mock data removed
 const initialMockItems: Item[] = [];
 const initialMockStorageLocations: StorageLocation[] = [];
 
@@ -13,9 +12,11 @@ interface InventoryState {
   addItem: (itemData: Omit<Item, 'id' | 'lastUpdated'>) => Item;
   updateItem: (updatedItem: Item) => void;
   deleteItem: (itemId: string) => void;
+  deleteMultipleItems: (itemIds: string[]) => void; // New
   addLocation: (locationData: Omit<StorageLocation, 'id'>) => StorageLocation;
   updateLocation: (updatedLocation: StorageLocation) => void;
   deleteLocation: (locationId: string) => void;
+  deleteMultipleLocations: (locationIds: string[]) => void; // New
   getItemById: (itemId: string) => Item | undefined;
   getLocationById: (locationId: string) => StorageLocation | undefined;
 }
@@ -29,7 +30,7 @@ export const useInventoryStore = create(
       addItem: (itemData) => {
         const newItem: Item = {
           ...itemData,
-          id: `item-${Date.now()}`, // Simple ID generation
+          id: `item-${Date.now()}`, 
           lastUpdated: new Date(),
         };
         set((state) => ({ items: [newItem, ...state.items].sort((a,b) => a.name.localeCompare(b.name)) }));
@@ -50,10 +51,16 @@ export const useInventoryStore = create(
         }));
       },
 
+      deleteMultipleItems: (itemIds) => {
+        set((state) => ({
+          items: state.items.filter((item) => !itemIds.includes(item.id)),
+        }));
+      },
+
       addLocation: (locationData) => {
         const newLocation: StorageLocation = {
           ...locationData,
-          id: `loc-${Date.now()}`, // Simple ID generation
+          id: `loc-${Date.now()}`, 
         };
         set((state) => ({ locations: [...state.locations, newLocation].sort((a,b) => a.name.localeCompare(b.name)) }));
         return newLocation;
@@ -73,10 +80,15 @@ export const useInventoryStore = create(
         }));
       },
 
+      deleteMultipleLocations: (locationIds) => {
+        set((state) => ({
+          locations: state.locations.filter((loc) => !locationIds.includes(loc.id)),
+        }));
+      },
+
       getItemById: (itemId: string) => {
         const item = get().items.find(item => item.id === itemId);
         if (item) {
-          // Ensure lastUpdated is a Date object
           return { ...item, lastUpdated: new Date(item.lastUpdated) };
         }
         return undefined;
@@ -89,7 +101,6 @@ export const useInventoryStore = create(
     {
       name: 'inventory-storage',
       storage: createJSONStorage(() => localStorage),
-      // Custom serialization/deserialization for Date objects
       serialize: (data) => {
         return JSON.stringify({
           ...data,
