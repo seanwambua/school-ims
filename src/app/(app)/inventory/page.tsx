@@ -33,8 +33,6 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
-import { Label } // Keep Label for non-form elements if any, or remove if not used
-    from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -93,7 +91,7 @@ export default function InventoryPage() {
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
       name: "",
-      description: "", // Ensure all defaultValues are strings or numbers, not undefined if schema expects string/number
+      description: "",
       category: "",
       quantity: 0,
       unit: "",
@@ -145,7 +143,10 @@ export default function InventoryPage() {
   }, [locationToEdit, isEditLocationDialogOpen, editLocationForm]);
 
   const handleOpenAddItemDialog = () => {
-    addItemForm.reset();
+    addItemForm.reset({
+        name: "", description: "", category: "", quantity: 0, unit: "",
+        reorderPoint: 10, location: "", supplier: ""
+    });
     setIsAddItemDialogOpen(true);
   };
 
@@ -169,6 +170,10 @@ export default function InventoryPage() {
   
   const handleOpenEditItemDialog = (itemId: string) => {
     setEditingItemId(itemId);
+    const currentItem = getItemById(itemId);
+    if (currentItem) {
+      editItemForm.reset(currentItem);
+    }
     setIsEditItemDialogOpen(true);
   };
 
@@ -199,7 +204,7 @@ export default function InventoryPage() {
   };
 
   const handleOpenAddLocationDialog = () => {
-    addLocationForm.reset();
+    addLocationForm.reset({ name: "", description: ""});
     setIsAddLocationDialogOpen(true);
   };
 
@@ -224,6 +229,10 @@ export default function InventoryPage() {
   };
 
   const handleOpenEditLocationDialog = (locationId: string) => {
+     const currentLoc = getLocationById(locationId);
+     if (currentLoc) {
+        editLocationForm.reset(currentLoc);
+     }
      setEditingLocationId(locationId);
      setIsEditLocationDialogOpen(true);
   };

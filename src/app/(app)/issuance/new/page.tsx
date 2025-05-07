@@ -45,7 +45,7 @@ const recipientTypes = [
 ];
 
 
-export default function NewImpromptuIssuancePage() {
+export default function NewIssuancePage() {
     const { toast } = useToast();
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -76,7 +76,7 @@ export default function NewImpromptuIssuancePage() {
         if (requisitionIdFromQuery) {
             const requisition = getRequisitionById(requisitionIdFromQuery);
             if (requisition) {
-                form.reset({ // Use reset to update all form values
+                form.reset({ 
                     recipientType: requisition.requestedBy.type,
                     recipientId: requisition.requestedBy.id,
                     notes: requisition.reason || '',
@@ -90,6 +90,14 @@ export default function NewImpromptuIssuancePage() {
                     requisitionId: requisitionIdFromQuery,
                 });
             }
+        } else {
+            form.reset({ // Reset for impromptu issuance
+                recipientType: "",
+                recipientId: "",
+                notes: "",
+                items: [{ itemId: "", quantityIssued: 1 }],
+                requisitionId: undefined,
+            })
         }
     }, [requisitionIdFromQuery, getRequisitionById, form, inventoryItems]);
 
@@ -147,20 +155,19 @@ export default function NewImpromptuIssuancePage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    const allItemsIssued = requisition.items.every(reqItem => {
+                    const allItemsFullyIssued = requisition.items.every(reqItem => {
                         const issued = values.items.find(issItem => issItem.itemId === reqItem.itemId);
                         return issued && issued.quantityIssued >= reqItem.quantityRequested;
                     });
-                    if (allItemsIssued) {
+                    const someItemsIssued = requisition.items.some(reqItem => {
+                        const issued = values.items.find(issItem => issItem.itemId === reqItem.itemId);
+                        return issued && issued.quantityIssued > 0;
+                    });
+
+                    if (allItemsFullyIssued) {
                         updateRequisitionStatus(values.requisitionId, 'Issued');
-                    } else {
-                        const someItemsIssued = requisition.items.some(reqItem => {
-                             const issued = values.items.find(issItem => issItem.itemId === reqItem.itemId);
-                             return issued && issued.quantityIssued > 0;
-                        });
-                        if (someItemsIssued) {
-                             updateRequisitionStatus(values.requisitionId, 'Partially Issued');
-                        }
+                    } else if (someItemsIssued) {
+                        updateRequisitionStatus(values.requisitionId, 'Partially Issued');
                     }
                 }
             }
@@ -197,7 +204,7 @@ export default function NewImpromptuIssuancePage() {
           <CardTitle>Issue Details</CardTitle>
           <CardDescription>
             {requisitionIdFromQuery
-                ? `Fulfill requisition ${requisitionIdFromQuery}. Adjust quantities as needed.`
+                ? `Fulfill requisition ${getRequisitionById(requisitionIdFromQuery)?.requisitionNumber || requisitionIdFromQuery}. Adjust quantities as needed.`
                 : "Record items issued directly without a prior requisition."}
           </CardDescription>
         </CardHeader>
@@ -213,7 +220,7 @@ export default function NewImpromptuIssuancePage() {
                         <FormLabel>Issued To (Type) *</FormLabel>
                         <Select onValueChange={(value) => {
                             field.onChange(value);
-                            form.setValue('recipientId', ''); // Reset specific recipient when type changes
+                            form.setValue('recipientId', ''); 
                         }} value={field.value} disabled={!!requisitionIdFromQuery}>
                             <FormControl>
                             <SelectTrigger>
@@ -327,6 +334,9 @@ export default function NewImpromptuIssuancePage() {
                           </FormControl>
                           {selectedItemInfo && Number(quantityField.value) > selectedItemInfo.quantity && (
                             <FormDescription className="text-destructive">Max: {selectedItemInfo.quantity}</FormDescription>
+                          )}
+                           {selectedItemInfo && Number(quantityField.value) === 0 && (
+                            <FormDescription className="text-destructive">Min: 1</FormDescription>
                           )}
                           <FormMessage />
                         </FormItem>

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PlusCircle, Trash2, Edit, ArrowRight, Users, BookOpen } from "lucide-react";
+import { PlusCircle, Trash2, Edit, ArrowRight, Users, BookOpen, ListChecks } from "lucide-react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -58,20 +58,24 @@ export default function SettingsPage() {
     const [typeToDelete, setTypeToDelete] = React.useState<SettingType | null>(null);
 
     const form = useForm<SimpleNameFormValues>({
-      resolver: zodResolver(simpleNameSchema(dialogType || 'item')), // Default noun
+      resolver: zodResolver(simpleNameSchema(dialogType || 'item')), 
       defaultValues: { name: "" },
     });
     
     React.useEffect(() => {
-        // Dynamically update the resolver when dialogType changes
         if (dialogType) {
-            form.reset(undefined, { keepValues: false }); // Clear previous values and errors
-            // @ts-ignore // TODO: Check if a cleaner way to update resolver exists for react-hook-form
-            form.resolver = zodResolver(simpleNameSchema(dialogType));
+            form.reset(undefined, { keepValues: false }); 
+            // @ts-ignore 
+            form.resolver = zodResolver(simpleNameSchema(dialogType || 'item'));
+            if (dialogMode === 'edit' && editingName) {
+              form.setValue('name', editingName);
+            } else {
+              form.setValue('name', '');
+            }
             form.trigger().then(() => form.clearErrors());
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dialogType]); 
+    }, [dialogType, dialogMode, editingName]); 
 
     const openDialog = (mode: DialogMode, type: SettingType, currentName?: string) => {
         setDialogMode(mode);
@@ -83,7 +87,8 @@ export default function SettingsPage() {
 
     const closeDialog = () => {
         setDialogOpen(false);
-        setDialogType(null);
+        // Do not reset dialogType here immediately, as it's needed for resolver in useEffect
+        // setDialogType(null); 
         setEditingName(null);
         form.reset({ name: "" });
     };

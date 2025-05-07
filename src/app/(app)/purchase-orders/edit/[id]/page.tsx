@@ -58,7 +58,7 @@ export default function EditPurchaseOrderPage() {
         defaultValues: {
           supplier: "",
           notes: "",
-          items: [{ itemId: "", quantity: 1, unitPrice: 0 }], // Ensure unitPrice is number
+          items: [{ itemId: "", quantity: 1, unitPrice: 0 }], 
         },
     });
 
@@ -84,7 +84,7 @@ export default function EditPurchaseOrderPage() {
                 items: poToEdit.items.map(item => ({
                     itemId: item.itemId,
                     quantity: item.quantity,
-                    unitPrice: item.unitPrice || 0, // Ensure unitPrice is number
+                    unitPrice: item.unitPrice || 0, 
                 })),
             });
         } else if (poId) {
@@ -114,7 +114,7 @@ export default function EditPurchaseOrderPage() {
                 itemId: item.itemId,
                 itemName: invItem?.name || "Unknown Item",
                 quantity: item.quantity,
-                unitPrice: item.unitPrice || 0, // Ensure unitPrice is number
+                unitPrice: item.unitPrice || 0, 
             };
         });
         
@@ -171,7 +171,7 @@ export default function EditPurchaseOrderPage() {
                     render={({ field }) => (
                         <FormItem>
                         <FormLabel>Supplier</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || ""}>
+                        <Select onValueChange={field.onChange} value={field.value || ""} >
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select a supplier (optional)" />
@@ -222,7 +222,7 @@ export default function EditPurchaseOrderPage() {
                       render={({ field: itemField }) => (
                         <FormItem className="sm:col-span-5">
                           {index === 0 && <FormLabel>Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value || ""}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value || ""} >
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />

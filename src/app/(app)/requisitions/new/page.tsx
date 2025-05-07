@@ -141,8 +141,8 @@ export default function NewRequisitionPage() {
                         <FormLabel>Requesting For *</FormLabel>
                         <Select onValueChange={(value) => {
                             field.onChange(value);
-                            form.setValue('requesterId', ''); // Reset specific requester when type changes
-                        }} value={field.value || ""}>
+                            form.setValue('requesterId', ''); 
+                        }} value={field.value || ""} >
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select who needs the items" />
