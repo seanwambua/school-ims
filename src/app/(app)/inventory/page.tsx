@@ -47,12 +47,13 @@ import {
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { useInventoryStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
+import type { StorageLocation } from '@/lib/types'; // Import StorageLocation
 
 const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addLocation, deleteLocation, updateLocation } = useInventoryStore();
+  const { items, locations, addLocation, deleteLocation, updateLocation, getLocationById } = useInventoryStore();
   const [currentPage, setCurrentPage] = React.useState(1);
 
   const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
@@ -60,7 +61,7 @@ export default function InventoryPage() {
   const [newLocationDesc, setNewLocationDesc] = React.useState('');
 
   const [isEditLocationDialogOpen, setIsEditLocationDialogOpen] = React.useState(false);
-  const [editingLocation, setEditingLocation] = React.useState<ReturnType<typeof useInventoryStore.getState()['getLocationById']>>(undefined);
+  const [editingLocation, setEditingLocation] = React.useState<StorageLocation | undefined>(undefined);
   const [editLocationName, setEditLocationName] = React.useState('');
   const [editLocationDesc, setEditLocationDesc] = React.useState('');
 
@@ -98,7 +99,7 @@ export default function InventoryPage() {
   };
 
   const openEditLocationDialog = (locationId: string) => {
-    const locationToEdit = locations.find(l => l.id === locationId);
+    const locationToEdit = getLocationById(locationId); // Use dedicated getter from store
     if (locationToEdit) {
         setEditingLocation(locationToEdit);
         setEditLocationName(locationToEdit.name);
@@ -335,3 +336,4 @@ export default function InventoryPage() {
     </>
   );
 }
+
