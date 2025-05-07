@@ -33,63 +33,57 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore } from '@/lib/store';
+import { useSettingsStore, useUIStore } from '@/lib/store';
 import type { StaffMember } from '@/lib/types';
 
 export default function StaffSettingsPage() {
     const { toast } = useToast();
-    const {
-        staffMembers, addStaffMember, updateStaffMember, deleteStaffMember, getStaffMemberById,
-    } = useSettingsStore();
+    const { staffMembers, addStaffMember, updateStaffMember, deleteStaffMember, getStaffMemberById } = useSettingsStore();
+    const uiStore = useUIStore();
 
-    const [isStaffDialogOpen, setIsStaffDialogOpen] = React.useState(false);
-    const [editingStaff, setEditingStaff] = React.useState<StaffMember | undefined>(undefined);
     const [staffName, setStaffName] = React.useState('');
     const [staffRole, setStaffRole] = React.useState('');
-    const [staffToDelete, setStaffToDelete] = React.useState<StaffMember | null>(null);
+    
+    const staffToEdit = uiStore.editingStaffId ? getStaffMemberById(uiStore.editingStaffId) : null;
+    const staffAboutToBeDeleted = uiStore.staffToDeleteId ? getStaffMemberById(uiStore.staffToDeleteId) : null;
 
-    const openStaffDialog = (staffId?: string) => {
-        if (staffId) {
-            const staff = getStaffMemberById(staffId);
-            if (staff) {
-                setEditingStaff(staff);
-                setStaffName(staff.name);
-                setStaffRole(staff.role);
-            }
+    React.useEffect(() => {
+        if (staffToEdit && uiStore.staffFormDialogMode === 'edit') {
+            setStaffName(staffToEdit.name);
+            setStaffRole(staffToEdit.role);
         } else {
-            setEditingStaff(undefined);
-            setStaffName('');
+            setStaffName(''); // Reset for 'add' mode or if no staff is being edited
             setStaffRole('');
         }
-        setIsStaffDialogOpen(true);
-    };
+    }, [staffToEdit, uiStore.staffFormDialogMode]);
 
     const handleStaffDialogSubmit = () => {
         if (!staffName.trim() || !staffRole.trim()) {
             toast({ title: "Invalid Input", description: "Staff name and role cannot be empty.", variant: "destructive" });
             return;
         }
-        if (editingStaff) {
-            updateStaffMember({ ...editingStaff, name: staffName.trim(), role: staffRole.trim() });
+        if (uiStore.staffFormDialogMode === 'edit' && staffToEdit) {
+            updateStaffMember({ ...staffToEdit, name: staffName.trim(), role: staffRole.trim() });
             toast({ title: "Staff Updated", description: `"${staffName.trim()}" updated.` });
         } else {
             addStaffMember({ name: staffName.trim(), role: staffRole.trim() });
             toast({ title: "Staff Added", description: `"${staffName.trim()}" added.` });
         }
-        setIsStaffDialogOpen(false);
+        uiStore.closeStaffFormDialog();
     };
-     const handleDeleteStaffConfirmation = (staff: StaffMember) => {
-        setStaffToDelete(staff);
+
+    const handleDeleteStaffConfirmation = (staffId: string) => {
+        uiStore.openDeleteStaffAlertDialog(staffId);
     };
+
     const executeDeleteStaff = () => {
-        if (staffToDelete) {
-            deleteStaffMember(staffToDelete.id);
-            toast({ title: "Staff Member Deleted", description: `"${staffToDelete.name}" removed.`, variant: "destructive" });
-            setStaffToDelete(null);
+        if (staffAboutToBeDeleted) {
+            deleteStaffMember(staffAboutToBeDeleted.id);
+            toast({ title: "Staff Member Deleted", description: `"${staffAboutToBeDeleted.name}" removed.`, variant: "destructive" });
+            uiStore.closeDeleteStaffAlertDialog();
         }
     };
 
@@ -111,7 +105,7 @@ export default function StaffSettingsPage() {
                         <CardTitle>Staff List</CardTitle>
                         <CardDescription>Add, edit, or remove staff members.</CardDescription>
                     </div>
-                    <Button onClick={() => openStaffDialog()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
+                    <Button onClick={() => uiStore.openStaffFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
                 </CardHeader>
                 <CardContent>
                      <div className="max-h-[60vh] overflow-y-auto">
@@ -130,10 +124,10 @@ export default function StaffSettingsPage() {
                                             <TableCell className="font-medium">{s.name}</TableCell>
                                             <TableCell>{s.role}</TableCell>
                                             <TableCell className="text-right space-x-1">
-                                                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openStaffDialog(s.id)} aria-label={`Edit ${s.name}`}>
+                                                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => uiStore.openStaffFormDialog('edit', s.id)} aria-label={`Edit ${s.name}`}>
                                                     <Edit className="h-4 w-4" />
                                                  </Button>
-                                                 <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s)} aria-label={`Delete ${s.name}`}>
+                                                 <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s.id)} aria-label={`Delete ${s.name}`}>
                                                       <Trash2 className="h-4 w-4" />
                                                  </Button>
                                             </TableCell>
@@ -148,12 +142,12 @@ export default function StaffSettingsPage() {
                 </CardContent>
             </Card>
 
-            <Dialog open={isStaffDialogOpen} onOpenChange={setIsStaffDialogOpen}>
+            <Dialog open={uiStore.isStaffFormDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openStaffFormDialog(uiStore.staffFormDialogMode, uiStore.editingStaffId || undefined) : uiStore.closeStaffFormDialog()}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{editingStaff ? 'Edit Staff Member' : 'Add New Staff Member'}</DialogTitle>
+                        <DialogTitle>{uiStore.staffFormDialogMode === 'edit' ? 'Edit Staff Member' : 'Add New Staff Member'}</DialogTitle>
                         <DialogDescription>
-                            {editingStaff ? `Update details for ${editingStaff.name}.` : 'Enter the details for the new staff member.'}
+                            {uiStore.staffFormDialogMode === 'edit' && staffToEdit ? `Update details for ${staffToEdit.name}.` : 'Enter the details for the new staff member.'}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
@@ -168,22 +162,22 @@ export default function StaffSettingsPage() {
                     </div>
                     <DialogFooter>
                         <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-                        <Button onClick={handleStaffDialogSubmit}>{editingStaff ? 'Save Changes' : 'Add Staff'}</Button>
+                        <Button onClick={handleStaffDialogSubmit}>{uiStore.staffFormDialogMode === 'edit' ? 'Save Changes' : 'Add Staff'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {staffToDelete && (
-                <AlertDialog open={!!staffToDelete} onOpenChange={(open) => { if (!open) setStaffToDelete(null); }}>
+            {staffAboutToBeDeleted && (
+                <AlertDialog open={uiStore.isDeleteStaffAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteStaffAlertDialog(uiStore.staffToDeleteId!) : uiStore.closeDeleteStaffAlertDialog()}>
                     <AlertDialogContent>
                             <AlertDialogHeader>
                             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                             <AlertDialogDescription>
-                                Deleting staff member "{staffToDelete.name}" cannot be undone. This may affect historical records.
+                                Deleting staff member "{staffAboutToBeDeleted.name}" cannot be undone. This may affect historical records.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel onClick={() => setStaffToDelete(null)}>Cancel</AlertDialogCancel>
+                            <AlertDialogCancel onClick={() => uiStore.closeDeleteStaffAlertDialog()}>Cancel</AlertDialogCancel>
                             <AlertDialogAction onClick={executeDeleteStaff} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                                 Delete
                             </AlertDialogAction>

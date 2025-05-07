@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore } from '@/lib/store';
+import { useInventoryStore, useUIStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -37,26 +37,28 @@ import { ClientOnlyDate } from '@/components/client-only-date';
 
 interface InventoryItemsTableProps {
   items: Item[];
-  onEditItem: (item: Item) => void;
+  onEditItem: (itemId: string) => void;
 }
 
 export default function InventoryItemsTable({ items, onEditItem }: InventoryItemsTableProps) {
-  const { deleteItem } = useInventoryStore();
+  const { deleteItem, getItemById } = useInventoryStore();
+  const uiStore = useUIStore();
   const { toast } = useToast();
-  const [itemToDelete, setItemToDelete] = React.useState<Item | null>(null);
 
-  const handleDeleteConfirmation = (item: Item) => {
-    setItemToDelete(item);
+  const itemAboutToBeDeleted = uiStore.itemToDeleteId ? getItemById(uiStore.itemToDeleteId) : null;
+
+  const handleDeleteConfirmation = (itemId: string) => {
+    uiStore.openDeleteItemAlertDialog(itemId);
   };
 
   const executeDeleteItem = () => {
-    if (itemToDelete) {
-      deleteItem(itemToDelete.id);
+    if (itemAboutToBeDeleted) {
+      deleteItem(itemAboutToBeDeleted.id);
       toast({
         title: "Item Deleted",
-        description: `"${itemToDelete.name}" has been removed from inventory.`,
+        description: `"${itemAboutToBeDeleted.name}" has been removed from inventory.`,
       });
-      setItemToDelete(null);
+      uiStore.closeDeleteItemAlertDialog();
     }
   };
 
@@ -107,12 +109,12 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                           <DropdownMenuItem onClick={() => onEditItem(item)}>
+                           <DropdownMenuItem onClick={() => onEditItem(item.id)}>
                               <FileEdit className="mr-2 h-4 w-4" />
                               Edit
                            </DropdownMenuItem>
                           <DropdownMenuItem
-                            onSelect={() => handleDeleteConfirmation(item)}
+                            onSelect={() => handleDeleteConfirmation(item.id)}
                             className="text-destructive focus:text-destructive focus:bg-destructive/10"
                           >
                               <Trash2 className="mr-2 h-4 w-4" />
@@ -133,17 +135,17 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
             </TableBody>
           </Table>
       </div>
-      {itemToDelete && (
-        <AlertDialog open={!!itemToDelete} onOpenChange={(open) => { if(!open) setItemToDelete(null)}}>
+      {itemAboutToBeDeleted && (
+        <AlertDialog open={uiStore.isDeleteItemAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteItemAlertDialog(uiStore.itemToDeleteId!) : uiStore.closeDeleteItemAlertDialog()}>
           <AlertDialogContent>
               <AlertDialogHeader>
               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
               <AlertDialogDescription>
-                  This action cannot be undone. This will permanently delete "{itemToDelete.name}".
+                  This action cannot be undone. This will permanently delete "{itemAboutToBeDeleted.name}".
               </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setItemToDelete(null)}>Cancel</AlertDialogCancel>
+              <AlertDialogCancel onClick={() => uiStore.closeDeleteItemAlertDialog()}>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={executeDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                   Delete
               </AlertDialogAction>

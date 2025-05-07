@@ -25,7 +25,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRequisitionStore } from '@/lib/store';
+import { useRequisitionStore, useUIStore } from '@/lib/store';
 import type { Requisition, RequisitionStatus } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -45,11 +45,13 @@ const ITEMS_PER_PAGE = 10;
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
-    const { requisitions, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
+    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById } = useRequisitionStore();
+    const uiStore = useUIStore();
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<RequisitionStatus | 'all'>('all');
-    const [requisitionToDelete, setRequisitionToDelete] = React.useState<Requisition | null>(null);
+    
+    const requisitionAboutToBeDeleted = uiStore.requisitionToDeleteId ? getRequisitionById(uiStore.requisitionToDeleteId) : null;
 
     const filteredRequisitions = React.useMemo(() => {
         return requisitions.filter(req => {
@@ -107,15 +109,15 @@ export default function RequisitionsPage() {
         toast({ title: "Requisition Rejected", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
     };
     
-    const handleDeleteConfirmation = (requisition: Requisition) => {
-        setRequisitionToDelete(requisition);
+    const handleDeleteConfirmation = (requisitionId: string) => {
+        uiStore.openDeleteRequisitionAlertDialog(requisitionId);
     };
 
     const executeDeleteRequisition = () => {
-        if (requisitionToDelete) {
-            deleteRequisition(requisitionToDelete.id);
-            toast({ title: "Requisition Deleted", description: `Requisition ${requisitionToDelete.requisitionNumber} has been deleted.` });
-            setRequisitionToDelete(null);
+        if (requisitionAboutToBeDeleted) {
+            deleteRequisition(requisitionAboutToBeDeleted.id);
+            toast({ title: "Requisition Deleted", description: `Requisition ${requisitionAboutToBeDeleted.requisitionNumber} has been deleted.` });
+            uiStore.closeDeleteRequisitionAlertDialog();
         }
     };
     
@@ -231,7 +233,7 @@ export default function RequisitionsPage() {
                                                           <>
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem
-                                                              onSelect={() => handleDeleteConfirmation(req)}
+                                                              onSelect={() => handleDeleteConfirmation(req.id)}
                                                               className="text-destructive focus:text-destructive focus:bg-destructive/10"
                                                             >
                                                                 <Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -284,17 +286,17 @@ export default function RequisitionsPage() {
                 </CardContent>
             </Card>
 
-            {requisitionToDelete && (
-                <AlertDialog open={!!requisitionToDelete} onOpenChange={(open) => { if(!open) setRequisitionToDelete(null)}}>
+            {requisitionAboutToBeDeleted && (
+                <AlertDialog open={uiStore.isDeleteRequisitionAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteRequisitionAlertDialog(uiStore.requisitionToDeleteId!) : uiStore.closeDeleteRequisitionAlertDialog()}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This action cannot be undone. This will permanently delete requisition "{requisitionToDelete.requisitionNumber}".
+                            This action cannot be undone. This will permanently delete requisition "{requisitionAboutToBeDeleted.requisitionNumber}".
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                        <AlertDialogCancel onClick={() => setRequisitionToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel onClick={() => uiStore.closeDeleteRequisitionAlertDialog()}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={executeDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                             Delete
                         </AlertDialogAction>

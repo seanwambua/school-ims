@@ -25,7 +25,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { usePurchaseOrderStore, useInventoryStore } from '@/lib/store';
+import { usePurchaseOrderStore, useInventoryStore, useUIStore } from '@/lib/store';
 import type { PurchaseOrder, PurchaseOrderStatus } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -44,12 +44,15 @@ const ITEMS_PER_PAGE = 10;
 
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
-    const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder } = usePurchaseOrderStore();
-    const { updateItem: updateInventoryItem, getItemById } = useInventoryStore();
+    const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById } = usePurchaseOrderStore();
+    const { updateItem: updateInventoryItem, getItemById: getInventoryItemById } = useInventoryStore(); // Renamed getItemById to avoid conflict
+    const uiStore = useUIStore();
+
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<PurchaseOrderStatus | 'all'>('all');
-    const [poToDelete, setPoToDelete] = React.useState<PurchaseOrder | null>(null);
+    
+    const poAboutToBeDeleted = uiStore.purchaseOrderToDeleteId ? getPurchaseOrderById(uiStore.purchaseOrderToDeleteId) : null;
 
 
     const filteredPOs = React.useMemo(() => {
@@ -114,7 +117,7 @@ export default function PurchaseOrdersPage() {
         const po = purchaseOrders.find(p => p.id === poId);
         if (po) {
             po.items.forEach(orderItem => {
-                const stockItem = getItemById(orderItem.itemId);
+                const stockItem = getInventoryItemById(orderItem.itemId);
                 if (stockItem) {
                     updateInventoryItem({
                         ...stockItem,
@@ -134,15 +137,15 @@ export default function PurchaseOrdersPage() {
          toast({title: "PO Cancelled", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} has been Cancelled.`, variant: "destructive"});
     };
 
-    const handleDeleteDraftConfirmation = (po: PurchaseOrder) => {
-        setPoToDelete(po);
+    const handleDeleteDraftConfirmation = (poId: string) => {
+        uiStore.openDeletePurchaseOrderAlertDialog(poId);
     };
 
     const executeDeleteDraft = () => {
-        if (poToDelete) {
-            deletePurchaseOrder(poToDelete.id);
-            toast({title: "Draft Deleted", description: `PO Draft ${poToDelete.poNumber} has been deleted.`});
-            setPoToDelete(null);
+        if (poAboutToBeDeleted) {
+            deletePurchaseOrder(poAboutToBeDeleted.id);
+            toast({title: "Draft Deleted", description: `PO Draft ${poAboutToBeDeleted.poNumber} has been deleted.`});
+            uiStore.closeDeletePurchaseOrderAlertDialog();
         }
     };
 
@@ -258,7 +261,7 @@ export default function PurchaseOrdersPage() {
                                                         )}
                                                         {(po.status === 'Draft') && (
                                                             <DropdownMenuItem
-                                                              onSelect={() => handleDeleteDraftConfirmation(po)}
+                                                              onSelect={() => handleDeleteDraftConfirmation(po.id)}
                                                               className="text-destructive focus:text-destructive focus:bg-destructive/10"
                                                             >
                                                                 <Trash2 className="mr-2 h-4 w-4" /> Delete Draft
@@ -309,17 +312,17 @@ export default function PurchaseOrdersPage() {
                      )}
                 </CardContent>
             </Card>
-            {poToDelete && (
-                 <AlertDialog open={!!poToDelete} onOpenChange={(open) => { if(!open) setPoToDelete(null)}}>
+            {poAboutToBeDeleted && (
+                 <AlertDialog open={uiStore.isDeletePurchaseOrderAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeletePurchaseOrderAlertDialog(uiStore.purchaseOrderToDeleteId!) : uiStore.closeDeletePurchaseOrderAlertDialog()}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This action cannot be undone. This will permanently delete PO draft "{poToDelete.poNumber}".
+                            This action cannot be undone. This will permanently delete PO draft "{poAboutToBeDeleted.poNumber}".
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                        <AlertDialogCancel onClick={() => setPoToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel onClick={() => uiStore.closeDeletePurchaseOrderAlertDialog()}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={executeDeleteDraft} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                             Delete
                         </AlertDialogAction>
