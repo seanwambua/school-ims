@@ -2,10 +2,13 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import type { z } from "zod"; // Only import z if itemFormSchema is defined here
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -44,42 +47,130 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
+import { Form } from "@/components/ui/form"; // Import Form from shadcn
 import InventoryItemsTable from '@/components/inventory-items-table';
-import { useInventoryStore } from '@/lib/store';
+import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item-form'; // Import ItemForm and its schema
+import { useInventoryStore, useSettingsStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
-import type { StorageLocation } from '@/lib/types'; // Import StorageLocation
+import type { Item, StorageLocation } from '@/lib/types';
 
 const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addLocation, deleteLocation, updateLocation, getLocationById } = useInventoryStore();
+  const { items, locations, addItem, updateItem, getItemById, addLocation, deleteLocation, updateLocation, getLocationById } = useInventoryStore();
+  const { categories, units } = useSettingsStore();
   const [currentPage, setCurrentPage] = React.useState(1);
 
+  // State for Add/Edit Item Dialogs
+  const [isAddItemDialogOpen, setIsAddItemDialogOpen] = React.useState(false);
+  const [isEditItemDialogOpen, setIsEditItemDialogOpen] = React.useState(false);
+  const [editingItem, setEditingItem] = React.useState<Item | null>(null);
+
+  // State for Add/Edit Location Dialogs (existing)
   const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
   const [newLocationName, setNewLocationName] = React.useState('');
   const [newLocationDesc, setNewLocationDesc] = React.useState('');
-
   const [isEditLocationDialogOpen, setIsEditLocationDialogOpen] = React.useState(false);
   const [editingLocation, setEditingLocation] = React.useState<StorageLocation | undefined>(undefined);
   const [editLocationName, setEditLocationName] = React.useState('');
   const [editLocationDesc, setEditLocationDesc] = React.useState('');
 
+  // Form for Adding Item
+  const addItemForm = useForm<ItemFormValues>({
+    resolver: zodResolver(itemFormSchema),
+    defaultValues: {
+      name: "",
+      description: "",
+      category: "",
+      quantity: 0,
+      unit: "",
+      reorderPoint: 10,
+      location: "",
+      supplier: "",
+    },
+  });
 
-  // Calculate pagination for items
-  const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const endIndex = startIndex + ITEMS_PER_PAGE;
-  const currentItems = items.slice(startIndex, endIndex);
+  // Form for Editing Item
+  const editItemForm = useForm<ItemFormValues>({
+    resolver: zodResolver(itemFormSchema),
+    // Default values will be set by useEffect when editingItem changes
+  });
 
-  const handlePreviousPage = () => {
-    setCurrentPage((prev) => Math.max(prev - 1, 1));
+  React.useEffect(() => {
+    if (editingItem && isEditItemDialogOpen) {
+      editItemForm.reset({
+        name: editingItem.name,
+        description: editingItem.description || "",
+        category: editingItem.category,
+        quantity: editingItem.quantity,
+        unit: editingItem.unit,
+        reorderPoint: editingItem.reorderPoint,
+        location: editingItem.location || "",
+        supplier: editingItem.supplier || "",
+      });
+    } else if (!isEditItemDialogOpen) {
+        setEditingItem(null); // Clear editing item when dialog closes
+    }
+  }, [editingItem, isEditItemDialogOpen, editItemForm]);
+
+
+  // --- Item Dialog Handlers ---
+  const handleOpenAddItemDialog = () => {
+    addItemForm.reset(); // Ensure form is clear for new item
+    setIsAddItemDialogOpen(true);
   };
 
-  const handleNextPage = () => {
-    setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
+  const handleAddItemSubmit = (values: ItemFormValues) => {
+    try {
+      addItem(values);
+      toast({
+        title: "Item Added",
+        description: `Successfully added "${values.name}" to inventory.`,
+      });
+      setIsAddItemDialogOpen(false);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to add item. Please try again.",
+        variant: "destructive",
+      });
+      console.error("Failed to add item:", error);
+    }
   };
 
+  const handleOpenEditItemDialog = (item: Item) => {
+    setEditingItem(item);
+    setIsEditItemDialogOpen(true);
+  };
+
+  const handleEditItemSubmit = (values: ItemFormValues) => {
+    if (!editingItem) {
+      toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
+      return;
+    }
+    try {
+      updateItem({
+        ...editingItem,
+        ...values,
+      });
+      toast({
+        title: "Item Updated",
+        description: `Successfully updated "${values.name}".`,
+      });
+      setIsEditItemDialogOpen(false);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to update item. Please try again.",
+        variant: "destructive",
+      });
+      console.error("Failed to update item:", error);
+    }
+  };
+
+
+  // --- Location Dialog Handlers (existing) ---
   const handleAddLocation = () => {
     if (!newLocationName.trim()) {
       toast({ title: "Error", description: "Location name cannot be empty.", variant: "destructive" });
@@ -99,7 +190,7 @@ export default function InventoryPage() {
   };
 
   const openEditLocationDialog = (locationId: string) => {
-    const locationToEdit = getLocationById(locationId); // Use dedicated getter from store
+    const locationToEdit = getLocationById(locationId);
     if (locationToEdit) {
         setEditingLocation(locationToEdit);
         setEditLocationName(locationToEdit.name);
@@ -121,15 +212,51 @@ export default function InventoryPage() {
   };
 
 
+  // Pagination for items
+  const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const endIndex = startIndex + ITEMS_PER_PAGE;
+  const currentItems = items.slice(startIndex, endIndex);
+
+  const handlePreviousPage = () => setCurrentPage((prev) => Math.max(prev - 1, 1));
+  const handleNextPage = () => setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
+
   return (
     <>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-3xl font-bold">Inventory</h1>
-        <Button asChild>
-          <Link href="/inventory/add">
-            <PlusCircle className="mr-2 h-4 w-4" /> Add Item
-          </Link>
-        </Button>
+         <Dialog open={isAddItemDialogOpen} onOpenChange={setIsAddItemDialogOpen}>
+            <DialogTrigger asChild>
+                <Button onClick={handleOpenAddItemDialog}>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Add Item
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-2xl"> {/* Wider dialog for item form */}
+                <DialogHeader>
+                    <DialogTitle>Add New Inventory Item</DialogTitle>
+                    <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
+                </DialogHeader>
+                <Form {...addItemForm}>
+                    <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0"> {/* Reduced space for dialog */}
+                        <ItemForm
+                            form={addItemForm}
+                            categories={categories}
+                            units={units}
+                            locations={locations}
+                            isEditing={false}
+                        />
+                        <DialogFooter className="pt-6">
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">Cancel</Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={addItemForm.formState.isSubmitting}>
+                                {addItemForm.formState.isSubmitting ? "Adding..." : "Add Item"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
       </div>
 
       <Card className="mb-6 md:mb-8">
@@ -138,7 +265,7 @@ export default function InventoryPage() {
             <CardDescription>List of all items currently in stock.</CardDescription>
         </CardHeader>
         <CardContent>
-            <InventoryItemsTable items={currentItems} />
+            <InventoryItemsTable items={currentItems} onEditItem={handleOpenEditItemDialog} />
              {totalItemPages > 1 && (
                 <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                     <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
@@ -177,7 +304,7 @@ export default function InventoryPage() {
                  </div>
                  <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
                     <DialogTrigger asChild>
-                        <Button size="sm" className="w-full sm:w-auto">
+                        <Button size="sm" className="w-full sm:w-auto" onClick={() => { setNewLocationName(''); setNewLocationDesc(''); setIsAddLocationDialogOpen(true);}}>
                             <PlusCircle className="mr-2 h-4 w-4" /> Add Location
                         </Button>
                     </DialogTrigger>
@@ -243,7 +370,7 @@ export default function InventoryPage() {
                                              <DropdownMenuTrigger asChild>
                                                 <Button aria-haspopup="true" size="icon" variant="ghost">
                                                  <MoreHorizontal className="h-4 w-4" />
-                                                 <span className="sr-only">Toggle location menu</span>
+                                                 <span className="sr-only">Toggle location menu for {location.name}</span>
                                                 </Button>
                                              </DropdownMenuTrigger>
                                              <DropdownMenuContent align="end">
@@ -292,7 +419,36 @@ export default function InventoryPage() {
             </CardContent>
        </Card>
 
-        {/* Edit Location Dialog */}
+        {/* Edit Item Dialog */}
+        <Dialog open={isEditItemDialogOpen} onOpenChange={setIsEditItemDialogOpen}>
+            <DialogContent className="sm:max-w-2xl">
+                 <DialogHeader>
+                    <DialogTitle>Edit "{editingItem?.name}"</DialogTitle>
+                    <DialogDescription>Modify the details for this inventory item.</DialogDescription>
+                </DialogHeader>
+                <Form {...editItemForm}>
+                    <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
+                        <ItemForm
+                            form={editItemForm}
+                            categories={categories}
+                            units={units}
+                            locations={locations}
+                            isEditing={true}
+                        />
+                        <DialogFooter className="pt-6">
+                             <DialogClose asChild>
+                                <Button type="button" variant="outline">Cancel</Button>
+                            </DialogClose>
+                            <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
+                                {editItemForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+
+        {/* Edit Location Dialog (existing) */}
         <Dialog open={isEditLocationDialogOpen} onOpenChange={setIsEditLocationDialogOpen}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
@@ -336,4 +492,3 @@ export default function InventoryPage() {
     </>
   );
 }
-

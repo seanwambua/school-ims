@@ -34,14 +34,15 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import Link from 'next/link'; // Import Link
-import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
+// Link is no longer needed for edit action, but might be for view details in future
+import { ClientOnlyDate } from '@/components/client-only-date';
 
 interface InventoryItemsTableProps {
   items: Item[];
+  onEditItem: (item: Item) => void; // Callback to open edit dialog
 }
 
-export default function InventoryItemsTable({ items }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ items, onEditItem }: InventoryItemsTableProps) {
   const { deleteItem } = useInventoryStore();
   const { toast } = useToast();
 
@@ -95,16 +96,14 @@ export default function InventoryItemsTable({ items }: InventoryItemsTableProps)
                       <DropdownMenuTrigger asChild>
                         <Button aria-haspopup="true" size="icon" variant="ghost">
                           <MoreHorizontal className="h-4 w-4" />
-                          <span className="sr-only">Toggle menu</span>
+                          <span className="sr-only">Toggle menu for {item.name}</span>
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                         <DropdownMenuItem asChild>
-                            <Link href={`/inventory/edit/${item.id}`}>
-                                <FileEdit className="mr-2 h-4 w-4" />
-                                Edit
-                            </Link>
+                         <DropdownMenuItem onClick={() => onEditItem(item)}>
+                            <FileEdit className="mr-2 h-4 w-4" />
+                            Edit
                          </DropdownMenuItem>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
@@ -136,7 +135,7 @@ export default function InventoryItemsTable({ items }: InventoryItemsTableProps)
             ) : (
               <TableRow>
                 <TableCell colSpan={9} className="h-24 text-center">
-                  No inventory items found for this page.
+                  No inventory items found.
                 </TableCell>
               </TableRow>
             )}
