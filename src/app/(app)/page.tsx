@@ -141,7 +141,7 @@ const ClientOnlyRecentActivity = () => {
         {recentActivities.map(activity => (
            <li key={activity.id} className="flex items-center gap-2">
               <span className={`${activity.iconBg} ${activity.iconColor} p-1 rounded-full ${activity.darkIconBg} ${activity.darkIconColor}`}>
-                 <activity.icon className="h-3 w-3"/>
+                 <activity.icon className="h-4 w-4"/> {/* Updated icon size */}
               </span>
               <span>{activity.text} <span className="text-xs">({activity.time})</span></span>
            </li>
@@ -267,3 +267,4 @@ const ClientOnlyRecentActivity = () => {
     </>
   );
 }
+
