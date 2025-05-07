@@ -3,49 +3,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
 
-// Mock data from requisitions/page.tsx
+// Mock data removed
 const initialMockRequisitions: Requisition[] = [];
-// Array.from({ length: 35 }, (_, i) => {
-//     const statuses: RequisitionStatus[] = ['Pending', 'Approved', 'Issued', 'Rejected', 'Partially Issued'];
-//     const status = statuses[i % statuses.length];
-//     const requesterTypes: ('Teacher' | 'Staff' | 'Grade')[] = ['Teacher', 'Staff', 'Grade'];
-//     const requesterType = requesterTypes[i % requesterTypes.length];
-//     const requesterName = requesterType === 'Grade' ? `Grade ${i % 5 + 1}` : requesterType === 'Teacher' ? `Teacher ${String.fromCharCode(65 + i % 10)}` : `Staff Member ${i+1}`;
-
-//     const dateRequested = new Date(Date.now() - Math.random() * 60 * 24 * 60 * 60 * 1000);
-//     let dateApproved: Date | undefined = undefined;
-//     let dateIssued: Date | undefined = undefined;
-
-//     if (status === 'Approved' || status === 'Issued' || status === 'Partially Issued') {
-//         dateApproved = new Date(dateRequested.getTime() + Math.random() * 10 * 24 * 60 * 60 * 1000);
-//     }
-//     if (status === 'Issued' && dateApproved) {
-//         dateIssued = new Date(dateApproved.getTime() + Math.random() * 5 * 24 * 60 * 60 * 1000);
-//     }
-//      if (status === 'Partially Issued' && dateApproved) {
-//         dateIssued = new Date(dateApproved.getTime() + Math.random() * 5 * 24 * 60 * 60 * 1000); // Partial issue also has a date
-//     }
-
-
-//     return {
-//         id: `req-${String(i + 1).padStart(3, '0')}`,
-//         requisitionNumber: `REQ-${String(i + 1).padStart(4, '0')}`,
-//         requestedBy: {
-//             id: `${requesterType.toLowerCase()}-${i+1}`, // Ensure this ID can be resolved from settingsStore
-//             name: requesterName,
-//             type: requesterType,
-//         },
-//         dateRequested,
-//         items: [
-//             { itemId: `item-${String(i % 10 + 1).padStart(3, '0')}`, itemName: `Item ${i % 10 + 1}`, quantityRequested: Math.floor(Math.random() * 50) + 5 },
-//             ...(i % 3 === 0 ? [{ itemId: `item-${String(i % 10 + 2).padStart(3, '0')}`, itemName: `Item ${i % 10 + 2}`, quantityRequested: Math.floor(Math.random() * 20) + 1 }] : [])
-//         ],
-//         status: status,
-//         dateApproved,
-//         dateIssued,
-//         approvedBy: status === 'Approved' || status === 'Issued' || status === 'Partially Issued' ? 'staff-admin-mock' : undefined, // Mock admin approval
-//     };
-// });
 
 
 interface RequisitionState {

@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck } from "lucide-react"; // Added Truck
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -37,9 +37,8 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
+import { ClientOnlyDate } from '@/components/client-only-date';
 
 
 const ITEMS_PER_PAGE = 10;
@@ -50,6 +49,7 @@ export default function RequisitionsPage() {
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<RequisitionStatus | 'all'>('all');
+    const [requisitionToDelete, setRequisitionToDelete] = React.useState<Requisition | null>(null);
 
     const filteredRequisitions = React.useMemo(() => {
         return requisitions.filter(req => {
@@ -61,7 +61,7 @@ export default function RequisitionsPage() {
             const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
 
             return matchesSearch && matchesStatus;
-        }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()); // Sort by most recent
+        }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime());
     }, [requisitions, searchTerm, statusFilter]);
 
     const totalPages = Math.ceil(filteredRequisitions.length / ITEMS_PER_PAGE);
@@ -90,16 +90,15 @@ export default function RequisitionsPage() {
     const getStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline'; // using outline for better distinction from Issued
-            case 'Issued': return 'default'; // using default for success-like state
-            case 'Partially Issued': return 'outline'; // can be same as approved or a different color
+            case 'Approved': return 'outline';
+            case 'Issued': return 'default';
+            case 'Partially Issued': return 'outline';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
     };
 
     const handleApprove = (reqId: string) => {
-        // In a real app, get adminId from auth context
         updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock');
         toast({ title: "Requisition Approved", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} approved.`});
     };
@@ -107,12 +106,19 @@ export default function RequisitionsPage() {
         updateRequisitionStatus(reqId, 'Rejected');
         toast({ title: "Requisition Rejected", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
     };
-    const handleDelete = (reqId: string) => {
-        const reqToDelete = requisitions.find(r => r.id === reqId);
-        deleteRequisition(reqId);
-        toast({ title: "Requisition Deleted", description: `Requisition ${reqToDelete?.requisitionNumber} has been deleted.` });
+    
+    const handleDeleteConfirmation = (requisition: Requisition) => {
+        setRequisitionToDelete(requisition);
     };
-    // TODO: Implement View functionality
+
+    const executeDeleteRequisition = () => {
+        if (requisitionToDelete) {
+            deleteRequisition(requisitionToDelete.id);
+            toast({ title: "Requisition Deleted", description: `Requisition ${requisitionToDelete.requisitionNumber} has been deleted.` });
+            setRequisitionToDelete(null);
+        }
+    };
+    
 
     return (
         <>
@@ -190,7 +196,7 @@ export default function RequisitionsPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem> {/* TODO: Link to view page */}
+                                                        <DropdownMenuItem>
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
                                                         {(req.status === 'Pending' || req.status === 'Rejected') && (
@@ -215,7 +221,7 @@ export default function RequisitionsPage() {
                                                             <>
                                                                <DropdownMenuSeparator />
                                                                 <DropdownMenuItem asChild>
-                                                                    <Link href={`/issuance/new?requisitionId=${req.id}`}> {/* Pass requisition ID for prefill */}
+                                                                    <Link href={`/issuance/new?requisitionId=${req.id}`}>
                                                                         <Truck className="mr-2 h-4 w-4" /> Issue Items
                                                                     </Link>
                                                                 </DropdownMenuItem>
@@ -224,27 +230,12 @@ export default function RequisitionsPage() {
                                                         {(req.status === 'Pending' || req.status === 'Rejected') && (
                                                           <>
                                                             <DropdownMenuSeparator />
-                                                            <AlertDialog>
-                                                                <AlertDialogTrigger asChild>
-                                                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                                                        <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                                                    </DropdownMenuItem>
-                                                                </AlertDialogTrigger>
-                                                                <AlertDialogContent>
-                                                                    <AlertDialogHeader>
-                                                                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                                                    <AlertDialogDescription>
-                                                                        This action cannot be undone. This will permanently delete requisition "{req.requisitionNumber}".
-                                                                    </AlertDialogDescription>
-                                                                    </AlertDialogHeader>
-                                                                    <AlertDialogFooter>
-                                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                                    <AlertDialogAction onClick={() => handleDelete(req.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                                        Delete
-                                                                    </AlertDialogAction>
-                                                                    </AlertDialogFooter>
-                                                                </AlertDialogContent>
-                                                            </AlertDialog>
+                                                            <DropdownMenuItem
+                                                              onSelect={() => handleDeleteConfirmation(req)}
+                                                              className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                                                            >
+                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete
+                                                            </DropdownMenuItem>
                                                           </>
                                                         )}
                                                     </DropdownMenuContent>
@@ -292,6 +283,25 @@ export default function RequisitionsPage() {
                      )}
                 </CardContent>
             </Card>
+
+            {requisitionToDelete && (
+                <AlertDialog open={!!requisitionToDelete} onOpenChange={(open) => { if(!open) setRequisitionToDelete(null)}}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete requisition "{requisitionToDelete.requisitionNumber}".
+                        </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setRequisitionToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={executeDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Delete
+                        </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
         </>
     );
 }

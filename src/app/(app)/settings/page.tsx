@@ -24,7 +24,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
   Dialog,
@@ -54,19 +53,21 @@ export default function SettingsPage() {
     const [newUnit, setNewUnit] = React.useState<string>('');
     const [newSupplier, setNewSupplier] = React.useState<string>('');
 
-    // State for Add/Edit Staff Dialog
     const [isStaffDialogOpen, setIsStaffDialogOpen] = React.useState(false);
     const [editingStaff, setEditingStaff] = React.useState<StaffMember | undefined>(undefined);
     const [staffName, setStaffName] = React.useState('');
     const [staffRole, setStaffRole] = React.useState('');
 
-    // State for Add/Edit Grade Dialog
     const [isGradeDialogOpen, setIsGradeDialogOpen] = React.useState(false);
     const [editingGrade, setEditingGrade] = React.useState<Grade | undefined>(undefined);
     const [gradeName, setGradeName] = React.useState('');
 
+    const [categoryToDelete, setCategoryToDelete] = React.useState<string | null>(null);
+    const [unitToDelete, setUnitToDelete] = React.useState<string | null>(null);
+    const [supplierToDelete, setSupplierToDelete] = React.useState<string | null>(null);
+    const [staffToDelete, setStaffToDelete] = React.useState<StaffMember | null>(null);
+    const [gradeToDelete, setGradeToDelete] = React.useState<Grade | null>(null);
 
-    // --- Handlers ---
 
     const handleAddCategorySubmit = () => {
         if (newCategory.trim()) {
@@ -81,9 +82,15 @@ export default function SettingsPage() {
              toast({ title: "Invalid Category", description: "Category name cannot be empty.", variant: "destructive" });
         }
     };
-    const handleDeleteCategorySubmit = (categoryToDelete: string) => {
-        deleteCategory(categoryToDelete);
-        toast({ title: "Category Deleted", description: `"${categoryToDelete}" removed.` });
+    const handleDeleteCategoryConfirmation = (category: string) => {
+        setCategoryToDelete(category);
+    };
+    const executeDeleteCategory = () => {
+        if (categoryToDelete) {
+            deleteCategory(categoryToDelete);
+            toast({ title: "Category Deleted", description: `"${categoryToDelete}" removed.` });
+            setCategoryToDelete(null);
+        }
     };
 
     const handleAddUnitSubmit = () => {
@@ -99,9 +106,15 @@ export default function SettingsPage() {
              toast({ title: "Invalid Unit", description: "Unit name cannot be empty.", variant: "destructive" });
         }
     };
-    const handleDeleteUnitSubmit = (unitToDelete: string) => {
-        deleteUnit(unitToDelete);
-        toast({ title: "Unit Deleted", description: `"${unitToDelete}" removed.` });
+    const handleDeleteUnitConfirmation = (unit: string) => {
+        setUnitToDelete(unit);
+    };
+    const executeDeleteUnit = () => {
+        if (unitToDelete) {
+            deleteUnit(unitToDelete);
+            toast({ title: "Unit Deleted", description: `"${unitToDelete}" removed.` });
+            setUnitToDelete(null);
+        }
     };
     
     const handleAddSupplierSubmit = () => {
@@ -117,12 +130,17 @@ export default function SettingsPage() {
              toast({ title: "Invalid Supplier", description: "Supplier name cannot be empty.", variant: "destructive" });
         }
     };
-    const handleDeleteSupplierSubmit = (supplierToDelete: string) => {
-        deleteSupplier(supplierToDelete);
-        toast({ title: "Supplier Deleted", description: `"${supplierToDelete}" removed.` });
+    const handleDeleteSupplierConfirmation = (supplier: string) => {
+        setSupplierToDelete(supplier);
+    };
+    const executeDeleteSupplier = () => {
+        if (supplierToDelete) {
+            deleteSupplier(supplierToDelete);
+            toast({ title: "Supplier Deleted", description: `"${supplierToDelete}" removed.` });
+            setSupplierToDelete(null);
+        }
     };
 
-    // Staff Dialog Handlers
     const openStaffDialog = (staffId?: string) => {
         if (staffId) {
             const staff = getStaffMemberById(staffId);
@@ -153,14 +171,17 @@ export default function SettingsPage() {
         }
         setIsStaffDialogOpen(false);
     };
-     const handleDeleteStaffSubmit = (staffId: string) => {
-        const staffToDelete = getStaffMemberById(staffId);
-        deleteStaffMember(staffId);
-        toast({ title: "Staff Deleted", description: `"${staffToDelete?.name}" removed.` });
+     const handleDeleteStaffConfirmation = (staff: StaffMember) => {
+        setStaffToDelete(staff);
+    };
+    const executeDeleteStaff = () => {
+        if (staffToDelete) {
+            deleteStaffMember(staffToDelete.id);
+            toast({ title: "Staff Deleted", description: `"${staffToDelete.name}" removed.` });
+            setStaffToDelete(null);
+        }
     };
 
-
-    // Grade Dialog Handlers
     const openGradeDialog = (gradeId?: string) => {
         if (gradeId) {
             const grade = getGradeById(gradeId);
@@ -189,19 +210,22 @@ export default function SettingsPage() {
         }
         setIsGradeDialogOpen(false);
     };
-    const handleDeleteGradeSubmit = (gradeId: string) => {
-        const gradeToDelete = getGradeById(gradeId);
-        deleteGrade(gradeId);
-        toast({ title: "Grade Deleted", description: `"${gradeToDelete?.name}" removed.` });
+    const handleDeleteGradeConfirmation = (grade: Grade) => {
+        setGradeToDelete(grade);
     };
-
+    const executeDeleteGrade = () => {
+        if (gradeToDelete) {
+            deleteGrade(gradeToDelete.id);
+            toast({ title: "Grade Deleted", description: `"${gradeToDelete.name}" removed.` });
+            setGradeToDelete(null);
+        }
+    };
 
     return (
         <>
             <h1 className="text-3xl font-bold mb-6">Settings</h1>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Item Categories */}
                 <Card>
                     <CardHeader>
                         <CardTitle>Item Categories</CardTitle>
@@ -223,27 +247,9 @@ export default function SettingsPage() {
                             {categories.map((cat) => (
                                 <div key={cat} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                                     <span>{cat}</span>
-                                     <AlertDialog>
-                                        <AlertDialogTrigger asChild>
-                                            <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8">
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </AlertDialogTrigger>
-                                        <AlertDialogContent>
-                                            <AlertDialogHeader>
-                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                                Deleting category "{cat}" might affect existing items. This action cannot be undone.
-                                            </AlertDialogDescription>
-                                            </AlertDialogHeader>
-                                            <AlertDialogFooter>
-                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                            <AlertDialogAction onClick={() => handleDeleteCategorySubmit(cat)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                Delete
-                                            </AlertDialogAction>
-                                            </AlertDialogFooter>
-                                        </AlertDialogContent>
-                                     </AlertDialog>
+                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteCategoryConfirmation(cat)}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
                                 </div>
                             ))}
                              {categories.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No categories defined.</p>}
@@ -251,7 +257,6 @@ export default function SettingsPage() {
                     </CardContent>
                 </Card>
 
-                {/* Item Units */}
                 <Card>
                     <CardHeader>
                         <CardTitle>Item Units</CardTitle>
@@ -273,27 +278,9 @@ export default function SettingsPage() {
                             {units.map((unit) => (
                                 <div key={unit} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                                     <span>{unit}</span>
-                                     <AlertDialog>
-                                        <AlertDialogTrigger asChild>
-                                            <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8">
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </AlertDialogTrigger>
-                                        <AlertDialogContent>
-                                            <AlertDialogHeader>
-                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                                Deleting unit "{unit}" might affect existing items. This action cannot be undone.
-                                            </AlertDialogDescription>
-                                            </AlertDialogHeader>
-                                            <AlertDialogFooter>
-                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                            <AlertDialogAction onClick={() => handleDeleteUnitSubmit(unit)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                Delete
-                                            </AlertDialogAction>
-                                            </AlertDialogFooter>
-                                        </AlertDialogContent>
-                                     </AlertDialog>
+                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteUnitConfirmation(unit)}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
                                 </div>
                             ))}
                             {units.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No units defined.</p>}
@@ -301,8 +288,7 @@ export default function SettingsPage() {
                     </CardContent>
                 </Card>
 
-                 {/* Staff Members */}
-                <Card className="lg:col-span-2"> {/* Spanning 2 columns on large screens */}
+                <Card className="lg:col-span-2">
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div>
                             <CardTitle>Staff Members</CardTitle>
@@ -329,27 +315,9 @@ export default function SettingsPage() {
                                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openStaffDialog(s.id)}>
                                                     <Edit className="h-4 w-4" />
                                                  </Button>
-                                                 <AlertDialog>
-                                                    <AlertDialogTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8">
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
-                                                    </AlertDialogTrigger>
-                                                    <AlertDialogContent>
-                                                         <AlertDialogHeader>
-                                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                                            <AlertDialogDescription>
-                                                                Deleting staff member "{s.name}" cannot be undone.
-                                                            </AlertDialogDescription>
-                                                        </AlertDialogHeader>
-                                                        <AlertDialogFooter>
-                                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                            <AlertDialogAction onClick={() => handleDeleteStaffSubmit(s.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                                Delete
-                                                            </AlertDialogAction>
-                                                        </AlertDialogFooter>
-                                                    </AlertDialogContent>
-                                                 </AlertDialog>
+                                                 <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s)}>
+                                                      <Trash2 className="h-4 w-4" />
+                                                 </Button>
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -360,7 +328,6 @@ export default function SettingsPage() {
                     </CardContent>
                 </Card>
 
-                {/* Grades/Classes */}
                 <Card className="lg:col-span-2">
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div>
@@ -386,27 +353,9 @@ export default function SettingsPage() {
                                                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openGradeDialog(g.id)}>
                                                     <Edit className="h-4 w-4" />
                                                 </Button>
-                                                <AlertDialog>
-                                                    <AlertDialogTrigger asChild>
-                                                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8">
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
-                                                    </AlertDialogTrigger>
-                                                    <AlertDialogContent>
-                                                        <AlertDialogHeader>
-                                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                                            <AlertDialogDescription>
-                                                                Deleting grade "{g.name}" cannot be undone.
-                                                            </AlertDialogDescription>
-                                                        </AlertDialogHeader>
-                                                        <AlertDialogFooter>
-                                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                            <AlertDialogAction onClick={() => handleDeleteGradeSubmit(g.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                                Delete
-                                                            </AlertDialogAction>
-                                                        </AlertDialogFooter>
-                                                    </AlertDialogContent>
-                                                </AlertDialog>
+                                                <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g)}>
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -417,7 +366,6 @@ export default function SettingsPage() {
                     </CardContent>
                 </Card>
                 
-                {/* Suppliers */}
                 <Card>
                     <CardHeader>
                         <CardTitle>Suppliers</CardTitle>
@@ -439,37 +387,18 @@ export default function SettingsPage() {
                             {suppliers.map((sup) => (
                                 <div key={sup} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                                     <span>{sup}</span>
-                                     <AlertDialog>
-                                        <AlertDialogTrigger asChild>
-                                            <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8">
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </AlertDialogTrigger>
-                                        <AlertDialogContent>
-                                            <AlertDialogHeader>
-                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                                Deleting supplier "{sup}" might affect purchase order records. This action cannot be undone.
-                                            </AlertDialogDescription>
-                                            </AlertDialogHeader>
-                                            <AlertDialogFooter>
-                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                            <AlertDialogAction onClick={() => handleDeleteSupplierSubmit(sup)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                Delete
-                                            </AlertDialogAction>
-                                            </AlertDialogFooter>
-                                        </AlertDialogContent>
-                                     </AlertDialog>
+                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteSupplierConfirmation(sup)}>
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
                                 </div>
                             ))}
                              {suppliers.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No suppliers defined.</p>}
                         </div>
                     </CardContent>
                 </Card>
-
             </div>
 
-            {/* Staff Add/Edit Dialog */}
+            {/* Dialogs for Add/Edit */}
             <Dialog open={isStaffDialogOpen} onOpenChange={setIsStaffDialogOpen}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
@@ -495,7 +424,6 @@ export default function SettingsPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Grade Add/Edit Dialog */}
              <Dialog open={isGradeDialogOpen} onOpenChange={setIsGradeDialogOpen}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
@@ -516,6 +444,98 @@ export default function SettingsPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* AlertDialogs for Deletions */}
+            {categoryToDelete && (
+                <AlertDialog open={!!categoryToDelete} onOpenChange={(open) => { if (!open) setCategoryToDelete(null); }}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Deleting category "{categoryToDelete}" might affect existing items. This action cannot be undone.
+                        </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setCategoryToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={executeDeleteCategory} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Delete
+                        </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
+            {unitToDelete && (
+                <AlertDialog open={!!unitToDelete} onOpenChange={(open) => { if (!open) setUnitToDelete(null); }}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Deleting unit "{unitToDelete}" might affect existing items. This action cannot be undone.
+                        </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setUnitToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={executeDeleteUnit} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Delete
+                        </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
+            {supplierToDelete && (
+                 <AlertDialog open={!!supplierToDelete} onOpenChange={(open) => { if (!open) setSupplierToDelete(null); }}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Deleting supplier "{supplierToDelete}" might affect purchase order records. This action cannot be undone.
+                        </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setSupplierToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={executeDeleteSupplier} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Delete
+                        </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
+            {staffToDelete && (
+                <AlertDialog open={!!staffToDelete} onOpenChange={(open) => { if (!open) setStaffToDelete(null); }}>
+                    <AlertDialogContent>
+                            <AlertDialogHeader>
+                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                Deleting staff member "{staffToDelete.name}" cannot be undone.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel onClick={() => setStaffToDelete(null)}>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={executeDeleteStaff} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                Delete
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
+            {gradeToDelete && (
+                <AlertDialog open={!!gradeToDelete} onOpenChange={(open) => { if (!open) setGradeToDelete(null); }}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                Deleting grade "{gradeToDelete.name}" cannot be undone.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel onClick={() => setGradeToDelete(null)}>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={executeDeleteGrade} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                Delete
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
         </>
     );
 }

@@ -3,30 +3,12 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
 
-// Initial data from various pages
-const initialCategories: string[] = []; // ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "Sports Gear"];
-const initialUnits: string[] = []; // ["pieces", "boxes", "reams", "liters", "units", "sets"];
+// Initial data removed
+const initialCategories: string[] = [];
+const initialUnits: string[] = [];
 const initialStaff: StaffMember[] = [];
-// Array.from({ length: 5 }, (_, i) => ({
-//   id: `staff-${i+1}`,
-//   name: `Staff Member ${i + 1}`,
-//   role: i % 2 === 0 ? 'Teacher' : 'Admin Staff',
-// })).concat([ // From settings page
-//     { id: "staff-existing-1", name: "Alice Johnson", role: "Teacher" },
-//     { id: "staff-existing-2", name: "Bob Williams", role: "Admin Secretary" },
-//     { id: "staff-existing-3", name: "Charlie Brown", role: "Head Teacher" },
-// ]);
 const initialGrades: Grade[] = [];
-// Array.from({ length: 8 }, (_, i) => ({
-//     id: `grade-${i+1}`,
-//     name: `Grade ${i + 1}${i % 2 === 0 ? 'A' : 'B'}`,
-// })).concat([ // From settings page
-//     { id: "grade-existing-1", name: "Grade 1A" },
-//     { id: "grade-existing-5B", name: "Grade 5B" },
-//     { id: "grade-existing-7", name: "Grade 7" },
-// ]);
-
-const initialSuppliers: string[] = []; // ['Supplier A', 'Supplier B', 'Supplier C', 'Supplier D', 'New Supplier Inc.'];
+const initialSuppliers: string[] = [];
 
 
 interface SettingsState {

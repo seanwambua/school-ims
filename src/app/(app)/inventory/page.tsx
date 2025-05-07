@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import type { z } from "zod"; // Only import z if itemFormSchema is defined here
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +32,6 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,9 +45,9 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form"; // Import Form from shadcn
+import { Form } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
-import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item-form'; // Import ItemForm and its schema
+import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item-form';
 import { useInventoryStore, useSettingsStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import type { Item, StorageLocation } from '@/lib/types';
@@ -58,16 +56,14 @@ const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addItem, updateItem, getItemById, addLocation, deleteLocation, updateLocation, getLocationById } = useInventoryStore();
+  const { items, locations, addItem, updateItem, deleteItem, addLocation, deleteLocation, updateLocation, getLocationById } = useInventoryStore();
   const { categories, units } = useSettingsStore();
   const [currentPage, setCurrentPage] = React.useState(1);
 
-  // State for Add/Edit Item Dialogs
   const [isAddItemDialogOpen, setIsAddItemDialogOpen] = React.useState(false);
   const [isEditItemDialogOpen, setIsEditItemDialogOpen] = React.useState(false);
   const [editingItem, setEditingItem] = React.useState<Item | null>(null);
 
-  // State for Add/Edit Location Dialogs (existing)
   const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
   const [newLocationName, setNewLocationName] = React.useState('');
   const [newLocationDesc, setNewLocationDesc] = React.useState('');
@@ -75,8 +71,9 @@ export default function InventoryPage() {
   const [editingLocation, setEditingLocation] = React.useState<StorageLocation | undefined>(undefined);
   const [editLocationName, setEditLocationName] = React.useState('');
   const [editLocationDesc, setEditLocationDesc] = React.useState('');
+  const [locationToDelete, setLocationToDelete] = React.useState<StorageLocation | null>(null);
 
-  // Form for Adding Item
+
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
@@ -91,10 +88,8 @@ export default function InventoryPage() {
     },
   });
 
-  // Form for Editing Item
   const editItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
-    // Default values will be set by useEffect when editingItem changes
   });
 
   React.useEffect(() => {
@@ -110,14 +105,13 @@ export default function InventoryPage() {
         supplier: editingItem.supplier || "",
       });
     } else if (!isEditItemDialogOpen) {
-        setEditingItem(null); // Clear editing item when dialog closes
+        setEditingItem(null);
     }
   }, [editingItem, isEditItemDialogOpen, editItemForm]);
 
 
-  // --- Item Dialog Handlers ---
   const handleOpenAddItemDialog = () => {
-    addItemForm.reset(); // Ensure form is clear for new item
+    addItemForm.reset();
     setIsAddItemDialogOpen(true);
   };
 
@@ -169,8 +163,6 @@ export default function InventoryPage() {
     }
   };
 
-
-  // --- Location Dialog Handlers (existing) ---
   const handleAddLocation = () => {
     if (!newLocationName.trim()) {
       toast({ title: "Error", description: "Location name cannot be empty.", variant: "destructive" });
@@ -183,10 +175,16 @@ export default function InventoryPage() {
     setIsAddLocationDialogOpen(false);
   };
 
-  const handleDeleteLocation = (locationId: string) => {
-    const locToDelete = locations.find(l => l.id === locationId);
-    deleteLocation(locationId);
-    toast({ title: "Location Deleted", description: `"${locToDelete?.name}" has been removed.` });
+  const handleDeleteLocationConfirmation = (location: StorageLocation) => {
+    setLocationToDelete(location);
+  };
+
+  const executeDeleteLocation = () => {
+    if (locationToDelete) {
+      deleteLocation(locationToDelete.id);
+      toast({ title: "Location Deleted", description: `"${locationToDelete.name}" has been removed.` });
+      setLocationToDelete(null);
+    }
   };
 
   const openEditLocationDialog = (locationId: string) => {
@@ -211,8 +209,6 @@ export default function InventoryPage() {
     setEditingLocation(undefined);
   };
 
-
-  // Pagination for items
   const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
@@ -231,13 +227,13 @@ export default function InventoryPage() {
                     <PlusCircle className="mr-2 h-4 w-4" /> Add Item
                 </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-2xl"> {/* Wider dialog for item form */}
+            <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>Add New Inventory Item</DialogTitle>
                     <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
                 </DialogHeader>
                 <Form {...addItemForm}>
-                    <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0"> {/* Reduced space for dialog */}
+                    <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
                         <ItemForm
                             form={addItemForm}
                             categories={categories}
@@ -379,29 +375,13 @@ export default function InventoryPage() {
                                                     <FileEdit className="mr-2 h-4 w-4" />
                                                     Edit
                                                  </DropdownMenuItem>
-                                                <AlertDialog>
-                                                    <AlertDialogTrigger asChild>
-                                                        <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                                            <Trash2 className="mr-2 h-4 w-4" />
-                                                            Delete
-                                                        </DropdownMenuItem>
-                                                    </AlertDialogTrigger>
-                                                    <AlertDialogContent>
-                                                        <AlertDialogHeader>
-                                                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                                        <AlertDialogDescription>
-                                                            This action cannot be undone. Deleting "{location.name}" will remove it permanently.
-                                                            Items currently assigned to this location will need to be updated.
-                                                        </AlertDialogDescription>
-                                                        </AlertDialogHeader>
-                                                        <AlertDialogFooter>
-                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                        <AlertDialogAction onClick={() => handleDeleteLocation(location.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                            Delete
-                                                        </AlertDialogAction>
-                                                        </AlertDialogFooter>
-                                                    </AlertDialogContent>
-                                                </AlertDialog>
+                                                <DropdownMenuItem
+                                                  onSelect={() => handleDeleteLocationConfirmation(location)}
+                                                  className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                                                >
+                                                    <Trash2 className="mr-2 h-4 w-4" />
+                                                    Delete
+                                                </DropdownMenuItem>
                                              </DropdownMenuContent>
                                          </DropdownMenu>
                                     </TableCell>
@@ -419,7 +399,6 @@ export default function InventoryPage() {
             </CardContent>
        </Card>
 
-        {/* Edit Item Dialog */}
         <Dialog open={isEditItemDialogOpen} onOpenChange={setIsEditItemDialogOpen}>
             <DialogContent className="sm:max-w-2xl">
                  <DialogHeader>
@@ -448,7 +427,6 @@ export default function InventoryPage() {
             </DialogContent>
         </Dialog>
 
-        {/* Edit Location Dialog (existing) */}
         <Dialog open={isEditLocationDialogOpen} onOpenChange={setIsEditLocationDialogOpen}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
@@ -489,6 +467,26 @@ export default function InventoryPage() {
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        {locationToDelete && (
+           <AlertDialog open={!!locationToDelete} onOpenChange={(open) => { if(!open) setLocationToDelete(null)}}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action cannot be undone. Deleting "{locationToDelete.name}" will remove it permanently.
+                        Items currently assigned to this location will need to be updated.
+                    </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                    <AlertDialogCancel onClick={() => setLocationToDelete(null)}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        Delete
+                    </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        )}
     </>
   );
 }

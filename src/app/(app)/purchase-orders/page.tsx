@@ -37,9 +37,8 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
-    AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
+import { ClientOnlyDate } from '@/components/client-only-date';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -50,6 +49,8 @@ export default function PurchaseOrdersPage() {
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<PurchaseOrderStatus | 'all'>('all');
+    const [poToDelete, setPoToDelete] = React.useState<PurchaseOrder | null>(null);
+
 
     const filteredPOs = React.useMemo(() => {
         return purchaseOrders.filter(po => {
@@ -61,7 +62,7 @@ export default function PurchaseOrdersPage() {
             const matchesStatus = statusFilter === 'all' || po.status === statusFilter;
 
             return matchesSearch && matchesStatus;
-        }).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()); // Sort by most recent
+        }).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime());
     }, [purchaseOrders, searchTerm, statusFilter]);
 
     const totalPages = Math.ceil(filteredPOs.length / ITEMS_PER_PAGE);
@@ -91,9 +92,9 @@ export default function PurchaseOrdersPage() {
         switch (status) {
             case 'Draft': return 'secondary';
             case 'Pending Approval': return 'outline';
-            case 'Approved': return 'default'; // Consider a more "success" like color from theme
-            case 'Ordered': return 'default'; // Same as approved or slightly different
-            case 'Received': return 'default'; // Consider 'success' variant from globals.css
+            case 'Approved': return 'default';
+            case 'Ordered': return 'default';
+            case 'Received': return 'default';
             case 'Cancelled': return 'destructive';
             default: return 'secondary';
         }
@@ -112,7 +113,6 @@ export default function PurchaseOrdersPage() {
     const handleMarkAsReceived = (poId: string) => {
         const po = purchaseOrders.find(p => p.id === poId);
         if (po) {
-            // Update inventory for each item in the PO
             po.items.forEach(orderItem => {
                 const stockItem = getItemById(orderItem.itemId);
                 if (stockItem) {
@@ -133,13 +133,18 @@ export default function PurchaseOrdersPage() {
         updatePurchaseOrderStatus(poId, 'Cancelled');
          toast({title: "PO Cancelled", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} has been Cancelled.`, variant: "destructive"});
     };
-    const handleDeleteDraft = (poId: string) => {
-        const poToDelete = purchaseOrders.find(p => p.id === poId);
-        deletePurchaseOrder(poId);
-        toast({title: "Draft Deleted", description: `PO Draft ${poToDelete?.poNumber} has been deleted.`});
+
+    const handleDeleteDraftConfirmation = (po: PurchaseOrder) => {
+        setPoToDelete(po);
     };
 
-    // TODO: Implement View functionality
+    const executeDeleteDraft = () => {
+        if (poToDelete) {
+            deletePurchaseOrder(poToDelete.id);
+            toast({title: "Draft Deleted", description: `PO Draft ${poToDelete.poNumber} has been deleted.`});
+            setPoToDelete(null);
+        }
+    };
 
     return (
         <>
@@ -173,7 +178,7 @@ export default function PurchaseOrdersPage() {
                         <SelectItem value="Cancelled">Cancelled</SelectItem>
                     </SelectContent>
                 </Select>
-                 <Button variant="outline" className="w-full sm:w-auto"> {/* TODO: Implement export */}
+                 <Button variant="outline" className="w-full sm:w-auto">
                     <FileDown className="mr-2 h-4 w-4" /> Export List
                  </Button>
             </div>
@@ -221,7 +226,7 @@ export default function PurchaseOrdersPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem> {/* TODO: Link to view page */}
+                                                        <DropdownMenuItem>
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
                                                         {(po.status === 'Draft' || po.status === 'Pending Approval') && (
@@ -252,27 +257,12 @@ export default function PurchaseOrdersPage() {
                                                           </DropdownMenuItem>
                                                         )}
                                                         {(po.status === 'Draft') && (
-                                                            <AlertDialog>
-                                                                <AlertDialogTrigger asChild>
-                                                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                                                        <Trash2 className="mr-2 h-4 w-4" /> Delete Draft
-                                                                    </DropdownMenuItem>
-                                                                </AlertDialogTrigger>
-                                                                <AlertDialogContent>
-                                                                    <AlertDialogHeader>
-                                                                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                                                    <AlertDialogDescription>
-                                                                        This action cannot be undone. This will permanently delete PO draft "{po.poNumber}".
-                                                                    </AlertDialogDescription>
-                                                                    </AlertDialogHeader>
-                                                                    <AlertDialogFooter>
-                                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                                    <AlertDialogAction onClick={() => handleDeleteDraft(po.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                                                                        Delete
-                                                                    </AlertDialogAction>
-                                                                    </AlertDialogFooter>
-                                                                </AlertDialogContent>
-                                                            </AlertDialog>
+                                                            <DropdownMenuItem
+                                                              onSelect={() => handleDeleteDraftConfirmation(po)}
+                                                              className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                                                            >
+                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete Draft
+                                                            </DropdownMenuItem>
                                                         )}
                                                     </DropdownMenuContent>
                                                 </DropdownMenu>
@@ -319,6 +309,24 @@ export default function PurchaseOrdersPage() {
                      )}
                 </CardContent>
             </Card>
+            {poToDelete && (
+                 <AlertDialog open={!!poToDelete} onOpenChange={(open) => { if(!open) setPoToDelete(null)}}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete PO draft "{poToDelete.poNumber}".
+                        </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setPoToDelete(null)}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={executeDeleteDraft} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            Delete
+                        </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
+            )}
         </>
     );
 }
