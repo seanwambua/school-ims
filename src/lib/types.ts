@@ -1,3 +1,4 @@
+
 export interface Item {
   id: string;
   name: string;
@@ -33,7 +34,7 @@ export interface Requisition {
   requestedBy: {
     id: string;
     name: string;
-    type: 'Teacher' | 'Staff' | 'Grade'; // Specify requester type
+    type: 'Staff' | 'Grade'; // Specify requester type
   };
   dateRequested: Date;
   items: RequisitionItem[];
@@ -70,7 +71,7 @@ export interface Issue {
   issuedTo: {
     id: string;
     name: string;
-    type: 'Teacher' | 'Staff' | 'Grade';
+    type: 'Staff' | 'Grade';
   };
   dateIssued: Date;
   issuedBy: string; // Staff ID of issuer
