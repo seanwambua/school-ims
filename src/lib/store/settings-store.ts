@@ -18,10 +18,12 @@ interface SettingsState {
   grades: Grade[];
   suppliers: string[];
 
-  addCategory: (category: string) => void;
+  addCategory: (category: string) => { success: boolean, message?: string };
+  updateCategory: (oldCategory: string, newCategory: string) => { success: boolean, message?: string };
   deleteCategory: (category: string) => void;
 
-  addUnit: (unit: string) => void;
+  addUnit: (unit: string) => { success: boolean, message?: string };
+  updateUnit: (oldUnit: string, newUnit: string) => { success: boolean, message?: string };
   deleteUnit: (unit: string) => void;
 
   addStaffMember: (staffData: Omit<StaffMember, 'id'>) => StaffMember;
@@ -35,7 +37,8 @@ interface SettingsState {
   deleteGrade: (gradeId: string) => void;
   getGradeById: (gradeId: string) => Grade | undefined;
 
-  addSupplier: (supplier: string) => void;
+  addSupplier: (supplier: string) => { success: boolean, message?: string };
+  updateSupplier: (oldSupplier: string, newSupplier: string) => { success: boolean, message?: string };
   deleteSupplier: (supplier: string) => void;
 }
 
@@ -49,18 +52,62 @@ export const useSettingsStore = create(
       suppliers: [...new Set(initialSuppliers)].sort(),
 
       addCategory: (category) => {
-        if (category.trim() && !get().categories.includes(category.trim())) {
-          set((state) => ({ categories: [...state.categories, category.trim()].sort() }));
+        const trimmedCategory = category.trim();
+        if (!trimmedCategory) {
+          return { success: false, message: "Category name cannot be empty." };
         }
+        if (get().categories.includes(trimmedCategory)) {
+          return { success: false, message: "This category already exists." };
+        }
+        set((state) => ({ categories: [...state.categories, trimmedCategory].sort() }));
+        return { success: true };
+      },
+      updateCategory: (oldCategory, newCategory) => {
+        const trimmedNewCategory = newCategory.trim();
+        if (!trimmedNewCategory) {
+          return { success: false, message: "Category name cannot be empty." };
+        }
+        if (oldCategory === trimmedNewCategory) {
+          return { success: true, message: "No changes made."}; // Or { success: false, message: "No changes made."}
+        }
+        if (get().categories.includes(trimmedNewCategory)) {
+          return { success: false, message: "This category already exists." };
+        }
+        set((state) => ({
+          categories: [...state.categories.filter((c) => c !== oldCategory), trimmedNewCategory].sort(),
+        }));
+        return { success: true };
       },
       deleteCategory: (category) => {
         set((state) => ({ categories: state.categories.filter((c) => c !== category) }));
       },
 
       addUnit: (unit) => {
-        if (unit.trim() && !get().units.includes(unit.trim())) {
-          set((state) => ({ units: [...state.units, unit.trim()].sort() }));
+        const trimmedUnit = unit.trim();
+        if (!trimmedUnit) {
+          return { success: false, message: "Unit name cannot be empty." };
         }
+        if (get().units.includes(trimmedUnit)) {
+          return { success: false, message: "This unit already exists." };
+        }
+        set((state) => ({ units: [...state.units, trimmedUnit].sort() }));
+        return { success: true };
+      },
+      updateUnit: (oldUnit, newUnit) => {
+        const trimmedNewUnit = newUnit.trim();
+        if (!trimmedNewUnit) {
+          return { success: false, message: "Unit name cannot be empty." };
+        }
+        if (oldUnit === trimmedNewUnit) {
+           return { success: true, message: "No changes made."};
+        }
+        if (get().units.includes(trimmedNewUnit)) {
+          return { success: false, message: "This unit already exists." };
+        }
+        set((state) => ({
+          units: [...state.units.filter((u) => u !== oldUnit), trimmedNewUnit].sort(),
+        }));
+        return { success: true };
       },
       deleteUnit: (unit) => {
         set((state) => ({ units: state.units.filter((u) => u !== unit) }));
@@ -113,9 +160,31 @@ export const useSettingsStore = create(
       },
 
       addSupplier: (supplier) => {
-        if (supplier.trim() && !get().suppliers.includes(supplier.trim())) {
-          set((state) => ({ suppliers: [...state.suppliers, supplier.trim()].sort() }));
+        const trimmedSupplier = supplier.trim();
+        if (!trimmedSupplier) {
+          return { success: false, message: "Supplier name cannot be empty." };
         }
+        if (get().suppliers.includes(trimmedSupplier)) {
+          return { success: false, message: "This supplier already exists." };
+        }
+        set((state) => ({ suppliers: [...state.suppliers, trimmedSupplier].sort() }));
+        return { success: true };
+      },
+      updateSupplier: (oldSupplier, newSupplier) => {
+        const trimmedNewSupplier = newSupplier.trim();
+        if (!trimmedNewSupplier) {
+          return { success: false, message: "Supplier name cannot be empty." };
+        }
+         if (oldSupplier === trimmedNewSupplier) {
+           return { success: true, message: "No changes made."};
+        }
+        if (get().suppliers.includes(trimmedNewSupplier)) {
+          return { success: false, message: "This supplier already exists." };
+        }
+        set((state) => ({
+          suppliers: [...state.suppliers.filter((s) => s !== oldSupplier), trimmedNewSupplier].sort(),
+        }));
+        return { success: true };
       },
       deleteSupplier: (supplier) => {
         set((state) => ({ suppliers: state.suppliers.filter((s) => s !== supplier) }));

@@ -2,11 +2,12 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link'; // Import Link
+import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PlusCircle, Trash2, ArrowRight, Users, BookOpen } from "lucide-react"; // Added Users, BookOpen, ArrowRight
+import { Label } from "@/components/ui/label";
+import { PlusCircle, Trash2, Edit, ArrowRight, Users, BookOpen } from "lucide-react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -17,97 +18,141 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsStore } from '@/lib/store';
+
+type DialogMode = 'add' | 'edit';
 
 export default function SettingsPage() {
     const { toast } = useToast();
     const {
-        categories, addCategory, deleteCategory,
-        units, addUnit, deleteUnit,
-        suppliers, addSupplier, deleteSupplier,
+        categories, addCategory, updateCategory, deleteCategory,
+        units, addUnit, updateUnit, deleteUnit,
+        suppliers, addSupplier, updateSupplier, deleteSupplier,
     } = useSettingsStore();
 
-    const [newCategory, setNewCategory] = React.useState<string>('');
-    const [newUnit, setNewUnit] = React.useState<string>('');
-    const [newSupplier, setNewSupplier] = React.useState<string>('');
+    // State for Category Dialog
+    const [isCategoryDialogOpen, setIsCategoryDialogOpen] = React.useState(false);
+    const [categoryDialogMode, setCategoryDialogMode] = React.useState<DialogMode>('add');
+    const [currentCategoryName, setCurrentCategoryName] = React.useState('');
+    const [originalCategoryName, setOriginalCategoryName] = React.useState('');
 
+    // State for Unit Dialog
+    const [isUnitDialogOpen, setIsUnitDialogOpen] = React.useState(false);
+    const [unitDialogMode, setUnitDialogMode] = React.useState<DialogMode>('add');
+    const [currentUnitName, setCurrentUnitName] = React.useState('');
+    const [originalUnitName, setOriginalUnitName] = React.useState('');
+
+    // State for Supplier Dialog
+    const [isSupplierDialogOpen, setIsSupplierDialogOpen] = React.useState(false);
+    const [supplierDialogMode, setSupplierDialogMode] = React.useState<DialogMode>('add');
+    const [currentSupplierName, setCurrentSupplierName] = React.useState('');
+    const [originalSupplierName, setOriginalSupplierName] = React.useState('');
+    
+    // State for Deletion Confirmations
     const [categoryToDelete, setCategoryToDelete] = React.useState<string | null>(null);
     const [unitToDelete, setUnitToDelete] = React.useState<string | null>(null);
     const [supplierToDelete, setSupplierToDelete] = React.useState<string | null>(null);
 
-
-    const handleAddCategorySubmit = () => {
-        if (newCategory.trim()) {
-            if (categories.includes(newCategory.trim())) {
-                toast({ title: "Duplicate Category", description: "This category already exists.", variant: "destructive" });
-            } else {
-                addCategory(newCategory.trim());
-                toast({ title: "Category Added", description: `"${newCategory.trim()}" added.` });
-                setNewCategory('');
-            }
-        } else {
-             toast({ title: "Invalid Category", description: "Category name cannot be empty.", variant: "destructive" });
+    const openDialog = (
+        type: 'category' | 'unit' | 'supplier', 
+        mode: DialogMode, 
+        name: string = ''
+    ) => {
+        if (type === 'category') {
+            setCategoryDialogMode(mode);
+            setCurrentCategoryName(name);
+            if (mode === 'edit') setOriginalCategoryName(name);
+            setIsCategoryDialogOpen(true);
+        } else if (type === 'unit') {
+            setUnitDialogMode(mode);
+            setCurrentUnitName(name);
+            if (mode === 'edit') setOriginalUnitName(name);
+            setIsUnitDialogOpen(true);
+        } else if (type === 'supplier') {
+            setSupplierDialogMode(mode);
+            setCurrentSupplierName(name);
+            if (mode === 'edit') setOriginalSupplierName(name);
+            setIsSupplierDialogOpen(true);
         }
     };
-    const handleDeleteCategoryConfirmation = (category: string) => {
-        setCategoryToDelete(category);
+
+    const handleCategorySubmit = () => {
+        const result = categoryDialogMode === 'add' 
+            ? addCategory(currentCategoryName)
+            : updateCategory(originalCategoryName, currentCategoryName);
+
+        if (result.success) {
+            toast({ title: categoryDialogMode === 'add' ? "Category Added" : "Category Updated", description: result.message || `"${currentCategoryName.trim()}" processed.` });
+            setIsCategoryDialogOpen(false);
+        } else {
+            toast({ title: "Error", description: result.message, variant: "destructive" });
+        }
     };
+
+    const handleUnitSubmit = () => {
+        const result = unitDialogMode === 'add'
+            ? addUnit(currentUnitName)
+            : updateUnit(originalUnitName, currentUnitName);
+        
+        if (result.success) {
+            toast({ title: unitDialogMode === 'add' ? "Unit Added" : "Unit Updated", description: result.message || `"${currentUnitName.trim()}" processed.` });
+            setIsUnitDialogOpen(false);
+        } else {
+            toast({ title: "Error", description: result.message, variant: "destructive" });
+        }
+    };
+    
+    const handleSupplierSubmit = () => {
+        const result = supplierDialogMode === 'add'
+            ? addSupplier(currentSupplierName)
+            : updateSupplier(originalSupplierName, currentSupplierName);
+
+        if (result.success) {
+            toast({ title: supplierDialogMode === 'add' ? "Supplier Added" : "Supplier Updated", description: result.message || `"${currentSupplierName.trim()}" processed.` });
+            setIsSupplierDialogOpen(false);
+        } else {
+            toast({ title: "Error", description: result.message, variant: "destructive" });
+        }
+    };
+
+    const handleDeleteCategoryConfirmation = (category: string) => setCategoryToDelete(category);
     const executeDeleteCategory = () => {
         if (categoryToDelete) {
             deleteCategory(categoryToDelete);
-            toast({ title: "Category Deleted", description: `"${categoryToDelete}" removed.` });
+            toast({ title: "Category Deleted", description: `"${categoryToDelete}" removed.`, variant: "destructive" });
             setCategoryToDelete(null);
         }
     };
 
-    const handleAddUnitSubmit = () => {
-        if (newUnit.trim()) {
-             if (units.includes(newUnit.trim())) {
-                toast({ title: "Duplicate Unit", description: "This unit already exists.", variant: "destructive" });
-            } else {
-                addUnit(newUnit.trim());
-                toast({ title: "Unit Added", description: `"${newUnit.trim()}" added.` });
-                setNewUnit('');
-            }
-        } else {
-             toast({ title: "Invalid Unit", description: "Unit name cannot be empty.", variant: "destructive" });
-        }
-    };
-    const handleDeleteUnitConfirmation = (unit: string) => {
-        setUnitToDelete(unit);
-    };
+    const handleDeleteUnitConfirmation = (unit: string) => setUnitToDelete(unit);
     const executeDeleteUnit = () => {
         if (unitToDelete) {
             deleteUnit(unitToDelete);
-            toast({ title: "Unit Deleted", description: `"${unitToDelete}" removed.` });
+            toast({ title: "Unit Deleted", description: `"${unitToDelete}" removed.`, variant: "destructive" });
             setUnitToDelete(null);
         }
     };
     
-    const handleAddSupplierSubmit = () => {
-        if (newSupplier.trim()) {
-            if (suppliers.includes(newSupplier.trim())) {
-                toast({ title: "Duplicate Supplier", description: "This supplier already exists.", variant: "destructive" });
-            } else {
-                addSupplier(newSupplier.trim());
-                toast({ title: "Supplier Added", description: `"${newSupplier.trim()}" added.` });
-                setNewSupplier('');
-            }
-        } else {
-             toast({ title: "Invalid Supplier", description: "Supplier name cannot be empty.", variant: "destructive" });
-        }
-    };
-    const handleDeleteSupplierConfirmation = (supplier: string) => {
-        setSupplierToDelete(supplier);
-    };
+    const handleDeleteSupplierConfirmation = (supplier: string) => setSupplierToDelete(supplier);
     const executeDeleteSupplier = () => {
         if (supplierToDelete) {
             deleteSupplier(supplierToDelete);
-            toast({ title: "Supplier Deleted", description: `"${supplierToDelete}" removed.` });
+            toast({ title: "Supplier Deleted", description: `"${supplierToDelete}" removed.`, variant: "destructive" });
             setSupplierToDelete(null);
         }
     };
+
 
     return (
         <>
@@ -146,99 +191,145 @@ export default function SettingsPage() {
                     </CardFooter>
                 </Card>
                 
+                {/* Item Categories Card */}
                 <Card>
-                    <CardHeader>
-                        <CardTitle>Item Categories</CardTitle>
-                        <CardDescription>Manage categories for inventory items.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="flex gap-2">
-                            <Input
-                                placeholder="New category name"
-                                value={newCategory}
-                                onChange={(e) => setNewCategory(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && handleAddCategorySubmit()}
-                            />
-                            <Button onClick={handleAddCategorySubmit} size="icon" aria-label="Add Category">
-                                <PlusCircle className="h-4 w-4" />
-                            </Button>
+                    <CardHeader className="flex flex-row items-center justify-between pb-4">
+                        <div>
+                            <CardTitle>Item Categories</CardTitle>
+                            <CardDescription>Manage categories for inventory items.</CardDescription>
                         </div>
-                        <div className="max-h-60 overflow-y-auto pr-2 space-y-2">
-                            {categories.map((cat) => (
-                                <div key={cat} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-                                    <span>{cat}</span>
-                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteCategoryConfirmation(cat)}>
+                        <Button onClick={() => openDialog('category', 'add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
+                    </CardHeader>
+                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        {categories.length > 0 ? categories.map((cat) => (
+                            <div key={cat} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
+                                <span>{cat}</span>
+                                <div className="space-x-1">
+                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('category', 'edit', cat)} aria-label={`Edit ${cat}`}>
+                                        <Edit className="h-4 w-4" />
+                                    </Button>
+                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteCategoryConfirmation(cat)} aria-label={`Delete ${cat}`}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 </div>
-                            ))}
-                             {categories.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No categories defined.</p>}
-                        </div>
+                            </div>
+                        )) : <p className="text-sm text-muted-foreground text-center py-4">No categories defined.</p>}
                     </CardContent>
                 </Card>
 
+                {/* Item Units Card */}
                 <Card>
-                    <CardHeader>
-                        <CardTitle>Item Units</CardTitle>
-                        <CardDescription>Manage units of measurement for items.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="flex gap-2">
-                            <Input
-                                placeholder="New unit name (e.g., packets)"
-                                value={newUnit}
-                                onChange={(e) => setNewUnit(e.target.value)}
-                                 onKeyDown={(e) => e.key === 'Enter' && handleAddUnitSubmit()}
-                            />
-                            <Button onClick={handleAddUnitSubmit} size="icon" aria-label="Add Unit">
-                                <PlusCircle className="h-4 w-4" />
-                            </Button>
+                     <CardHeader className="flex flex-row items-center justify-between pb-4">
+                        <div>
+                            <CardTitle>Item Units</CardTitle>
+                            <CardDescription>Manage units of measurement for items.</CardDescription>
                         </div>
-                        <div className="max-h-60 overflow-y-auto pr-2 space-y-2">
-                            {units.map((unit) => (
-                                <div key={unit} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-                                    <span>{unit}</span>
-                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteUnitConfirmation(unit)}>
+                        <Button onClick={() => openDialog('unit', 'add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
+                    </CardHeader>
+                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        {units.length > 0 ? units.map((unit) => (
+                            <div key={unit} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
+                                <span>{unit}</span>
+                                 <div className="space-x-1">
+                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('unit', 'edit', unit)} aria-label={`Edit ${unit}`}>
+                                        <Edit className="h-4 w-4" />
+                                    </Button>
+                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteUnitConfirmation(unit)} aria-label={`Delete ${unit}`}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 </div>
-                            ))}
-                            {units.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No units defined.</p>}
-                        </div>
+                            </div>
+                        )) : <p className="text-sm text-muted-foreground text-center py-4">No units defined.</p>}
                     </CardContent>
                 </Card>
                 
+                {/* Suppliers Card */}
                 <Card>
-                    <CardHeader>
-                        <CardTitle>Suppliers</CardTitle>
-                        <CardDescription>Manage list of suppliers.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="flex gap-2">
-                            <Input
-                                placeholder="New supplier name"
-                                value={newSupplier}
-                                onChange={(e) => setNewSupplier(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && handleAddSupplierSubmit()}
-                            />
-                            <Button onClick={handleAddSupplierSubmit} size="icon" aria-label="Add Supplier">
-                                <PlusCircle className="h-4 w-4" />
-                            </Button>
+                     <CardHeader className="flex flex-row items-center justify-between pb-4">
+                        <div>
+                            <CardTitle>Suppliers</CardTitle>
+                            <CardDescription>Manage list of suppliers.</CardDescription>
                         </div>
-                        <div className="max-h-60 overflow-y-auto pr-2 space-y-2">
-                            {suppliers.map((sup) => (
-                                <div key={sup} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-                                    <span>{sup}</span>
-                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteSupplierConfirmation(sup)}>
+                        <Button onClick={() => openDialog('supplier', 'add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
+                    </CardHeader>
+                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        {suppliers.length > 0 ? suppliers.map((sup) => (
+                            <div key={sup} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
+                                <span>{sup}</span>
+                                <div className="space-x-1">
+                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('supplier', 'edit', sup)} aria-label={`Edit ${sup}`}>
+                                        <Edit className="h-4 w-4" />
+                                    </Button>
+                                    <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteSupplierConfirmation(sup)} aria-label={`Delete ${sup}`}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 </div>
-                            ))}
-                             {suppliers.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No suppliers defined.</p>}
-                        </div>
+                            </div>
+                        )) : <p className="text-sm text-muted-foreground text-center py-4">No suppliers defined.</p>}
                     </CardContent>
                 </Card>
             </div>
+
+            {/* Category Dialog */}
+            <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>{categoryDialogMode === 'add' ? 'Add New Category' : 'Edit Category'}</DialogTitle>
+                        <DialogDescription>
+                            {categoryDialogMode === 'add' ? "Enter the name for the new category." : `Update the name for "${originalCategoryName}".`}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <Label htmlFor="category-name" className="sr-only">Category Name</Label>
+                        <Input id="category-name" value={currentCategoryName} onChange={(e) => setCurrentCategoryName(e.target.value)} placeholder="e.g., Stationery" />
+                    </div>
+                    <DialogFooter>
+                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+                        <Button onClick={handleCategorySubmit}>{categoryDialogMode === 'add' ? 'Add Category' : 'Save Changes'}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Unit Dialog */}
+            <Dialog open={isUnitDialogOpen} onOpenChange={setIsUnitDialogOpen}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>{unitDialogMode === 'add' ? 'Add New Unit' : 'Edit Unit'}</DialogTitle>
+                        <DialogDescription>
+                            {unitDialogMode === 'add' ? "Enter the name for the new unit." : `Update the name for "${originalUnitName}".`}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <Label htmlFor="unit-name" className="sr-only">Unit Name</Label>
+                        <Input id="unit-name" value={currentUnitName} onChange={(e) => setCurrentUnitName(e.target.value)} placeholder="e.g., Packets, Boxes" />
+                    </div>
+                    <DialogFooter>
+                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+                        <Button onClick={handleUnitSubmit}>{unitDialogMode === 'add' ? 'Add Unit' : 'Save Changes'}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Supplier Dialog */}
+             <Dialog open={isSupplierDialogOpen} onOpenChange={setIsSupplierDialogOpen}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>{supplierDialogMode === 'add' ? 'Add New Supplier' : 'Edit Supplier'}</DialogTitle>
+                        <DialogDescription>
+                            {supplierDialogMode === 'add' ? "Enter the name for the new supplier." : `Update the name for "${originalSupplierName}".`}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <Label htmlFor="supplier-name" className="sr-only">Supplier Name</Label>
+                        <Input id="supplier-name" value={currentSupplierName} onChange={(e) => setCurrentSupplierName(e.target.value)} placeholder="e.g., School Supplies Co." />
+                    </div>
+                    <DialogFooter>
+                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+                        <Button onClick={handleSupplierSubmit}>{supplierDialogMode === 'add' ? 'Add Supplier' : 'Save Changes'}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
 
             {/* AlertDialogs for Deletions */}
             {categoryToDelete && (
