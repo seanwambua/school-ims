@@ -1,5 +1,6 @@
 
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Issue, IssueType } from '@/lib/types';
 
 // Mock data from issuance/page.tsx
@@ -34,17 +35,42 @@ interface IssuanceState {
   // Add other actions like getIssueById if needed
 }
 
-export const useIssuanceStore = create<IssuanceState>((set) => ({
-  issues: initialMockIssues,
+export const useIssuanceStore = create(
+  persist<IssuanceState>(
+    (set) => ({
+      issues: initialMockIssues,
 
-  addIssue: (issueData) => {
-    const newIssue: Issue = {
-      ...issueData,
-      id: `issue-${Date.now()}`,
-      dateIssued: new Date(),
-    };
-    set((state) => ({ issues: [newIssue, ...state.issues] }));
-    // TODO: Implement logic to deduct from inventoryStore.items
-    return newIssue;
-  },
-}));
+      addIssue: (issueData) => {
+        const newIssue: Issue = {
+          ...issueData,
+          id: `issue-${Date.now()}`,
+          dateIssued: new Date(),
+        };
+        set((state) => ({ issues: [newIssue, ...state.issues].sort((a,b) => b.dateIssued.getTime() - a.dateIssued.getTime()) }));
+        // TODO: Implement logic to deduct from inventoryStore.items (already handled in NewImpromptuIssuancePage)
+        return newIssue;
+      },
+    }),
+    {
+      name: 'issuance-storage',
+      storage: createJSONStorage(() => localStorage),
+      serialize: (state) => {
+        const { issues, ...rest } = state.state;
+        const serializedIssues = issues.map(issue => ({
+          ...issue,
+          dateIssued: issue.dateIssued.toISOString(),
+        }));
+        return JSON.stringify({ ...state, state: { ...rest, issues: serializedIssues } });
+      },
+      deserialize: (str) => {
+        const deserialized = JSON.parse(str);
+        const { issues, ...rest } = deserialized.state;
+        deserialized.state.issues = issues.map((issue: any) => ({
+          ...issue,
+          dateIssued: new Date(issue.dateIssued),
+        }));
+        return deserialized;
+      },
+    }
+  )
+);

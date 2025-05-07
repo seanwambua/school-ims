@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -12,7 +13,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Settings, User } from "lucide-react";
+import { LogOut, Settings, User, Cloud } from "lucide-react"; // Added Cloud icon
 
 // Placeholder function for user data - replace with actual auth logic
 const getUser = () => {
@@ -32,6 +33,9 @@ export function UserNav() {
     console.log("Signing out...");
     // Add sign out logic here
   };
+
+  // Placeholder for sync status - in a real app, this would come from a global state or service
+  const isSynced = true; // Change this to false to see the "Syncing..." state
 
   return (
     <DropdownMenu>
@@ -63,6 +67,10 @@ export function UserNav() {
             <Settings className="mr-2 h-4 w-4" />
             <span>Settings</span>
             <DropdownMenuShortcut>⌘S</DropdownMenuShortcut>
+          </DropdownMenuItem>
+           <DropdownMenuItem>
+            <Cloud className={`mr-2 h-4 w-4 ${isSynced ? 'text-green-500' : 'text-yellow-500 animate-pulse'}`} />
+            <span>{isSynced ? "Data Synced" : "Syncing..."}</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

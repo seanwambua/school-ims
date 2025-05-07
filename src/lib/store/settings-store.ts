@@ -1,5 +1,6 @@
 
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
 
 // Initial data from various pages
@@ -54,83 +55,91 @@ interface SettingsState {
   deleteSupplier: (supplier: string) => void;
 }
 
-export const useSettingsStore = create<SettingsState>((set, get) => ({
-  categories: [...new Set(initialCategories)], // Ensure unique
-  units: [...new Set(initialUnits)],
-  staffMembers: initialStaff.filter((staff, index, self) => index === self.findIndex(s => s.id === staff.id)), // Unique by ID
-  grades: initialGrades.filter((grade, index, self) => index === self.findIndex(g => g.id === grade.id)), // Unique by ID
-  suppliers: [...new Set(initialSuppliers)],
+export const useSettingsStore = create(
+  persist<SettingsState>(
+    (set, get) => ({
+      categories: [...new Set(initialCategories)].sort(),
+      units: [...new Set(initialUnits)].sort(),
+      staffMembers: initialStaff.filter((staff, index, self) => index === self.findIndex(s => s.id === staff.id)).sort((a,b) => a.name.localeCompare(b.name)), // Unique by ID
+      grades: initialGrades.filter((grade, index, self) => index === self.findIndex(g => g.id === grade.id)).sort((a,b) => a.name.localeCompare(b.name)), // Unique by ID
+      suppliers: [...new Set(initialSuppliers)].sort(),
 
-  addCategory: (category) => {
-    if (category.trim() && !get().categories.includes(category.trim())) {
-      set((state) => ({ categories: [...state.categories, category.trim()] }));
+      addCategory: (category) => {
+        if (category.trim() && !get().categories.includes(category.trim())) {
+          set((state) => ({ categories: [...state.categories, category.trim()].sort() }));
+        }
+      },
+      deleteCategory: (category) => {
+        set((state) => ({ categories: state.categories.filter((c) => c !== category) }));
+      },
+
+      addUnit: (unit) => {
+        if (unit.trim() && !get().units.includes(unit.trim())) {
+          set((state) => ({ units: [...state.units, unit.trim()].sort() }));
+        }
+      },
+      deleteUnit: (unit) => {
+        set((state) => ({ units: state.units.filter((u) => u !== unit) }));
+      },
+
+      addStaffMember: (staffData) => {
+        const newStaffMember: StaffMember = {
+          ...staffData,
+          id: `staff-${Date.now()}`,
+        };
+        set((state) => ({ staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)) }));
+        return newStaffMember;
+      },
+      updateStaffMember: (updatedStaffMember) => {
+        set((state) => ({
+          staffMembers: state.staffMembers.map((s) =>
+            s.id === updatedStaffMember.id ? updatedStaffMember : s
+          ).sort((a,b) => a.name.localeCompare(b.name)),
+        }));
+      },
+      deleteStaffMember: (staffId) => {
+        set((state) => ({
+          staffMembers: state.staffMembers.filter((s) => s.id !== staffId),
+        }));
+      },
+      getStaffMemberById: (staffId: string) => {
+        return get().staffMembers.find(s => s.id === staffId);
+      },
+
+      addGrade: (gradeData) => {
+        const newGrade: Grade = {
+          ...gradeData,
+          id: `grade-${Date.now()}`,
+        };
+        set((state) => ({ grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)) }));
+        return newGrade;
+      },
+      updateGrade: (updatedGrade) => {
+        set((state) => ({
+          grades: state.grades.map((g) => (g.id === updatedGrade.id ? updatedGrade : g)).sort((a,b) => a.name.localeCompare(b.name)),
+        }));
+      },
+      deleteGrade: (gradeId) => {
+        set((state) => ({
+          grades: state.grades.filter((g) => g.id !== gradeId),
+        }));
+      },
+      getGradeById: (gradeId: string) => {
+        return get().grades.find(g => g.id === gradeId);
+      },
+
+      addSupplier: (supplier) => {
+        if (supplier.trim() && !get().suppliers.includes(supplier.trim())) {
+          set((state) => ({ suppliers: [...state.suppliers, supplier.trim()].sort() }));
+        }
+      },
+      deleteSupplier: (supplier) => {
+        set((state) => ({ suppliers: state.suppliers.filter((s) => s !== supplier) }));
+      },
+    }),
+    {
+      name: 'settings-storage',
+      storage: createJSONStorage(() => localStorage),
     }
-  },
-  deleteCategory: (category) => {
-    set((state) => ({ categories: state.categories.filter((c) => c !== category) }));
-  },
-
-  addUnit: (unit) => {
-    if (unit.trim() && !get().units.includes(unit.trim())) {
-      set((state) => ({ units: [...state.units, unit.trim()] }));
-    }
-  },
-  deleteUnit: (unit) => {
-    set((state) => ({ units: state.units.filter((u) => u !== unit) }));
-  },
-
-  addStaffMember: (staffData) => {
-    const newStaffMember: StaffMember = {
-      ...staffData,
-      id: `staff-${Date.now()}`,
-    };
-    set((state) => ({ staffMembers: [...state.staffMembers, newStaffMember] }));
-    return newStaffMember;
-  },
-  updateStaffMember: (updatedStaffMember) => {
-    set((state) => ({
-      staffMembers: state.staffMembers.map((s) =>
-        s.id === updatedStaffMember.id ? updatedStaffMember : s
-      ),
-    }));
-  },
-  deleteStaffMember: (staffId) => {
-    set((state) => ({
-      staffMembers: state.staffMembers.filter((s) => s.id !== staffId),
-    }));
-  },
-  getStaffMemberById: (staffId: string) => {
-    return get().staffMembers.find(s => s.id === staffId);
-  },
-
-  addGrade: (gradeData) => {
-    const newGrade: Grade = {
-      ...gradeData,
-      id: `grade-${Date.now()}`,
-    };
-    set((state) => ({ grades: [...state.grades, newGrade] }));
-    return newGrade;
-  },
-  updateGrade: (updatedGrade) => {
-    set((state) => ({
-      grades: state.grades.map((g) => (g.id === updatedGrade.id ? updatedGrade : g)),
-    }));
-  },
-  deleteGrade: (gradeId) => {
-    set((state) => ({
-      grades: state.grades.filter((g) => g.id !== gradeId),
-    }));
-  },
-  getGradeById: (gradeId: string) => {
-    return get().grades.find(g => g.id === gradeId);
-  },
-
-  addSupplier: (supplier) => {
-    if (supplier.trim() && !get().suppliers.includes(supplier.trim())) {
-      set((state) => ({ suppliers: [...state.suppliers, supplier.trim()] }));
-    }
-  },
-  deleteSupplier: (supplier) => {
-    set((state) => ({ suppliers: state.suppliers.filter((s) => s !== supplier) }));
-  },
-}));
+  )
+);

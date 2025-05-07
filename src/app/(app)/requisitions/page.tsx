@@ -89,9 +89,9 @@ export default function RequisitionsPage() {
     const getStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline';
-            case 'Issued': return 'default';
-            case 'Partially Issued': return 'outline';
+            case 'Approved': return 'outline'; // using outline for better distinction from Issued
+            case 'Issued': return 'default'; // using default for success-like state
+            case 'Partially Issued': return 'outline'; // can be same as approved or a different color
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
@@ -111,7 +111,7 @@ export default function RequisitionsPage() {
         deleteRequisition(reqId);
         toast({ title: "Requisition Deleted", description: `Requisition ${reqToDelete?.requisitionNumber} has been deleted.` });
     };
-    // TODO: Implement View/Edit/Issue functionality
+    // TODO: Implement View functionality
 
     return (
         <>
@@ -192,11 +192,15 @@ export default function RequisitionsPage() {
                                                         <DropdownMenuItem> {/* TODO: Link to view page */}
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
+                                                        {(req.status === 'Pending' || req.status === 'Rejected') && (
+                                                          <DropdownMenuItem asChild>
+                                                              <Link href={`/requisitions/edit/${req.id}`}>
+                                                                  <FileEdit className="mr-2 h-4 w-4" /> Edit
+                                                              </Link>
+                                                          </DropdownMenuItem>
+                                                        )}
                                                         {req.status === 'Pending' && (
                                                             <>
-                                                               {/* <DropdownMenuItem> // TODO: Implement edit
-                                                                    <FileEdit className="mr-2 h-4 w-4" /> Edit
-                                                                </DropdownMenuItem> */}
                                                                  <DropdownMenuSeparator />
                                                                  <DropdownMenuItem onClick={() => handleApprove(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100">
                                                                     <CheckCircle className="mr-2 h-4 w-4" /> Approve

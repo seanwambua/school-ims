@@ -90,9 +90,9 @@ export default function PurchaseOrdersPage() {
         switch (status) {
             case 'Draft': return 'secondary';
             case 'Pending Approval': return 'outline';
-            case 'Approved': return 'default';
-            case 'Ordered': return 'default';
-            case 'Received': return 'default'; // Consider 'success' variant
+            case 'Approved': return 'default'; // Consider a more "success" like color from theme
+            case 'Ordered': return 'default'; // Same as approved or slightly different
+            case 'Received': return 'default'; // Consider 'success' variant from globals.css
             case 'Cancelled': return 'destructive';
             default: return 'secondary';
         }
@@ -120,8 +120,6 @@ export default function PurchaseOrdersPage() {
                         quantity: stockItem.quantity + orderItem.quantity,
                     });
                 } else {
-                    // Item might not exist, could be created here or handled differently
-                    // For now, we assume items exist from item master.
                      console.warn(`Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in inventory during PO receiving.`);
                 }
             });
@@ -140,7 +138,7 @@ export default function PurchaseOrdersPage() {
         toast({title: "Draft Deleted", description: `PO Draft ${poToDelete?.poNumber} has been deleted.`});
     };
 
-    // TODO: Implement View/Edit functionality
+    // TODO: Implement View functionality
 
     return (
         <>
@@ -226,8 +224,10 @@ export default function PurchaseOrdersPage() {
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
                                                         {(po.status === 'Draft' || po.status === 'Pending Approval') && (
-                                                            <DropdownMenuItem> {/* TODO: Link to edit page */}
-                                                                <FileEdit className="mr-2 h-4 w-4" /> Edit
+                                                            <DropdownMenuItem asChild>
+                                                                <Link href={`/purchase-orders/edit/${po.id}`}>
+                                                                    <FileEdit className="mr-2 h-4 w-4" /> Edit
+                                                                </Link>
                                                             </DropdownMenuItem>
                                                         )}
                                                         {po.status === 'Pending Approval' && (

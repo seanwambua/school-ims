@@ -34,7 +34,7 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-// import Link from 'next/link'; // If edit links to a separate page
+import Link from 'next/link'; // Import Link
 
 interface InventoryItemsTableProps {
   items: Item[];
@@ -52,8 +52,6 @@ export default function InventoryItemsTable({ items }: InventoryItemsTableProps)
       description: `"${itemToDelete?.name}" has been removed from inventory.`,
     });
   };
-
-  // TODO: Implement Edit item functionality (e.g., via Dialog or new page)
 
   return (
     <div className="overflow-x-auto">
@@ -101,9 +99,11 @@ export default function InventoryItemsTable({ items }: InventoryItemsTableProps)
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                         <DropdownMenuItem> {/* TODO: Implement edit e.g. <Link href={`/inventory/edit/${item.id}`}> or open dialog */}
-                            <FileEdit className="mr-2 h-4 w-4" />
-                            Edit
+                         <DropdownMenuItem asChild>
+                            <Link href={`/inventory/edit/${item.id}`}>
+                                <FileEdit className="mr-2 h-4 w-4" />
+                                Edit
+                            </Link>
                          </DropdownMenuItem>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>

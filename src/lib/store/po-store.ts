@@ -1,5 +1,6 @@
 
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
 
 // Mock data from purchase-orders/page.tsx
@@ -32,40 +33,79 @@ const initialMockPurchaseOrders: PurchaseOrder[] = Array.from({ length: 25 }, (_
 interface PurchaseOrderState {
   purchaseOrders: PurchaseOrder[];
   addPurchaseOrder: (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'dateGenerated' | 'status' | 'totalAmount'>) => PurchaseOrder;
+  updatePurchaseOrder: (updatedPO: PurchaseOrder) => void;
   updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus) => void;
   deletePurchaseOrder: (poId: string) => void;
-  // Add other actions like getPurchaseOrderById if needed
+  getPurchaseOrderById: (poId: string) => PurchaseOrder | undefined;
 }
 
-export const usePurchaseOrderStore = create<PurchaseOrderState>((set) => ({
-  purchaseOrders: initialMockPurchaseOrders,
+export const usePurchaseOrderStore = create(
+  persist<PurchaseOrderState>(
+    (set, get) => ({
+      purchaseOrders: initialMockPurchaseOrders,
 
-  addPurchaseOrder: (poData) => {
-    const totalAmount = poData.items.reduce((sum, item) => sum + (item.quantity * (item.unitPrice ?? 0)), 0);
-    const newPurchaseOrder: PurchaseOrder = {
-      ...poData,
-      id: `po-${Date.now()}`,
-      poNumber: `PO-${Date.now().toString().slice(-6)}`,
-      dateGenerated: new Date(),
-      status: 'Draft',
-      totalAmount,
-    };
-    set((state) => ({ purchaseOrders: [newPurchaseOrder, ...state.purchaseOrders] }));
-    return newPurchaseOrder;
-  },
+      addPurchaseOrder: (poData) => {
+        const totalAmount = poData.items.reduce((sum, item) => sum + (item.quantity * (item.unitPrice ?? 0)), 0);
+        const newPurchaseOrder: PurchaseOrder = {
+          ...poData,
+          id: `po-${Date.now()}`,
+          poNumber: `PO-${Date.now().toString().slice(-6)}`,
+          dateGenerated: new Date(),
+          status: 'Draft',
+          totalAmount,
+        };
+        set((state) => ({ purchaseOrders: [newPurchaseOrder, ...state.purchaseOrders].sort((a,b) => b.dateGenerated.getTime() - a.dateGenerated.getTime()) }));
+        return newPurchaseOrder;
+      },
 
-  updatePurchaseOrderStatus: (poId, status) => {
-    set((state) => ({
-      purchaseOrders: state.purchaseOrders.map((po) =>
-        po.id === poId ? { ...po, status } : po
-      ),
-    }));
-    // TODO: If status is 'Received', update inventoryStore.items
-  },
+      updatePurchaseOrder: (updatedPO) => {
+        const totalAmount = updatedPO.items.reduce((sum, item) => sum + (item.quantity * (item.unitPrice ?? 0)), 0);
+        set((state) => ({
+          purchaseOrders: state.purchaseOrders.map((po) =>
+            po.id === updatedPO.id ? { ...updatedPO, totalAmount, dateGenerated: new Date(updatedPO.dateGenerated) } : po
+          ).sort((a,b) => b.dateGenerated.getTime() - a.dateGenerated.getTime()),
+        }));
+      },
 
-  deletePurchaseOrder: (poId) => {
-    set((state) => ({
-      purchaseOrders: state.purchaseOrders.filter((po) => po.id !== poId),
-    }));
-  },
-}));
+      updatePurchaseOrderStatus: (poId, status) => {
+        set((state) => ({
+          purchaseOrders: state.purchaseOrders.map((po) =>
+            po.id === poId ? { ...po, status } : po
+          ).sort((a,b) => b.dateGenerated.getTime() - a.dateGenerated.getTime()),
+        }));
+        // TODO: If status is 'Received', update inventoryStore.items (handled in purchase-orders/page.tsx)
+      },
+
+      deletePurchaseOrder: (poId) => {
+        set((state) => ({
+          purchaseOrders: state.purchaseOrders.filter((po) => po.id !== poId),
+        }));
+      },
+
+      getPurchaseOrderById: (poId: string) => {
+        return get().purchaseOrders.find(po => po.id === poId);
+      }
+    }),
+    {
+      name: 'po-storage',
+      storage: createJSONStorage(() => localStorage),
+      serialize: (state) => {
+        const { purchaseOrders, ...rest } = state.state;
+        const serializedPOs = purchaseOrders.map(po => ({
+          ...po,
+          dateGenerated: po.dateGenerated.toISOString(),
+        }));
+        return JSON.stringify({ ...state, state: { ...rest, purchaseOrders: serializedPOs } });
+      },
+      deserialize: (str) => {
+        const deserialized = JSON.parse(str);
+        const { purchaseOrders, ...rest } = deserialized.state;
+        deserialized.state.purchaseOrders = purchaseOrders.map((po: any) => ({
+          ...po,
+          dateGenerated: new Date(po.dateGenerated),
+        }));
+        return deserialized;
+      },
+    }
+  )
+);
