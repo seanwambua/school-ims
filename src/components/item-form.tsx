@@ -1,11 +1,11 @@
 
 'use client';
 
-import type * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import { ItemFormValues, itemFormSchema } from '@/lib/schemas'; // Import from centralized schemas
+import type { ItemFormValues } from '@/lib/schemas';
 
 import {
+  Form,
   FormControl,
   FormDescription,
   FormField,
@@ -30,11 +30,13 @@ interface ItemFormProps {
   categories: string[];
   units: string[];
   locations: StorageLocation[];
-  isEditing?: boolean; 
+  isEditing?: boolean;
 }
 
 export function ItemForm({ form, categories, units, locations, isEditing = false }: ItemFormProps) {
   return (
+    // The <Form> and <form> tags will be in the parent component (e.g., InventoryPage)
+    // This component now only renders the FormField elements.
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
       <FormField
         control={form.control}
@@ -56,7 +58,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Category *</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
+            <Select onValueChange={field.onChange} value={field.value || ""} >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select a category" />
@@ -80,7 +82,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
           <FormItem>
             <FormLabel>{isEditing ? 'Current Quantity' : 'Initial Quantity'} *</FormLabel>
             <FormControl>
-              <Input type="number" min="0" placeholder="0" {...field} />
+              <Input type="number" min="0" placeholder="0" {...field} onChange={e => field.onChange(parseInt(e.target.value, 10) || 0)} />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -93,7 +95,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Unit *</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
+            <Select onValueChange={field.onChange} value={field.value || ""} >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select unit of measurement" />
@@ -117,7 +119,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
           <FormItem>
             <FormLabel>Reorder Point *</FormLabel>
             <FormControl>
-              <Input type="number" min="0" placeholder="10" {...field} />
+              <Input type="number" min="0" placeholder="10" {...field} onChange={e => field.onChange(parseInt(e.target.value, 10) || 0)} />
             </FormControl>
             <FormDescription>
               Minimum quantity before needing to reorder.
@@ -133,14 +135,14 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Storage Location</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
+            <Select onValueChange={field.onChange} value={field.value || ""} >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select a location (optional)" />
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {/* <SelectItem value="">None</SelectItem> Removed to allow placeholder */}
+                <SelectItem value="">None</SelectItem>
                 {locations.map((loc) => (
                   <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                 ))}

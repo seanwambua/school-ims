@@ -76,16 +76,19 @@ export default function NewImpromptuIssuancePage() {
         if (requisitionIdFromQuery) {
             const requisition = getRequisitionById(requisitionIdFromQuery);
             if (requisition) {
-                form.setValue('recipientType', requisition.requestedBy.type);
-                form.setValue('recipientId', requisition.requestedBy.id);
-                form.setValue('notes', requisition.reason || '');
-                form.setValue('items', requisition.items.map(item => ({
-                    itemId: item.itemId,
-                    quantityIssued: Math.min(
-                        item.quantityRequested,
-                        inventoryItems.find(invItem => invItem.id === item.itemId)?.quantity || item.quantityRequested
-                    ) || 1,
-                })));
+                form.reset({ // Use reset to update all form values
+                    recipientType: requisition.requestedBy.type,
+                    recipientId: requisition.requestedBy.id,
+                    notes: requisition.reason || '',
+                    items: requisition.items.map(item => ({
+                        itemId: item.itemId,
+                        quantityIssued: Math.min(
+                            item.quantityRequested,
+                            inventoryItems.find(invItem => invItem.id === item.itemId)?.quantity || item.quantityRequested
+                        ) || 1,
+                    })),
+                    requisitionId: requisitionIdFromQuery,
+                });
             }
         }
     }, [requisitionIdFromQuery, getRequisitionById, form, inventoryItems]);
@@ -189,7 +192,7 @@ export default function NewImpromptuIssuancePage() {
         <h1 className="text-3xl font-bold">New {requisitionIdFromQuery ? "Requisition Fulfillment" : "Impromptu Issuance"}</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+      <Card className="mb-6 md:mb-8">
         <CardHeader>
           <CardTitle>Issue Details</CardTitle>
           <CardDescription>
@@ -210,7 +213,7 @@ export default function NewImpromptuIssuancePage() {
                         <FormLabel>Issued To (Type) *</FormLabel>
                         <Select onValueChange={(value) => {
                             field.onChange(value);
-                            form.setValue('recipientId', '');
+                            form.setValue('recipientId', ''); // Reset specific recipient when type changes
                         }} value={field.value} disabled={!!requisitionIdFromQuery}>
                             <FormControl>
                             <SelectTrigger>
@@ -295,7 +298,7 @@ export default function NewImpromptuIssuancePage() {
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
                           {index === 0 && <FormLabel>Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value} disabled={!!requisitionIdFromQuery && !!field.itemId}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value} disabled={!!requisitionIdFromQuery && !!itemField.value}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />
@@ -320,9 +323,9 @@ export default function NewImpromptuIssuancePage() {
                         <FormItem className="w-full sm:w-24">
                          {index === 0 && <FormLabel>Quantity</FormLabel>}
                           <FormControl>
-                            <Input type="number" min="1" max={selectedItemInfo?.quantity} placeholder="Qty" {...quantityField} />
+                            <Input type="number" min="1" max={selectedItemInfo?.quantity} placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
-                          {selectedItemInfo && quantityField.value > selectedItemInfo.quantity && (
+                          {selectedItemInfo && Number(quantityField.value) > selectedItemInfo.quantity && (
                             <FormDescription className="text-destructive">Max: {selectedItemInfo.quantity}</FormDescription>
                           )}
                           <FormMessage />

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+// import { Label } from "@/components/ui/label"; // No longer needed if only using FormLabel
 import { PlusCircle, Trash2, Edit, ArrowLeft } from "lucide-react";
 import {
   Table,
@@ -41,6 +41,7 @@ import { useSettingsStore } from '@/lib/store';
 import type { StaffMember } from '@/lib/types';
 import { staffFormSchema, type StaffFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from "react-hook-form";
 
 
 type DialogMode = 'add' | 'edit';
@@ -76,12 +77,8 @@ export default function StaffSettingsPage() {
     const openStaffFormDialog = (mode: DialogMode, currentStaffId?: string) => {
         setStaffFormDialogMode(mode);
         setEditingStaffId(currentStaffId || null);
-        if (mode === 'edit' && currentStaffId) {
-            const staff = getStaffMemberById(currentStaffId);
-            if (staff) form.reset({ name: staff.name, role: staff.role });
-        } else {
-            form.reset({ name: "", role: ""});
-        }
+        const staff = currentStaffId ? getStaffMemberById(currentStaffId) : null;
+        form.reset(staff ? { name: staff.name, role: staff.role } : { name: "", role: ""});
         setIsStaffFormDialogOpen(true);
     };
 
@@ -128,7 +125,7 @@ export default function StaffSettingsPage() {
                 <h1 className="text-3xl font-bold">Manage Staff Members</h1>
             </div>
 
-            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+            <Card className="mb-6 md:mb-8">
                 <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4">
                     <div>
                         <CardTitle>Staff List</CardTitle>
@@ -209,7 +206,9 @@ export default function StaffSettingsPage() {
                             />
                             <DialogFooter>
                                 <DialogClose asChild><Button type="button" variant="outline" onClick={closeStaffFormDialog}>Cancel</Button></DialogClose>
-                                <Button type="submit">{staffFormDialogMode === 'edit' ? 'Save Changes' : 'Add Staff'}</Button>
+                                 <Button type="submit" disabled={form.formState.isSubmitting}>
+                                  {form.formState.isSubmitting ? (staffFormDialogMode === 'edit' ? 'Saving...' : 'Adding...') : (staffFormDialogMode === 'edit' ? 'Save Changes' : 'Add Staff')}
+                                </Button>
                             </DialogFooter>
                         </form>
                     </Form>

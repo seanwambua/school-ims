@@ -58,7 +58,7 @@ export default function EditPurchaseOrderPage() {
         defaultValues: {
           supplier: "",
           notes: "",
-          items: [{ itemId: "", quantity: 1, unitPrice: undefined }],
+          items: [{ itemId: "", quantity: 1, unitPrice: 0 }], // Ensure unitPrice is number
         },
     });
 
@@ -84,7 +84,7 @@ export default function EditPurchaseOrderPage() {
                 items: poToEdit.items.map(item => ({
                     itemId: item.itemId,
                     quantity: item.quantity,
-                    unitPrice: item.unitPrice,
+                    unitPrice: item.unitPrice || 0, // Ensure unitPrice is number
                 })),
             });
         } else if (poId) {
@@ -114,7 +114,7 @@ export default function EditPurchaseOrderPage() {
                 itemId: item.itemId,
                 itemName: invItem?.name || "Unknown Item",
                 quantity: item.quantity,
-                unitPrice: item.unitPrice,
+                unitPrice: item.unitPrice || 0, // Ensure unitPrice is number
             };
         });
         
@@ -157,7 +157,7 @@ export default function EditPurchaseOrderPage() {
         <h1 className="text-3xl font-bold">Edit Purchase Order {poToEdit?.poNumber}</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+      <Card className="mb-6 md:mb-8">
         <CardHeader>
           <CardTitle>Order Details</CardTitle>
           <CardDescription>Modify the order details. Current status: {poToEdit?.status}</CardDescription>
@@ -171,7 +171,7 @@ export default function EditPurchaseOrderPage() {
                     render={({ field }) => (
                         <FormItem>
                         <FormLabel>Supplier</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value}>
+                        <Select onValueChange={field.onChange} value={field.value || ""}>
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select a supplier (optional)" />
@@ -222,7 +222,7 @@ export default function EditPurchaseOrderPage() {
                       render={({ field: itemField }) => (
                         <FormItem className="sm:col-span-5">
                           {index === 0 && <FormLabel>Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value || ""}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />
@@ -247,7 +247,7 @@ export default function EditPurchaseOrderPage() {
                         <FormItem className="sm:col-span-2">
                          {index === 0 && <FormLabel>Quantity</FormLabel>}
                           <FormControl>
-                            <Input type="number" min="1" placeholder="Qty" {...quantityField} />
+                            <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -270,6 +270,7 @@ export default function EditPurchaseOrderPage() {
                                   className="pl-8"
                                   {...priceField}
                                   value={priceField.value ?? ''} 
+                                  onChange={e => priceField.onChange(parseFloat(e.target.value) || 0)}
                                   />
                               </FormControl>
                            </div>
@@ -296,7 +297,7 @@ export default function EditPurchaseOrderPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => append({ itemId: "", quantity: 1, unitPrice: undefined })}
+                  onClick={() => append({ itemId: "", quantity: 1, unitPrice: 0 })}
                   className="mt-2"
                 >
                   <PlusCircle className="mr-2 h-4 w-4" />

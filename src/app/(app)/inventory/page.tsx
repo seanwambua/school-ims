@@ -33,7 +33,8 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label } // Keep Label for non-form elements if any, or remove if not used
+    from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -92,13 +93,13 @@ export default function InventoryPage() {
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
       name: "",
-      description: undefined,
+      description: "", // Ensure all defaultValues are strings or numbers, not undefined if schema expects string/number
       category: "",
       quantity: 0,
       unit: "",
       reorderPoint: 10,
-      location: undefined,
-      supplier: undefined,
+      location: "",
+      supplier: "",
     },
   });
 
@@ -123,13 +124,13 @@ export default function InventoryPage() {
     if (itemToEdit && isEditItemDialogOpen) {
       editItemForm.reset({
         name: itemToEdit.name,
-        description: itemToEdit.description,
+        description: itemToEdit.description || "",
         category: itemToEdit.category,
         quantity: itemToEdit.quantity,
         unit: itemToEdit.unit,
         reorderPoint: itemToEdit.reorderPoint,
-        location: itemToEdit.location,
-        supplier: itemToEdit.supplier,
+        location: itemToEdit.location || "",
+        supplier: itemToEdit.supplier || "",
       });
     }
   }, [itemToEdit, isEditItemDialogOpen, editItemForm]);
@@ -393,7 +394,7 @@ export default function InventoryPage() {
         </CardContent>
       </Card>
 
-       <Card className="mb-6 md:mb-8"> {/* Added bottom margin to the second card */}
+       <Card className="mb-6 md:mb-8">
             <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
                  <div>
                     <CardTitle>Storage Locations</CardTitle>
@@ -662,4 +663,3 @@ export default function InventoryPage() {
     </>
   );
 }
-

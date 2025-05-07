@@ -124,7 +124,7 @@ export default function NewRequisitionPage() {
         <h1 className="text-3xl font-bold">New Item Requisition</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+      <Card className="mb-6 md:mb-8">
         <CardHeader>
           <CardTitle>Requisition Details</CardTitle>
           <CardDescription>Request items from the school inventory.</CardDescription>
@@ -141,8 +141,8 @@ export default function NewRequisitionPage() {
                         <FormLabel>Requesting For *</FormLabel>
                         <Select onValueChange={(value) => {
                             field.onChange(value);
-                            form.setValue('requesterId', '');
-                        }} defaultValue={field.value}>
+                            form.setValue('requesterId', ''); // Reset specific requester when type changes
+                        }} value={field.value || ""}>
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select who needs the items" />
@@ -167,7 +167,7 @@ export default function NewRequisitionPage() {
                         <FormLabel>Specific {selectedRequesterType || 'Requester'} *</FormLabel>
                         <Select
                             onValueChange={field.onChange}
-                            value={field.value}
+                            value={field.value || ""}
                             disabled={!selectedRequesterType}
                         >
                             <FormControl>
@@ -224,7 +224,7 @@ export default function NewRequisitionPage() {
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
                           {index === 0 && <FormLabel>Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} defaultValue={itemField.value}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value || ""}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />
@@ -249,7 +249,7 @@ export default function NewRequisitionPage() {
                         <FormItem className="w-full sm:w-24">
                          {index === 0 && <FormLabel>Quantity</FormLabel>}
                           <FormControl>
-                            <Input type="number" min="1" placeholder="Qty" {...quantityField} />
+                            <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>

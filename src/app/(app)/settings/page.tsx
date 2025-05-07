@@ -58,20 +58,20 @@ export default function SettingsPage() {
     const [typeToDelete, setTypeToDelete] = React.useState<SettingType | null>(null);
 
     const form = useForm<SimpleNameFormValues>({
-      resolver: zodResolver(simpleNameSchema(dialogType || 'item')),
+      resolver: zodResolver(simpleNameSchema(dialogType || 'item')), // Default noun
       defaultValues: { name: "" },
     });
     
     React.useEffect(() => {
+        // Dynamically update the resolver when dialogType changes
         if (dialogType) {
-            form.reset({}, { keepValues: false }); // Clear previous validation state
-            // Update resolver with new noun
-             form.trigger().then(() => { // Re-trigger validation with new schema
-                form.clearErrors(); // Clear any previous errors
-             });
+            form.reset(undefined, { keepValues: false }); // Clear previous values and errors
+            // @ts-ignore // TODO: Check if a cleaner way to update resolver exists for react-hook-form
+            form.resolver = zodResolver(simpleNameSchema(dialogType));
+            form.trigger().then(() => form.clearErrors());
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dialogType]); // Re-run when dialogType changes
+    }, [dialogType]); 
 
     const openDialog = (mode: DialogMode, type: SettingType, currentName?: string) => {
         setDialogMode(mode);
@@ -180,9 +180,15 @@ export default function SettingsPage() {
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(units, 'unit')}</CardContent>
                 </Card>
                 
-                <Card className="mb-6 md:mb-8 lg:col-span-2"> {/* Adjusted to span 2 cols on large screens and added margin */}
+                <Card className="mb-6 md:mb-8 lg:col-span-2">
                      <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Suppliers</CardTitle><CardDescription>Manage list of suppliers.</CardDescription></div><Button onClick={() => openDialog('add', 'supplier')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(suppliers, 'supplier')}</CardContent>
+                </Card>
+
+                 <Card className="lg:col-span-2">
+                    <CardHeader><CardTitle>Audit Log</CardTitle><CardDescription>View system activity and changes.</CardDescription></CardHeader>
+                    <CardContent><ListChecks className="h-16 w-16 text-muted-foreground mx-auto mb-4" /></CardContent>
+                    <CardFooter><Button asChild className="w-full"><Link href="/settings/audit-log">View Audit Log <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></CardFooter>
                 </Card>
             </div>
 
@@ -211,7 +217,9 @@ export default function SettingsPage() {
                             />
                             <DialogFooter>
                                 <DialogClose asChild><Button type="button" variant="outline" onClick={closeDialog}>Cancel</Button></DialogClose>
-                                <Button type="submit">{dialogMode === 'add' ? `Add ${dialogType}` : 'Save Changes'}</Button>
+                                <Button type="submit" disabled={form.formState.isSubmitting}>
+                                  {form.formState.isSubmitting ? (dialogMode === 'add' ? `Adding ${dialogType}...` : 'Saving...') : (dialogMode === 'add' ? `Add ${dialogType}` : 'Save Changes')}
+                                </Button>
                             </DialogFooter>
                         </form>
                     </Form>
