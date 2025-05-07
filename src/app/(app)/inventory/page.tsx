@@ -4,6 +4,7 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +46,7 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form";
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item-form';
 import { useInventoryStore, useSettingsStore } from '@/lib/store';
@@ -54,6 +55,12 @@ import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const ITEMS_PER_PAGE = 10;
+
+const locationFormSchema = z.object({
+  name: z.string().min(1, { message: "Location name is required." }),
+  description: z.string().optional(),
+});
+type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 export default function InventoryPage() {
   const { toast } = useToast();
@@ -79,11 +86,6 @@ export default function InventoryPage() {
     setIsClient(true);
   }, []);
 
-  const [newLocationName, setNewLocationName] = React.useState('');
-  const [newLocationDesc, setNewLocationDesc] = React.useState('');
-  const [editLocationName, setEditLocationName] = React.useState('');
-  const [editLocationDesc, setEditLocationDesc] = React.useState('');
-
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
@@ -100,6 +102,15 @@ export default function InventoryPage() {
 
   const editItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
+  });
+
+  const addLocationForm = useForm<LocationFormValues>({
+    resolver: zodResolver(locationFormSchema),
+    defaultValues: { name: "", description: "" },
+  });
+
+  const editLocationForm = useForm<LocationFormValues>({
+    resolver: zodResolver(locationFormSchema),
   });
 
   const itemToEdit = editingItemId ? getItemById(editingItemId) : null;
@@ -123,10 +134,12 @@ export default function InventoryPage() {
 
   React.useEffect(() => {
     if (locationToEdit && isEditLocationDialogOpen) {
-        setEditLocationName(locationToEdit.name);
-        setEditLocationDesc(locationToEdit.description || '');
+        editLocationForm.reset({
+            name: locationToEdit.name,
+            description: locationToEdit.description || "",
+        });
     }
-  }, [locationToEdit, isEditLocationDialogOpen]);
+  }, [locationToEdit, isEditLocationDialogOpen, editLocationForm]);
 
   const handleOpenAddItemDialog = () => {
     addItemForm.reset();
@@ -182,15 +195,14 @@ export default function InventoryPage() {
     }
   };
 
-  const handleAddLocation = () => {
-    if (!newLocationName.trim()) {
-      toast({ title: "Error", description: "Location name cannot be empty.", variant: "destructive" });
-      return;
-    }
-    addLocation({ name: newLocationName, description: newLocationDesc });
-    toast({ title: "Location Added", description: `"${newLocationName}" has been added.` });
-    setNewLocationName('');
-    setNewLocationDesc('');
+  const handleOpenAddLocationDialog = () => {
+    addLocationForm.reset();
+    setIsAddLocationDialogOpen(true);
+  };
+
+  const handleAddLocationSubmit = (values: LocationFormValues) => {
+    addLocation({ name: values.name, description: values.description });
+    toast({ title: "Location Added", description: `"${values.name}" has been added.` });
     setIsAddLocationDialogOpen(false);
   };
 
@@ -213,14 +225,10 @@ export default function InventoryPage() {
      setIsEditLocationDialogOpen(true);
   };
 
-  const handleUpdateLocation = () => {
+  const handleEditLocationSubmit = (values: LocationFormValues) => {
     if (!locationToEdit) return;
-    if (!editLocationName.trim()) {
-        toast({ title: "Error", description: "Location name cannot be empty.", variant: "destructive" });
-        return;
-    }
-    updateLocation({ ...locationToEdit, name: editLocationName, description: editLocationDesc });
-    toast({ title: "Location Updated", description: `"${editLocationName}" has been updated.` });
+    updateLocation({ ...locationToEdit, name: values.name, description: values.description });
+    toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     setIsEditLocationDialogOpen(false);
     setEditingLocationId(null);
   };
@@ -326,7 +334,7 @@ export default function InventoryPage() {
                  </div>
                  <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
                     <DialogTrigger asChild>
-                        <Button size="sm" className="w-full sm:w-auto" onClick={() => { setNewLocationName(''); setNewLocationDesc(''); setIsAddLocationDialogOpen(true);}}>
+                        <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialog}>
                             <PlusCircle className="mr-2 h-4 w-4" /> Add Location
                         </Button>
                     </DialogTrigger>
@@ -337,38 +345,44 @@ export default function InventoryPage() {
                             Enter the details for the new storage location.
                         </DialogDescription>
                         </DialogHeader>
-                        <div className="grid gap-4 py-4">
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="location-name" className="text-right">
-                            Name *
-                            </Label>
-                            <Input
-                            id="location-name"
-                            value={newLocationName}
-                            onChange={(e) => setNewLocationName(e.target.value)}
-                            className="col-span-3"
-                            placeholder="e.g., Science Lab - Cabinet 1"
+                        <Form {...addLocationForm}>
+                          <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
+                            <FormField
+                              control={addLocationForm.control}
+                              name="name"
+                              render={({ field }) => (
+                                <FormItem className="grid grid-cols-4 items-center gap-4">
+                                  <FormLabel className="text-right">Name *</FormLabel>
+                                  <FormControl className="col-span-3">
+                                    <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
+                                  </FormControl>
+                                  <FormMessage className="col-span-4 text-right" />
+                                </FormItem>
+                              )}
                             />
-                        </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                            <Label htmlFor="location-desc" className="text-right">
-                            Description
-                            </Label>
-                            <Input
-                            id="location-desc"
-                            value={newLocationDesc}
-                            onChange={(e) => setNewLocationDesc(e.target.value)}
-                            className="col-span-3"
-                            placeholder="Optional details"
+                            <FormField
+                              control={addLocationForm.control}
+                              name="description"
+                              render={({ field }) => (
+                                <FormItem className="grid grid-cols-4 items-center gap-4">
+                                  <FormLabel className="text-right">Description</FormLabel>
+                                  <FormControl className="col-span-3">
+                                    <Input placeholder="Optional details" {...field} />
+                                  </FormControl>
+                                  <FormMessage className="col-span-4 text-right" />
+                                </FormItem>
+                              )}
                             />
-                        </div>
-                        </div>
-                        <DialogFooter>
-                          <DialogClose asChild>
-                            <Button type="button" variant="outline">Cancel</Button>
-                          </DialogClose>
-                          <Button type="button" onClick={handleAddLocation}>Add Location</Button>
-                        </DialogFooter>
+                            <DialogFooter>
+                              <DialogClose asChild>
+                                <Button type="button" variant="outline">Cancel</Button>
+                              </DialogClose>
+                              <Button type="submit" disabled={addLocationForm.formState.isSubmitting}>
+                                {addLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
+                              </Button>
+                            </DialogFooter>
+                          </form>
+                        </Form>
                     </DialogContent>
                  </Dialog>
             </CardHeader>
@@ -461,36 +475,44 @@ export default function InventoryPage() {
                     Update the details for "{locationToEdit?.name}".
                 </DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="edit-location-name" className="text-right">
-                    Name *
-                    </Label>
-                    <Input
-                    id="edit-location-name"
-                    value={editLocationName}
-                    onChange={(e) => setEditLocationName(e.target.value)}
-                    className="col-span-3"
+                <Form {...editLocationForm}>
+                  <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
+                    <FormField
+                      control={editLocationForm.control}
+                      name="name"
+                      render={({ field }) => (
+                        <FormItem className="grid grid-cols-4 items-center gap-4">
+                          <FormLabel className="text-right">Name *</FormLabel>
+                          <FormControl className="col-span-3">
+                            <Input {...field} />
+                          </FormControl>
+                          <FormMessage className="col-span-4 text-right" />
+                        </FormItem>
+                      )}
                     />
-                </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="edit-location-desc" className="text-right">
-                    Description
-                    </Label>
-                    <Input
-                    id="edit-location-desc"
-                    value={editLocationDesc}
-                    onChange={(e) => setEditLocationDesc(e.target.value)}
-                    className="col-span-3"
+                    <FormField
+                      control={editLocationForm.control}
+                      name="description"
+                      render={({ field }) => (
+                        <FormItem className="grid grid-cols-4 items-center gap-4">
+                          <FormLabel className="text-right">Description</FormLabel>
+                          <FormControl className="col-span-3">
+                            <Input {...field} />
+                          </FormControl>
+                          <FormMessage className="col-span-4 text-right" />
+                        </FormItem>
+                      )}
                     />
-                </div>
-                </div>
-                <DialogFooter>
-                  <DialogClose asChild>
-                    <Button type="button" variant="outline" onClick={() => {setIsEditLocationDialogOpen(false); setEditingLocationId(null);}}>Cancel</Button>
-                  </DialogClose>
-                  <Button type="button" onClick={handleUpdateLocation}>Save Changes</Button>
-                </DialogFooter>
+                    <DialogFooter>
+                      <DialogClose asChild>
+                        <Button type="button" variant="outline">Cancel</Button>
+                      </DialogClose>
+                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting}>
+                        {editLocationForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </Form>
             </DialogContent>
         </Dialog>
 
