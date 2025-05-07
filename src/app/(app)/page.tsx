@@ -3,7 +3,7 @@
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button"; // Import buttonVariants
-import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; 
+import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck, Copy } from "lucide-react"; 
 import Link from "next/link";
 import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; 
 import * as React from 'react';
@@ -194,13 +194,19 @@ const ClientOnlyRecentActivity = () => {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-destructive" />
+            <div className="flex items-center gap-1">
+                <AlertTriangle className="h-4 w-4 text-destructive" />
+                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" aria-label="Copy low stock items count">
+                    <Copy className="h-3 w-3" />
+                </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-destructive">
                 {isClient ? summaryData.lowStockItems : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Items needing reorder</p>
+            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.lowStockItems}</p>}
             <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/inventory?filter=low_stock">View Items</Link>
             </Button>
@@ -209,13 +215,19 @@ const ClientOnlyRecentActivity = () => {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Pending Requisitions</CardTitle>
-            <FilePlus className="h-4 w-4 text-muted-foreground" />
+             <div className="flex items-center gap-1">
+                <FilePlus className="h-4 w-4 text-muted-foreground" />
+                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" aria-label="Copy pending requisitions count">
+                    <Copy className="h-3 w-3" />
+                </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
                 {isClient ? summaryData.pendingRequisitions : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Waiting for approval/issuance</p>
+            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.pendingRequisitions}</p>}
              <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/requisitions?status=pending">View Requisitions</Link>
             </Button>
@@ -224,13 +236,19 @@ const ClientOnlyRecentActivity = () => {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Pending Purchase Orders</CardTitle>
-            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+            <div className="flex items-center gap-1">
+                <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+                 <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" aria-label="Copy pending purchase orders count">
+                    <Copy className="h-3 w-3" />
+                </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
                 {isClient ? summaryData.pendingPOs : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Awaiting approval or order</p>
+            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.pendingPOs}</p>}
              <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/purchase-orders?status=pending">View POs</Link>
             </Button>
@@ -239,13 +257,19 @@ const ClientOnlyRecentActivity = () => {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Impromptu Issues (Today)</CardTitle>
-            <PackageOpen className="h-4 w-4 text-muted-foreground" />
+            <div className="flex items-center gap-1">
+                <PackageOpen className="h-4 w-4 text-muted-foreground" />
+                 <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground" aria-label="Copy impromptu issues count">
+                    <Copy className="h-3 w-3" />
+                </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
                 {isClient ? summaryData.impromptuIssuesToday : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Items issued without requisition</p>
+            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.impromptuIssuesToday}</p>}
              <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/issuance?type=impromptu&period=today">View Issues</Link>
             </Button>
