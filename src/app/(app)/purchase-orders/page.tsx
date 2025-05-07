@@ -39,6 +39,7 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
 
 const ITEMS_PER_PAGE = 10;
 
@@ -60,7 +61,7 @@ export default function PurchaseOrdersPage() {
             const matchesStatus = statusFilter === 'all' || po.status === statusFilter;
 
             return matchesSearch && matchesStatus;
-        }).sort((a,b) => b.dateGenerated.getTime() - a.dateGenerated.getTime()); // Sort by most recent
+        }).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()); // Sort by most recent
     }, [purchaseOrders, searchTerm, statusFilter]);
 
     const totalPages = Math.ceil(filteredPOs.length / ITEMS_PER_PAGE);
@@ -200,7 +201,7 @@ export default function PurchaseOrdersPage() {
                                     currentPOs.map((po) => (
                                         <TableRow key={po.id}>
                                             <TableCell className="font-medium">{po.poNumber}</TableCell>
-                                            <TableCell>{po.dateGenerated.toLocaleDateString()}</TableCell>
+                                            <TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell>
                                             <TableCell>{po.supplier ?? 'N/A'}</TableCell>
                                             <TableCell className="hidden md:table-cell text-right">
                                                 {po.totalAmount ? `$${po.totalAmount.toFixed(2)}` : '-'}

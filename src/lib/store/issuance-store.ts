@@ -46,7 +46,7 @@ export const useIssuanceStore = create(
           id: `issue-${Date.now()}`,
           dateIssued: new Date(),
         };
-        set((state) => ({ issues: [newIssue, ...state.issues].sort((a,b) => b.dateIssued.getTime() - a.dateIssued.getTime()) }));
+        set((state) => ({ issues: [newIssue, ...state.issues].sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()) }));
         // TODO: Implement logic to deduct from inventoryStore.items (already handled in NewImpromptuIssuancePage)
         return newIssue;
       },
@@ -54,22 +54,31 @@ export const useIssuanceStore = create(
     {
       name: 'issuance-storage',
       storage: createJSONStorage(() => localStorage),
-      serialize: (state) => {
-        const { issues, ...rest } = state.state;
-        const serializedIssues = issues.map(issue => ({
-          ...issue,
-          dateIssued: issue.dateIssued.toISOString(),
-        }));
-        return JSON.stringify({ ...state, state: { ...rest, issues: serializedIssues } });
+      // Custom serialization/deserialization for Date objects
+      serialize: (data) => {
+        return JSON.stringify({
+          ...data,
+          state: {
+            ...data.state,
+            issues: data.state.issues.map(issue => ({
+              ...issue,
+              dateIssued: issue.dateIssued instanceof Date ? issue.dateIssued.toISOString() : issue.dateIssued,
+            })),
+          },
+        });
       },
       deserialize: (str) => {
-        const deserialized = JSON.parse(str);
-        const { issues, ...rest } = deserialized.state;
-        deserialized.state.issues = issues.map((issue: any) => ({
-          ...issue,
-          dateIssued: new Date(issue.dateIssued),
-        }));
-        return deserialized;
+        const data = JSON.parse(str);
+        return {
+          ...data,
+          state: {
+            ...data.state,
+            issues: data.state.issues.map((issue: Issue & { dateIssued: string }) => ({
+              ...issue,
+              dateIssued: new Date(issue.dateIssued),
+            })),
+          },
+        };
       },
     }
   )

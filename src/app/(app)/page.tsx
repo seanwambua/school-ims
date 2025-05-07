@@ -1,42 +1,91 @@
+
+'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; // Import FileText and Truck
 import Link from "next/link";
 import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; // Import the chart component
+import * as React from 'react';
+
+
+// Placeholder data - replace with actual data fetching
+const summaryData = {
+  lowStockItems: 5,
+  pendingRequisitions: 12,
+  pendingPOs: 3,
+  impromptuIssuesToday: 7,
+};
+
+// Placeholder issuance data for the chart - replace with actual fetched data
+const issuanceData = {
+    term: [
+      { period: "Term 1", issues: 150 },
+      { period: "Term 2", issues: 180 },
+      { period: "Term 3", issues: 165 },
+    ],
+    quarterly: [
+      { period: "Q1", issues: 120 },
+      { period: "Q2", issues: 130 },
+      { period: "Q3", issues: 145 },
+      { period: "Q4", issues: 150 },
+    ],
+    halfYearly: [
+      { period: "H1", issues: 250 },
+      { period: "H2", issues: 295 },
+    ],
+    yearly: [
+      { period: "2023", issues: 545 },
+      { period: "2024", issues: 610 },
+    ],
+ };
+
+// Example Recent Activity data
+const recentActivities = [
+  { id:1, icon: PackageOpen, iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300', text: "Item 'Notebooks' stock updated (+50).", time: "2 hours ago" },
+  { id:2, icon: FileText, iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300', text: "Requisition #REQ-012 approved.", time: "Yesterday" },
+  { id:3, icon: Truck, iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300', text: "Item 'Pens' issued (10 units) to Grade 5.", time: "Yesterday" },
+];
+
+
+const ClientOnlyRecentActivity = () => {
+  const [isClient, setIsClient] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  if (!isClient) {
+    return (
+       <ul className="space-y-3 text-sm text-muted-foreground">
+          {recentActivities.map(activity => (
+             <li key={activity.id} className="flex items-center gap-2">
+                <span className={`${activity.iconBg} ${activity.iconColor} p-1 rounded-full ${activity.darkIconBg} ${activity.darkIconColor}`}>
+                   <activity.icon className="h-3 w-3"/>
+                </span>
+                <span>{activity.text} <span className="text-xs">(Loading time...)</span></span>
+             </li>
+          ))}
+       </ul>
+    );
+  }
+
+  return (
+     <ul className="space-y-3 text-sm text-muted-foreground">
+        {recentActivities.map(activity => (
+           <li key={activity.id} className="flex items-center gap-2">
+              <span className={`${activity.iconBg} ${activity.iconColor} p-1 rounded-full ${activity.darkIconBg} ${activity.darkIconColor}`}>
+                 <activity.icon className="h-3 w-3"/>
+              </span>
+              <span>{activity.text} <span className="text-xs">({activity.time})</span></span>
+           </li>
+        ))}
+         {recentActivities.length === 0 && <p className="text-sm text-muted-foreground">No recent activity to display.</p>}
+     </ul>
+  );
+};
+
 
 export default function DashboardPage() {
-  // Placeholder data - replace with actual data fetching
-  const summaryData = {
-    lowStockItems: 5,
-    pendingRequisitions: 12,
-    pendingPOs: 3,
-    impromptuIssuesToday: 7,
-  };
-
-  // Placeholder issuance data for the chart - replace with actual fetched data
-  const issuanceData = {
-      term: [
-        { period: "Term 1", issues: 150 },
-        { period: "Term 2", issues: 180 },
-        { period: "Term 3", issues: 165 },
-      ],
-      quarterly: [
-        { period: "Q1", issues: 120 },
-        { period: "Q2", issues: 130 },
-        { period: "Q3", issues: 145 },
-        { period: "Q4", issues: 150 },
-      ],
-      halfYearly: [
-        { period: "H1", issues: 250 },
-        { period: "H2", issues: 295 },
-      ],
-      yearly: [
-        { period: "2023", issues: 545 },
-        { period: "2024", issues: 610 },
-      ],
-   };
-
-
   return (
     <>
       <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
@@ -122,23 +171,7 @@ export default function DashboardPage() {
                  <CardDescription>Latest inventory movements.</CardDescription>
             </CardHeader>
             <CardContent>
-               {/* Placeholder for recent activity feed */}
-               <ul className="space-y-3 text-sm text-muted-foreground">
-                  <li className="flex items-center gap-2">
-                    <span className="bg-green-100 text-green-800 p-1 rounded-full dark:bg-green-900 dark:text-green-300"><PackageOpen className="h-3 w-3"/></span>
-                    <span>Item 'Notebooks' stock updated (+50). <span className="text-xs">(2 hours ago)</span></span>
-                  </li>
-                   <li className="flex items-center gap-2">
-                    <span className="bg-blue-100 text-blue-800 p-1 rounded-full dark:bg-blue-900 dark:text-blue-300"><FileText className="h-3 w-3"/></span>
-                    <span>Requisition #REQ-012 approved. <span className="text-xs">(Yesterday)</span></span>
-                  </li>
-                   <li className="flex items-center gap-2">
-                    <span className="bg-yellow-100 text-yellow-800 p-1 rounded-full dark:bg-yellow-900 dark:text-yellow-300"><Truck className="h-3 w-3"/></span>
-                    <span>Item 'Pens' issued (10 units) to Grade 5. <span className="text-xs">(Yesterday)</span></span>
-                  </li>
-                  {/* Add more dynamic items later */}
-                </ul>
-               {/* <p className="text-sm text-muted-foreground">No recent activity to display.</p> */}
+              <ClientOnlyRecentActivity />
             </CardContent>
          </Card>
       </div>

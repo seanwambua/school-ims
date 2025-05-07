@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useIssuanceStore } from '@/lib/store';
 import type { Issue, IssueType } from "@/lib/types";
+import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
 
 const ITEMS_PER_PAGE = 10;
 
@@ -46,7 +47,7 @@ export default function IssuancePage() {
             const matchesType = typeFilter === 'all' || issue.type === typeFilter;
 
             return matchesSearch && matchesType;
-        }).sort((a,b) => b.dateIssued.getTime() - a.dateIssued.getTime()); // Sort by most recent
+        }).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()); // Sort by most recent
     }, [issues, searchTerm, typeFilter]);
 
     const totalPages = Math.ceil(filteredIssues.length / ITEMS_PER_PAGE);
@@ -131,7 +132,7 @@ export default function IssuancePage() {
                                 {currentIssues.length > 0 ? (
                                     currentIssues.map((issue) => (
                                         <TableRow key={issue.id}>
-                                            <TableCell>{issue.dateIssued.toLocaleDateString()}</TableCell>
+                                            <TableCell><ClientOnlyDate date={issue.dateIssued} /></TableCell>
                                             <TableCell className="font-medium">{issue.itemName}</TableCell>
                                             <TableCell className="text-right">{issue.quantityIssued}</TableCell>
                                             <TableCell>{issue.issuedTo.name} ({issue.issuedTo.type})</TableCell>

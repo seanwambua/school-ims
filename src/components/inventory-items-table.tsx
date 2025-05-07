@@ -35,6 +35,7 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import Link from 'next/link'; // Import Link
+import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
 
 interface InventoryItemsTableProps {
   items: Item[];
@@ -80,7 +81,7 @@ export default function InventoryItemsTable({ items }: InventoryItemsTableProps)
                   <TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell>
                   <TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell>
                   <TableCell className="hidden lg:table-cell">
-                    {item.lastUpdated.toLocaleDateString()}
+                    <ClientOnlyDate date={item.lastUpdated} />
                   </TableCell>
                   <TableCell>
                     {item.quantity <= item.reorderPoint ? (

@@ -92,7 +92,12 @@ export const useInventoryStore = create(
       },
 
       getItemById: (itemId: string) => {
-        return get().items.find(item => item.id === itemId);
+        const item = get().items.find(item => item.id === itemId);
+        if (item) {
+          // Ensure lastUpdated is a Date object
+          return { ...item, lastUpdated: new Date(item.lastUpdated) };
+        }
+        return undefined;
       },
 
       getLocationById: (locationId: string) => {
@@ -102,22 +107,31 @@ export const useInventoryStore = create(
     {
       name: 'inventory-storage',
       storage: createJSONStorage(() => localStorage),
-      serialize: (state) => {
-        const { items, ...rest } = state.state;
-        const serializedItems = items.map(item => ({
-          ...item,
-          lastUpdated: item.lastUpdated.toISOString(),
-        }));
-        return JSON.stringify({ ...state, state: { ...rest, items: serializedItems } });
+      // Custom serialization/deserialization for Date objects
+      serialize: (data) => {
+        return JSON.stringify({
+          ...data,
+          state: {
+            ...data.state,
+            items: data.state.items.map(item => ({
+              ...item,
+              lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : item.lastUpdated,
+            })),
+          },
+        });
       },
       deserialize: (str) => {
-        const deserialized = JSON.parse(str);
-        const { items, ...rest } = deserialized.state;
-        deserialized.state.items = items.map((item: any) => ({
-          ...item,
-          lastUpdated: new Date(item.lastUpdated),
-        }));
-        return deserialized;
+        const data = JSON.parse(str);
+        return {
+          ...data,
+          state: {
+            ...data.state,
+            items: data.state.items.map((item: Item & { lastUpdated: string }) => ({
+              ...item,
+              lastUpdated: new Date(item.lastUpdated),
+            })),
+          },
+        };
       },
     }
   )

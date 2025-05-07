@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LogOut, Settings, User, Cloud } from "lucide-react"; // Added Cloud icon
+import { useEffect, useState } from "react";
 
 // Placeholder function for user data - replace with actual auth logic
 const getUser = () => {
@@ -21,12 +22,17 @@ const getUser = () => {
   return {
     name: "Admin User",
     email: "admin@school.org",
-    avatar: "https://picsum.photos/100/100?random=1", // Placeholder avatar
+    avatar: "https://picsum.photos/100/100", // Placeholder avatar, removed ?random=1
   };
 };
 
 export function UserNav() {
   const user = getUser();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   // Placeholder function for sign out - replace with actual auth logic
   const handleSignOut = () => {
@@ -35,7 +41,14 @@ export function UserNav() {
   };
 
   // Placeholder for sync status - in a real app, this would come from a global state or service
-  const isSynced = true; // Change this to false to see the "Syncing..." state
+  // Moved isSynced logic into useEffect to avoid hydration mismatch if it were dynamic
+  const [isSynced, setIsSynced] = useState(true); // Default to true, can be updated
+  useEffect(() => {
+    // In a real app, this would check actual sync status
+    // For now, just simulating it might change:
+    // setIsSynced(navigator.onLine); // Example of a dynamic check
+  }, []);
+
 
   return (
     <DropdownMenu>
@@ -70,7 +83,7 @@ export function UserNav() {
           </DropdownMenuItem>
            <DropdownMenuItem>
             <Cloud className={`mr-2 h-4 w-4 ${isSynced ? 'text-green-500' : 'text-yellow-500 animate-pulse'}`} />
-            <span>{isSynced ? "Data Synced" : "Syncing..."}</span>
+            <span>{isClient ? (isSynced ? "Data Synced" : "Syncing...") : "Loading sync..."}</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
@@ -83,3 +96,4 @@ export function UserNav() {
     </DropdownMenu>
   );
 }
+

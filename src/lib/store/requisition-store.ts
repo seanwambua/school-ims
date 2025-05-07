@@ -69,7 +69,7 @@ export const useRequisitionStore = create(
           dateRequested: new Date(),
           status: 'Pending',
         };
-        set((state) => ({ requisitions: [newRequisition, ...state.requisitions].sort((a,b) => b.dateRequested.getTime() - a.dateRequested.getTime()) }));
+        set((state) => ({ requisitions: [newRequisition, ...state.requisitions].sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }));
         return newRequisition;
       },
       
@@ -77,7 +77,7 @@ export const useRequisitionStore = create(
         set((state) => ({
           requisitions: state.requisitions.map((req) =>
             req.id === updatedRequisition.id ? { ...updatedRequisition, dateRequested: new Date(updatedRequisition.dateRequested) } : req // Ensure date is Date object
-          ).sort((a,b) => b.dateRequested.getTime() - a.dateRequested.getTime()),
+          ).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
         }));
       },
 
@@ -93,7 +93,7 @@ export const useRequisitionStore = create(
                   dateIssued: (status === 'Issued' || status === 'Partially Issued') && !req.dateIssued ? new Date() : req.dateIssued,
                 }
               : req
-          ).sort((a,b) => b.dateRequested.getTime() - a.dateRequested.getTime()),
+          ).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
         }));
       },
 
@@ -104,32 +104,50 @@ export const useRequisitionStore = create(
       },
       
       getRequisitionById: (requisitionId: string) => {
-        return get().requisitions.find(req => req.id === requisitionId);
+        const req = get().requisitions.find(req => req.id === requisitionId);
+        if (req) {
+          return {
+            ...req,
+            dateRequested: new Date(req.dateRequested),
+            dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
+            dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
+          };
+        }
+        return undefined;
       }
     }),
     {
       name: 'requisition-storage',
       storage: createJSONStorage(() => localStorage),
-      serialize: (state) => {
-        const { requisitions, ...rest } = state.state;
-        const serializedRequisitions = requisitions.map(req => ({
-          ...req,
-          dateRequested: req.dateRequested.toISOString(),
-          dateApproved: req.dateApproved?.toISOString(),
-          dateIssued: req.dateIssued?.toISOString(),
-        }));
-        return JSON.stringify({ ...state, state: { ...rest, requisitions: serializedRequisitions }});
+      // Custom serialization/deserialization for Date objects
+      serialize: (data) => {
+        return JSON.stringify({
+          ...data,
+          state: {
+            ...data.state,
+            requisitions: data.state.requisitions.map(req => ({
+              ...req,
+              dateRequested: req.dateRequested instanceof Date ? req.dateRequested.toISOString() : req.dateRequested,
+              dateApproved: req.dateApproved instanceof Date ? req.dateApproved.toISOString() : req.dateApproved,
+              dateIssued: req.dateIssued instanceof Date ? req.dateIssued.toISOString() : req.dateIssued,
+            })),
+          },
+        });
       },
       deserialize: (str) => {
-        const deserialized = JSON.parse(str);
-        const { requisitions, ...rest } = deserialized.state;
-        deserialized.state.requisitions = requisitions.map((req: any) => ({
-          ...req,
-          dateRequested: new Date(req.dateRequested),
-          dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
-          dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
-        }));
-        return deserialized;
+        const data = JSON.parse(str);
+        return {
+          ...data,
+          state: {
+            ...data.state,
+            requisitions: data.state.requisitions.map((req: Requisition & { dateRequested: string, dateApproved?: string, dateIssued?: string }) => ({
+              ...req,
+              dateRequested: new Date(req.dateRequested),
+              dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
+              dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
+            })),
+          },
+        };
       },
     }
   )

@@ -8,9 +8,10 @@ import { FileDown, Calendar as CalendarIcon, BarChart2, Package, Truck, Shopping
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { format, addDays } from "date-fns"; // For date formatting
+import { format, addDays, isValid, parseISO } from "date-fns"; // For date formatting and validation
 import type { DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
+import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
 
 // Define report types
 const reportTypes = [
@@ -25,13 +26,19 @@ const reportTypes = [
 
 export default function ReportsPage() {
     const [selectedReport, setSelectedReport] = React.useState<string>('');
-    const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
-        from: addDays(new Date(), -30), // Default to last 30 days
-        to: new Date(),
-      });
+    const [dateRange, setDateRange] = React.useState<DateRange | undefined>(() => {
+      const from = addDays(new Date(), -30);
+      const to = new Date();
+      return { from, to };
+    });
     const [categoryFilter, setCategoryFilter] = React.useState<string>('all');
     const [statusFilter, setStatusFilter] = React.useState<string>('all'); // For Requisition/PO reports
     const [isGenerating, setIsGenerating] = React.useState<boolean>(false);
+    const [isClient, setIsClient] = React.useState(false);
+
+    React.useEffect(() => {
+        setIsClient(true);
+    }, []);
 
     // Mock data for filters (replace with actual data)
     const categories = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "All"];
@@ -67,6 +74,12 @@ export default function ReportsPage() {
     const showCategoryFilter = ["stock_level", "low_stock", "inventory_movement"].includes(selectedReport);
     const showReqStatusFilter = ["requisition_status"].includes(selectedReport);
     const showPOStatusFilter = ["po_status"].includes(selectedReport);
+
+    const formatDateForDisplay = (date: Date | string | undefined): string => {
+      if (!date) return "";
+      const dateObj = typeof date === 'string' ? parseISO(date) : date;
+      return isValid(dateObj) ? format(dateObj, "LLL dd, y") : "";
+    }
 
 
     return (
@@ -105,7 +118,7 @@ export default function ReportsPage() {
                     {/* Conditional Filters */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {/* Date Range Picker */}
-                         {showDateFilter && (
+                         {showDateFilter && isClient && ( // Ensure this only renders on client
                             <div className="space-y-2">
                                 <label className="text-sm font-medium">Date Range</label>
                                 <Popover>
@@ -122,11 +135,11 @@ export default function ReportsPage() {
                                         {dateRange?.from ? (
                                         dateRange.to ? (
                                             <>
-                                            {format(dateRange.from, "LLL dd, y")} -{" "}
-                                            {format(dateRange.to, "LLL dd, y")}
+                                            {formatDateForDisplay(dateRange.from)} -{" "}
+                                            {formatDateForDisplay(dateRange.to)}
                                             </>
                                         ) : (
-                                            format(dateRange.from, "LLL dd, y")
+                                            formatDateForDisplay(dateRange.from)
                                         )
                                         ) : (
                                         <span>Pick a date range</span>
@@ -146,6 +159,16 @@ export default function ReportsPage() {
                                 </Popover>
                             </div>
                          )}
+                         {showDateFilter && !isClient && ( // Placeholder for SSR
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium">Date Range</label>
+                                <Button variant="outline" className="w-full justify-start text-left font-normal text-muted-foreground">
+                                    <CalendarIcon className="mr-2 h-4 w-4" />
+                                    Loading date range...
+                                </Button>
+                            </div>
+                         )}
+
 
                          {/* Category Filter */}
                          {showCategoryFilter && (
@@ -204,7 +227,7 @@ export default function ReportsPage() {
                     <div className="flex justify-end pt-4">
                         <Button
                             onClick={handleGenerateReport}
-                            disabled={!selectedReport || isGenerating}
+                            disabled={!selectedReport || isGenerating || !isClient}
                         >
                             <FileDown className="mr-2 h-4 w-4" />
                             {isGenerating ? 'Generating...' : 'Generate Report'}

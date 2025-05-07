@@ -39,6 +39,7 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { ClientOnlyDate } from '@/components/client-only-date'; // Import ClientOnlyDate
 
 
 const ITEMS_PER_PAGE = 10;
@@ -60,7 +61,7 @@ export default function RequisitionsPage() {
             const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
 
             return matchesSearch && matchesStatus;
-        }).sort((a,b) => b.dateRequested.getTime() - a.dateRequested.getTime()); // Sort by most recent
+        }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()); // Sort by most recent
     }, [requisitions, searchTerm, statusFilter]);
 
     const totalPages = Math.ceil(filteredRequisitions.length / ITEMS_PER_PAGE);
@@ -169,7 +170,7 @@ export default function RequisitionsPage() {
                                     currentRequisitions.map((req) => (
                                         <TableRow key={req.id}>
                                             <TableCell className="font-medium">{req.requisitionNumber}</TableCell>
-                                            <TableCell>{req.dateRequested.toLocaleDateString()}</TableCell>
+                                            <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
                                             <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
                                             <TableCell className="hidden md:table-cell">
                                                 {req.items.length > 1 ? `${req.items[0].itemName} + ${req.items.length - 1} more` : req.items[0]?.itemName || 'N/A'}
