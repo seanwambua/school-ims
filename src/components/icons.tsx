@@ -1,4 +1,5 @@
 
+
 import {
   LucideProps,
   Package, // Example inventory icon
@@ -9,6 +10,7 @@ import {
   BarChart,
   Settings,
   ShoppingCart, // Added ShoppingCart
+  ListChecks, // Added ListChecks for Audit Log
   // Add other icons from lucide-react as needed
 } from "lucide-react";
 
@@ -41,7 +43,9 @@ export const Icons = {
   purchaseOrders: ShoppingCart, // Updated icon
   reports: BarChart,
   settings: Settings,
+  auditLog: ListChecks, // Added Audit Log icon
   // Add other icon mappings here
 };
 
 export type Icon = keyof typeof Icons;
+

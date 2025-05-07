@@ -1,8 +1,9 @@
+
 import type { NavItem } from '@/lib/types/nav';
 import type { LucideIcon } from 'lucide-react'; // Import LucideIcon type
 
 // Import icons directly for type safety if needed, or rely on mapping in VerticalNav
-import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings } from 'lucide-react';
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings, ListChecks } from 'lucide-react';
 
 
 export type SiteConfig = typeof siteConfig;
@@ -45,6 +46,25 @@ export const siteConfig = {
       title: 'Settings',
       href: '/settings', // For managing items, staff, grades etc.
       // icon: Settings,
+       subItems: [ // Example for sub-items under Settings
+        {
+          title: 'General',
+          href: '/settings', // Main settings page
+        },
+        {
+          title: 'Staff Management',
+          href: '/settings/staff',
+        },
+        {
+          title: 'Grade Management',
+          href: '/settings/grades',
+        },
+        {
+          title: 'Audit Log',
+          href: '/settings/audit-log',
+          icon: ListChecks, // Assigning an icon here if VerticalNav handles sub-item icons
+        },
+      ],
     },
   ] satisfies NavItem[],
   links: {
@@ -61,4 +81,6 @@ export interface NavItem {
   icon?: LucideIcon; // Allow Lucide icons
   label?: string;
   description?: string;
+  subItems?: NavItem[]; // Add subItems for nested navigation
 }
+

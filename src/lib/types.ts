@@ -1,4 +1,5 @@
 
+
 export interface Item {
   id: string;
   name: string;
@@ -99,4 +100,35 @@ export interface PurchaseOrder {
   totalAmount?: number; // Optional, calculated
   notes?: string;
   createdBy: string; // Staff ID
+}
+
+// Audit Logging Types
+export type AuditLogActionType = 
+  | 'ADD_ITEM' | 'UPDATE_ITEM' | 'DELETE_ITEM' | 'BATCH_DELETE_ITEMS'
+  | 'ADD_LOCATION' | 'UPDATE_LOCATION' | 'DELETE_LOCATION' | 'BATCH_DELETE_LOCATIONS'
+  | 'ADD_STAFF' | 'UPDATE_STAFF' | 'DELETE_STAFF'
+  | 'ADD_GRADE' | 'UPDATE_GRADE' | 'DELETE_GRADE'
+  | 'ADD_CATEGORY' | 'UPDATE_CATEGORY' | 'DELETE_CATEGORY'
+  | 'ADD_UNIT' | 'UPDATE_UNIT' | 'DELETE_UNIT'
+  | 'ADD_SUPPLIER' | 'UPDATE_SUPPLIER' | 'DELETE_SUPPLIER'
+  | 'CREATE_REQUISITION' | 'UPDATE_REQUISITION' | 'APPROVE_REQUISITION' | 'REJECT_REQUISITION' | 'DELETE_REQUISITION' | 'BATCH_DELETE_REQUISITIONS'
+  | 'CREATE_ISSUANCE' | 'DELETE_ISSUANCE' | 'BATCH_DELETE_ISSUANCES'
+  | 'CREATE_PO' | 'UPDATE_PO' | 'APPROVE_PO' | 'ORDER_PO' | 'RECEIVE_PO' | 'CANCEL_PO' | 'DELETE_PO' | 'BATCH_DELETE_POS'
+  | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
+  | 'SETTINGS_UPDATE' // Generic for other settings changes
+  | 'UNKNOWN_ACTION'
+  | 'API_ERROR'; // For generic API errors
+
+export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: Date;
+  action: AuditLogActionType;
+  details: string; // e.g., "Added item 'Microscope Slides' (ID: item-123)" or "Error: Insufficient stock for item X"
+  user: string; // For now, can be a mocked user like "Admin User" or "System"
+  status: AuditLogStatus;
+  targetId?: string; // Optional ID of the entity being acted upon (e.g., item.id, requisition.id)
+  previousState?: Record<string, any>; // Optional: for update actions, store relevant old values
+  newState?: Record<string, any>; // Optional: for update actions, store relevant new values
 }

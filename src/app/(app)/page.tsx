@@ -1,4 +1,5 @@
 
+
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button"; // Import buttonVariants
@@ -11,6 +12,8 @@ import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
 import { subDays, isSameDay } from "date-fns";
 import { cn } from "@/lib/utils"; // Import cn utility
 import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
+import { logAuditEvent } from "@/lib/audit-logger";
+import { useToast } from "@/hooks/use-toast";
 
 
 // Helper function to count issues by period
@@ -23,6 +26,7 @@ const countIssuesByPeriod = (issues: Issue[], startDate: Date, endDate: Date): n
 
 
 export default function DashboardPage() {
+  const { toast } = useToast();
   const { items: inventoryItems } = useInventoryStore();
   const { requisitions } = useRequisitionStore();
   const { purchaseOrders } = usePurchaseOrderStore();
@@ -31,92 +35,108 @@ export default function DashboardPage() {
 
   React.useEffect(() => {
     setIsClient(true);
+    // Example: Log dashboard view
+    // logAuditEvent('VIEW_DASHBOARD', 'User viewed the main dashboard.', 'info');
   }, []);
 
   const summaryData = React.useMemo(() => {
-    const lowStockItems = inventoryItems.filter(item => item.quantity <= item.reorderPoint).length;
-    const pendingRequisitions = requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
-    const pendingPOs = purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
-    
-    const today = new Date();
-    const impromptuIssuesToday = issues.filter(issue => 
-      issue.type === 'Impromptu' && isSameDay(new Date(issue.dateIssued), today)
-    ).length;
+    try {
+      const lowStockItems = inventoryItems.filter(item => item.quantity <= item.reorderPoint).length;
+      const pendingRequisitions = requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
+      const pendingPOs = purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
+      
+      const today = new Date();
+      const impromptuIssuesToday = issues.filter(issue => 
+        issue.type === 'Impromptu' && isSameDay(new Date(issue.dateIssued), today)
+      ).length;
 
-    return {
-      lowStockItems,
-      pendingRequisitions,
-      pendingPOs,
-      impromptuIssuesToday,
-    };
-  }, [inventoryItems, requisitions, purchaseOrders, issues]);
+      return {
+        lowStockItems,
+        pendingRequisitions,
+        pendingPOs,
+        impromptuIssuesToday,
+      };
+    } catch (error: any) {
+      console.error("Error calculating summary data:", error);
+      logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure');
+      toast({ title: "Dashboard Error", description: "Could not load summary data.", variant: "destructive"});
+      return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuIssuesToday: 0 }; // Fallback
+    }
+  }, [inventoryItems, requisitions, purchaseOrders, issues, toast]);
 
   const issuanceData = React.useMemo(() => {
-    const now = new Date();
-    // This is a simplified model for terms/quarters. Real-world would be more complex.
-    // Assuming 3 terms, 4 quarters for the current year.
-    // Term 1: Jan-Apr, Term 2: May-Aug, Term 3: Sep-Dec
-    // Q1: Jan-Mar, Q2: Apr-Jun, Q3: Jul-Sep, Q4: Oct-Dec
-    const currentYear = now.getFullYear();
-    return {
-      term: [
-        { period: `Term 1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
-        { period: `Term 2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 4, 1), new Date(currentYear, 7, 31)) },
-        { period: `Term 3 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 8, 1), new Date(currentYear, 11, 31)) },
-      ],
-      quarterly: [
-        { period: `Q1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 2, 31)) },
-        { period: `Q2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 3, 1), new Date(currentYear, 5, 30)) },
-        { period: `Q3 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 6, 1), new Date(currentYear, 8, 30)) },
-        { period: `Q4 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 9, 1), new Date(currentYear, 11, 31)) },
-      ],
-      halfYearly: [
-        { period: `H1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 5, 30)) },
-        { period: `H2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 6, 1), new Date(currentYear, 11, 31)) },
-      ],
-      yearly: [
-        { period: `${currentYear -1}`, issues: countIssuesByPeriod(issues, new Date(currentYear -1, 0, 1), new Date(currentYear -1, 11, 31))},
-        { period: `${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 11, 31)) },
-      ],
-    };
-  }, [issues]);
+    try {
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      return {
+        term: [
+          { period: `Term 1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
+          { period: `Term 2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 4, 1), new Date(currentYear, 7, 31)) },
+          { period: `Term 3 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 8, 1), new Date(currentYear, 11, 31)) },
+        ],
+        quarterly: [
+          { period: `Q1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 2, 31)) },
+          { period: `Q2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 3, 1), new Date(currentYear, 5, 30)) },
+          { period: `Q3 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 6, 1), new Date(currentYear, 8, 30)) },
+          { period: `Q4 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 9, 1), new Date(currentYear, 11, 31)) },
+        ],
+        halfYearly: [
+          { period: `H1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 5, 30)) },
+          { period: `H2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 6, 1), new Date(currentYear, 11, 31)) },
+        ],
+        yearly: [
+          { period: `${currentYear -1}`, issues: countIssuesByPeriod(issues, new Date(currentYear -1, 0, 1), new Date(currentYear -1, 11, 31))},
+          { period: `${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 11, 31)) },
+        ],
+      };
+    } catch (error: any) {
+        console.error("Error calculating issuance data:", error);
+        logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure');
+        toast({ title: "Chart Error", description: "Could not load issuance history data.", variant: "destructive"});
+        return { term: [], quarterly: [], halfYearly: [], yearly: [] }; // Fallback
+    }
+  }, [issues, toast]);
 
 
   const recentActivities = React.useMemo(() => {
-    // Combine and sort recent activities from different stores
-    // This is a simplified example. A real app might fetch this from a dedicated activity log.
-    const allActivities = [
-      ...inventoryItems.slice(0,2).map(item => ({
-          id: `inv-${item.id}`,
-          icon: PackageOpen,
-          iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
-          text: `Item '${item.name}' stock at ${item.quantity}.`,
-          time: new Date(item.lastUpdated).toLocaleDateString(), // Simplified time
-          date: new Date(item.lastUpdated)
-      })),
-      ...requisitions.slice(0,2).map(req => ({
-          id: `req-${req.id}`,
-          icon: FileText,
-          iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300',
-          text: `Requisition ${req.requisitionNumber} is ${req.status}.`,
-          time: new Date(req.dateRequested).toLocaleDateString(),
-          date: new Date(req.dateRequested)
-      })),
-      ...issues.slice(0,1).map(iss => ({
-          id: `iss-${iss.id}`,
-          icon: Truck,
-          iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
-          text: `Item '${iss.itemName}' issued (${iss.quantityIssued} units) to ${iss.issuedTo.name}.`,
-          time: new Date(iss.dateIssued).toLocaleDateString(),
-          date: new Date(iss.dateIssued)
-      })),
-    ];
-    return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5); // Show latest 5
-  }, [inventoryItems, requisitions, issues]);
+    try {
+      const allActivities = [
+        ...inventoryItems.slice(0,2).map(item => ({
+            id: `inv-${item.id}`,
+            icon: PackageOpen,
+            iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
+            text: `Item '${item.name}' stock at ${item.quantity}.`,
+            time: new Date(item.lastUpdated).toLocaleDateString(), 
+            date: new Date(item.lastUpdated)
+        })),
+        ...requisitions.slice(0,2).map(req => ({
+            id: `req-${req.id}`,
+            icon: FileText,
+            iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300',
+            text: `Requisition ${req.requisitionNumber} is ${req.status}.`,
+            time: new Date(req.dateRequested).toLocaleDateString(),
+            date: new Date(req.dateRequested)
+        })),
+        ...issues.slice(0,1).map(iss => ({
+            id: `iss-${iss.id}`,
+            icon: Truck,
+            iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
+            text: `Item '${iss.itemName}' issued (${iss.quantityIssued} units) to ${iss.issuedTo.name}.`,
+            time: new Date(iss.dateIssued).toLocaleDateString(),
+            date: new Date(iss.dateIssued)
+        })),
+      ];
+      return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
+    } catch (error: any) {
+      console.error("Error compiling recent activities:", error);
+      logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure');
+      toast({ title: "Activity Error", description: "Could not load recent activities.", variant: "destructive"});
+      return []; // Fallback
+    }
+  }, [inventoryItems, requisitions, issues, toast]);
 
 
 const ClientOnlyRecentActivity = () => {
-  // This component uses its own isClient state, which is fine.
   const [isClientActivity, setIsClientActivity] = React.useState(false);
 
   React.useEffect(() => {
@@ -126,7 +146,7 @@ const ClientOnlyRecentActivity = () => {
   if (!isClientActivity) {
     return (
        <ul className="space-y-3 text-sm text-muted-foreground">
-          {Array(3).fill(null).map((_, index) => ( // Skeleton loader
+          {Array(3).fill(null).map((_, index) => ( 
              <li key={`skeleton-${index}`} className="flex items-center gap-2">
                 <Skeleton className="p-1 rounded-full w-5 h-5" />
                 <Skeleton className="h-4 w-3/4 rounded" />
@@ -141,7 +161,7 @@ const ClientOnlyRecentActivity = () => {
         {recentActivities.map(activity => (
            <li key={activity.id} className="flex items-center gap-2">
               <span className={`${activity.iconBg} ${activity.iconColor} p-1 rounded-full ${activity.darkIconBg} ${activity.darkIconColor}`}>
-                 <activity.icon className="h-4 w-4"/> {/* Updated icon size */}
+                 <activity.icon className="h-4 w-4"/> 
               </span>
               <span>{activity.text} <span className="text-xs">({activity.time})</span></span>
            </li>
@@ -267,3 +287,4 @@ const ClientOnlyRecentActivity = () => {
     </>
   );
 }
+
