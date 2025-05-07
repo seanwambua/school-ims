@@ -10,6 +10,7 @@ import { useInventoryStore, useRequisitionStore, usePurchaseOrderStore, useIssua
 import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
 import { subDays, isSameDay } from "date-fns";
 import { cn } from "@/lib/utils"; // Import cn utility
+import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
 
 
 // Helper function to count issues by period
@@ -26,6 +27,11 @@ export default function DashboardPage() {
   const { requisitions } = useRequisitionStore();
   const { purchaseOrders } = usePurchaseOrderStore();
   const { issues } = useIssuanceStore();
+  const [isClient, setIsClient] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   const summaryData = React.useMemo(() => {
     const lowStockItems = inventoryItems.filter(item => item.quantity <= item.reorderPoint).length;
@@ -110,19 +116,20 @@ export default function DashboardPage() {
 
 
 const ClientOnlyRecentActivity = () => {
-  const [isClient, setIsClient] = React.useState(false);
+  // This component uses its own isClient state, which is fine.
+  const [isClientActivity, setIsClientActivity] = React.useState(false);
 
   React.useEffect(() => {
-    setIsClient(true);
+    setIsClientActivity(true);
   }, []);
 
-  if (!isClient) {
+  if (!isClientActivity) {
     return (
        <ul className="space-y-3 text-sm text-muted-foreground">
           {Array(3).fill(null).map((_, index) => ( // Skeleton loader
              <li key={`skeleton-${index}`} className="flex items-center gap-2">
-                <span className="bg-muted p-1 rounded-full w-5 h-5 animate-pulse"></span>
-                <span className="bg-muted h-4 w-3/4 rounded animate-pulse"></span>
+                <Skeleton className="p-1 rounded-full w-5 h-5" />
+                <Skeleton className="h-4 w-3/4 rounded" />
              </li>
           ))}
        </ul>
@@ -157,7 +164,9 @@ const ClientOnlyRecentActivity = () => {
             <AlertTriangle className="h-4 w-4 text-destructive" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-destructive">{summaryData.lowStockItems}</div>
+            <div className="text-2xl font-bold text-destructive">
+                {isClient ? summaryData.lowStockItems : <Skeleton className="h-8 w-12 inline-block" />}
+            </div>
             <p className="text-xs text-muted-foreground">Items needing reorder</p>
             <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/inventory?filter=low_stock">View Items</Link>
@@ -170,7 +179,9 @@ const ClientOnlyRecentActivity = () => {
             <FilePlus className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{summaryData.pendingRequisitions}</div>
+            <div className="text-2xl font-bold">
+                {isClient ? summaryData.pendingRequisitions : <Skeleton className="h-8 w-12 inline-block" />}
+            </div>
             <p className="text-xs text-muted-foreground">Waiting for approval/issuance</p>
              <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/requisitions?status=pending">View Requisitions</Link>
@@ -183,7 +194,9 @@ const ClientOnlyRecentActivity = () => {
             <ShoppingCart className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{summaryData.pendingPOs}</div>
+            <div className="text-2xl font-bold">
+                {isClient ? summaryData.pendingPOs : <Skeleton className="h-8 w-12 inline-block" />}
+            </div>
             <p className="text-xs text-muted-foreground">Awaiting approval or order</p>
              <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/purchase-orders?status=pending">View POs</Link>
@@ -196,7 +209,9 @@ const ClientOnlyRecentActivity = () => {
             <PackageOpen className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{summaryData.impromptuIssuesToday}</div>
+            <div className="text-2xl font-bold">
+                {isClient ? summaryData.impromptuIssuesToday : <Skeleton className="h-8 w-12 inline-block" />}
+            </div>
             <p className="text-xs text-muted-foreground">Items issued without requisition</p>
              <Button variant="outline" size="sm" className="mt-3" asChild>
                <Link href="/issuance?type=impromptu&period=today">View Issues</Link>
@@ -242,10 +257,13 @@ const ClientOnlyRecentActivity = () => {
              <CardDescription>Overview of item issuance over selected periods.</CardDescription>
           </CardHeader>
           <CardContent className="pl-2 pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
-             <IssuanceHistoryChart data={issuanceData} />
+            {isClient ? (
+              <IssuanceHistoryChart data={issuanceData} />
+            ) : (
+              <Skeleton className="h-[250px] sm:h-[300px] w-full" />
+            )}
           </CardContent>
        </Card>
     </>
   );
 }
-
