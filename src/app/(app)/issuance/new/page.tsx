@@ -189,7 +189,7 @@ export default function NewImpromptuIssuancePage() {
         <h1 className="text-3xl font-bold">New {requisitionIdFromQuery ? "Requisition Fulfillment" : "Impromptu Issuance"}</h1>
       </div>
 
-      <Card>
+      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
         <CardHeader>
           <CardTitle>Issue Details</CardTitle>
           <CardDescription>
@@ -372,4 +372,3 @@ export default function NewImpromptuIssuancePage() {
     </>
   );
 }
-

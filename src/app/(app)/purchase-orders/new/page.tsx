@@ -112,7 +112,7 @@ export default function NewPurchaseOrderPage() {
         <h1 className="text-3xl font-bold">New Purchase Order</h1>
       </div>
 
-      <Card>
+      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
         <CardHeader>
           <CardTitle>Order Details</CardTitle>
           <CardDescription>Create a new order to procure items from a supplier.</CardDescription>
@@ -281,4 +281,3 @@ export default function NewPurchaseOrderPage() {
     </>
   );
 }
-

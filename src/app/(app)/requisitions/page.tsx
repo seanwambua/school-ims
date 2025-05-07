@@ -207,7 +207,7 @@ export default function RequisitionsPage() {
                 </Select>
             </div>
 
-            <Card>
+            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
                 <CardHeader>
                     <CardTitle>Requisition List</CardTitle>
                     <CardDescription>Manage and track all item requests.</CardDescription>

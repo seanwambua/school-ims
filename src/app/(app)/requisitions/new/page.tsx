@@ -124,7 +124,7 @@ export default function NewRequisitionPage() {
         <h1 className="text-3xl font-bold">New Item Requisition</h1>
       </div>
 
-      <Card>
+      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
         <CardHeader>
           <CardTitle>Requisition Details</CardTitle>
           <CardDescription>Request items from the school inventory.</CardDescription>
@@ -295,4 +295,3 @@ export default function NewRequisitionPage() {
     </>
   );
 }
-

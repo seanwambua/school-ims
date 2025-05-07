@@ -157,7 +157,7 @@ const ClientOnlyRecentActivity = () => {
       <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-6 md:mb-8">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-6 md:mb-8">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
@@ -221,7 +221,7 @@ const ClientOnlyRecentActivity = () => {
       </div>
 
       {/* Quick Actions & Recent Activity - Adjusted grid */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 mb-6 md:mb-8">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 mb-6 md:mb-8">
          <Card className="lg:col-span-1">
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
@@ -267,4 +267,3 @@ const ClientOnlyRecentActivity = () => {
     </>
   );
 }
-

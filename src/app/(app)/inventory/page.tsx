@@ -383,7 +383,7 @@ export default function InventoryPage() {
         </CardContent>
       </Card>
 
-       <Card>
+       <Card className="mb-6 md:mb-8"> {/* Added bottom margin to the second card */}
             <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
                  <div>
                     <CardTitle>Storage Locations</CardTitle>
@@ -653,4 +653,3 @@ export default function InventoryPage() {
     </>
   );
 }
-

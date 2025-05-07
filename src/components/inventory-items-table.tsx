@@ -118,7 +118,7 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!isClient ? (
+              {!isClient && items.length === 0 ? ( // Show skeletons only if not client and items are loading/empty
                 Array(5).fill(null).map((_, index) => (
                   <TableRow key={`skeleton-item-${index}`}>
                     <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>

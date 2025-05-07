@@ -167,7 +167,7 @@ export default function IssuancePage() {
                  </Button>
             </div>
 
-            <Card>
+            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
                 <CardHeader>
                     <CardTitle>Issuance History</CardTitle>
                     <CardDescription>Record of all items issued from inventory.</CardDescription>

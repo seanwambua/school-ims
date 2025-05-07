@@ -175,7 +175,7 @@ export default function EditRequisitionPage() {
         <h1 className="text-3xl font-bold">Edit Requisition {requisitionToEdit?.requisitionNumber}</h1>
       </div>
 
-      <Card>
+      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
         <CardHeader>
           <CardTitle>Requisition Details</CardTitle>
           <CardDescription>Update the requested items and details. This will reset the status to 'Pending'.</CardDescription>
@@ -346,4 +346,3 @@ export default function EditRequisitionPage() {
     </>
   );
 }
-

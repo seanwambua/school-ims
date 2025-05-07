@@ -157,7 +157,7 @@ export default function EditPurchaseOrderPage() {
         <h1 className="text-3xl font-bold">Edit Purchase Order {poToEdit?.poNumber}</h1>
       </div>
 
-      <Card>
+      <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
         <CardHeader>
           <CardTitle>Order Details</CardTitle>
           <CardDescription>Modify the order details. Current status: {poToEdit?.status}</CardDescription>
@@ -326,4 +326,3 @@ export default function EditPurchaseOrderPage() {
     </>
   );
 }
-

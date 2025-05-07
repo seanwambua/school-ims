@@ -126,7 +126,7 @@ export default function GradesSettingsPage() {
                 <h1 className="text-3xl font-bold">Manage Grades/Classes</h1>
             </div>
 
-            <Card>
+            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
                 <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4">
                     <div>
                         <CardTitle>Grade/Class List</CardTitle>
@@ -220,4 +220,3 @@ export default function GradesSettingsPage() {
         </>
     );
 }
-

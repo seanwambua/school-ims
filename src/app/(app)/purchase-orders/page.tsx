@@ -252,7 +252,7 @@ export default function PurchaseOrdersPage() {
                  </Button>
             </div>
 
-            <Card>
+            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
                 <CardHeader>
                     <CardTitle>Purchase Order List</CardTitle>
                     <CardDescription>Manage and track all procurement orders.</CardDescription>

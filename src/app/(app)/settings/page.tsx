@@ -180,7 +180,7 @@ export default function SettingsPage() {
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(units, 'unit')}</CardContent>
                 </Card>
                 
-                <Card>
+                <Card className="mb-6 md:mb-8 lg:col-span-2"> {/* Adjusted to span 2 cols on large screens and added margin */}
                      <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Suppliers</CardTitle><CardDescription>Manage list of suppliers.</CardDescription></div><Button onClick={() => openDialog('add', 'supplier')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(suppliers, 'supplier')}</CardContent>
                 </Card>
@@ -239,4 +239,3 @@ export default function SettingsPage() {
         </>
     );
 }
-

@@ -86,7 +86,7 @@ export default function ReportsPage() {
         <>
             <h1 className="text-3xl font-bold mb-6">Analysis & Reports</h1>
 
-            <Card>
+            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
                 <CardHeader>
                     <CardTitle>Generate Report</CardTitle>
                     <CardDescription>Select report type and filters to generate insights.</CardDescription>
