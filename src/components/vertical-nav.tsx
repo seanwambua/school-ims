@@ -37,7 +37,7 @@ const iconMap: Record<string, LucideIcon> = {
 
 export function VerticalNav() {
   const pathname = usePathname();
-  const { state: sidebarState } = useSidebar(); // Get sidebar state
+  const { state: sidebarState, isMobile } = useSidebar(); // Get sidebar state and isMobile
 
   return (
     // Use icon collapse style, enable floating on desktop, inset for main content
@@ -47,7 +47,7 @@ export function VerticalNav() {
            <Link href="/" className="flex items-center gap-2 overflow-hidden flex-1 min-w-0"> {/* Ensure link takes space */}
              <Icons.logo className="size-6 shrink-0" />
              {/* Hide text when collapsed */}
-             <span className={cn("truncate font-semibold", sidebarState === 'collapsed' && 'hidden')}>
+             <span className={cn("truncate font-semibold", sidebarState === 'collapsed' && !isMobile && 'hidden', isMobile && 'inline-block')}>
                 {siteConfig.name}
             </span>
            </Link>
@@ -67,22 +67,21 @@ export function VerticalNav() {
                    <Tooltip>
                       <TooltipTrigger asChild>
                          <SidebarMenuButton
-                            asChild
+                            // asChild // Removed asChild from SidebarMenuButton
                             isActive={isActive}
-                            // tooltip={item.title} // Tooltip prop is handled by Tooltip component now
-                            className="justify-start" // Ensure icon and text align left
+                            className="justify-start w-full" // Ensure icon and text align left, and button takes full width for TooltipTrigger
                          >
-                            <Link href={item.href}>
+                            <Link href={item.href} className="flex items-center gap-2 w-full">
                               <IconComponent className="shrink-0" /> {/* Ensure icon doesn't shrink */}
-                              {/* Hide text when collapsed */}
-                              <span className={cn(sidebarState === 'collapsed' && 'hidden')}>
+                              {/* Hide text when collapsed on desktop, show on mobile */}
+                              <span className={cn("truncate", sidebarState === 'collapsed' && !isMobile && 'hidden', isMobile && 'inline-block')}>
                                 {item.title}
                               </span>
                             </Link>
                           </SidebarMenuButton>
                       </TooltipTrigger>
-                       {/* Show tooltip only when collapsed */}
-                      {sidebarState === 'collapsed' && (
+                       {/* Show tooltip only when collapsed on desktop */}
+                      {sidebarState === 'collapsed' && !isMobile && (
                            <TooltipContent side="right" align="center">
                               {item.title}
                            </TooltipContent>
@@ -98,3 +97,4 @@ export function VerticalNav() {
     </Sidebar>
   );
 }
+

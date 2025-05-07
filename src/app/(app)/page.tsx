@@ -2,49 +2,110 @@
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; // Import FileText and Truck
+import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; 
 import Link from "next/link";
-import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; // Import the chart component
+import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; 
 import * as React from 'react';
+import { useInventoryStore, useRequisitionStore, usePurchaseOrderStore, useIssuanceStore } from "@/lib/store";
+import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
+import { subDays, isSameDay } from "date-fns";
 
 
-// Placeholder data - replace with actual data fetching
-const summaryData = {
-  lowStockItems: 5,
-  pendingRequisitions: 12,
-  pendingPOs: 3,
-  impromptuIssuesToday: 7,
+// Helper function to count issues by period
+const countIssuesByPeriod = (issues: Issue[], startDate: Date, endDate: Date): number => {
+  return issues.filter(issue => {
+    const issueDate = new Date(issue.dateIssued);
+    return issueDate >= startDate && issueDate <= endDate;
+  }).reduce((sum, issue) => sum + issue.quantityIssued, 0);
 };
 
-// Placeholder issuance data for the chart - replace with actual fetched data
-const issuanceData = {
-    term: [
-      { period: "Term 1", issues: 150 },
-      { period: "Term 2", issues: 180 },
-      { period: "Term 3", issues: 165 },
-    ],
-    quarterly: [
-      { period: "Q1", issues: 120 },
-      { period: "Q2", issues: 130 },
-      { period: "Q3", issues: 145 },
-      { period: "Q4", issues: 150 },
-    ],
-    halfYearly: [
-      { period: "H1", issues: 250 },
-      { period: "H2", issues: 295 },
-    ],
-    yearly: [
-      { period: "2023", issues: 545 },
-      { period: "2024", issues: 610 },
-    ],
- };
 
-// Example Recent Activity data
-const recentActivities = [
-  { id:1, icon: PackageOpen, iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300', text: "Item 'Notebooks' stock updated (+50).", time: "2 hours ago" },
-  { id:2, icon: FileText, iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300', text: "Requisition #REQ-012 approved.", time: "Yesterday" },
-  { id:3, icon: Truck, iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300', text: "Item 'Pens' issued (10 units) to Grade 5.", time: "Yesterday" },
-];
+export default function DashboardPage() {
+  const { items: inventoryItems } = useInventoryStore();
+  const { requisitions } = useRequisitionStore();
+  const { purchaseOrders } = usePurchaseOrderStore();
+  const { issues } = useIssuanceStore();
+
+  const summaryData = React.useMemo(() => {
+    const lowStockItems = inventoryItems.filter(item => item.quantity <= item.reorderPoint).length;
+    const pendingRequisitions = requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
+    const pendingPOs = purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
+    
+    const today = new Date();
+    const impromptuIssuesToday = issues.filter(issue => 
+      issue.type === 'Impromptu' && isSameDay(new Date(issue.dateIssued), today)
+    ).length;
+
+    return {
+      lowStockItems,
+      pendingRequisitions,
+      pendingPOs,
+      impromptuIssuesToday,
+    };
+  }, [inventoryItems, requisitions, purchaseOrders, issues]);
+
+  const issuanceData = React.useMemo(() => {
+    const now = new Date();
+    // This is a simplified model for terms/quarters. Real-world would be more complex.
+    // Assuming 3 terms, 4 quarters for the current year.
+    // Term 1: Jan-Apr, Term 2: May-Aug, Term 3: Sep-Dec
+    // Q1: Jan-Mar, Q2: Apr-Jun, Q3: Jul-Sep, Q4: Oct-Dec
+    const currentYear = now.getFullYear();
+    return {
+      term: [
+        { period: `Term 1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
+        { period: `Term 2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 4, 1), new Date(currentYear, 7, 31)) },
+        { period: `Term 3 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 8, 1), new Date(currentYear, 11, 31)) },
+      ],
+      quarterly: [
+        { period: `Q1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 2, 31)) },
+        { period: `Q2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 3, 1), new Date(currentYear, 5, 30)) },
+        { period: `Q3 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 6, 1), new Date(currentYear, 8, 30)) },
+        { period: `Q4 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 9, 1), new Date(currentYear, 11, 31)) },
+      ],
+      halfYearly: [
+        { period: `H1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 5, 30)) },
+        { period: `H2 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 6, 1), new Date(currentYear, 11, 31)) },
+      ],
+      yearly: [
+        { period: `${currentYear -1}`, issues: countIssuesByPeriod(issues, new Date(currentYear -1, 0, 1), new Date(currentYear -1, 11, 31))},
+        { period: `${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 11, 31)) },
+      ],
+    };
+  }, [issues]);
+
+
+  const recentActivities = React.useMemo(() => {
+    // Combine and sort recent activities from different stores
+    // This is a simplified example. A real app might fetch this from a dedicated activity log.
+    const allActivities = [
+      ...inventoryItems.slice(0,2).map(item => ({
+          id: `inv-${item.id}`,
+          icon: PackageOpen,
+          iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
+          text: `Item '${item.name}' stock at ${item.quantity}.`,
+          time: new Date(item.lastUpdated).toLocaleDateString(), // Simplified time
+          date: new Date(item.lastUpdated)
+      })),
+      ...requisitions.slice(0,2).map(req => ({
+          id: `req-${req.id}`,
+          icon: FileText,
+          iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300',
+          text: `Requisition ${req.requisitionNumber} is ${req.status}.`,
+          time: new Date(req.dateRequested).toLocaleDateString(),
+          date: new Date(req.dateRequested)
+      })),
+      ...issues.slice(0,1).map(iss => ({
+          id: `iss-${iss.id}`,
+          icon: Truck,
+          iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
+          text: `Item '${iss.itemName}' issued (${iss.quantityIssued} units) to ${iss.issuedTo.name}.`,
+          time: new Date(iss.dateIssued).toLocaleDateString(),
+          date: new Date(iss.dateIssued)
+      })),
+    ];
+    return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5); // Show latest 5
+  }, [inventoryItems, requisitions, issues]);
 
 
 const ClientOnlyRecentActivity = () => {
@@ -57,12 +118,10 @@ const ClientOnlyRecentActivity = () => {
   if (!isClient) {
     return (
        <ul className="space-y-3 text-sm text-muted-foreground">
-          {recentActivities.map(activity => (
-             <li key={activity.id} className="flex items-center gap-2">
-                <span className={`${activity.iconBg} ${activity.iconColor} p-1 rounded-full ${activity.darkIconBg} ${activity.darkIconColor}`}>
-                   <activity.icon className="h-3 w-3"/>
-                </span>
-                <span>{activity.text} <span className="text-xs">(Loading time...)</span></span>
+          {Array(3).fill(null).map((_, index) => ( // Skeleton loader
+             <li key={`skeleton-${index}`} className="flex items-center gap-2">
+                <span className="bg-muted p-1 rounded-full w-5 h-5 animate-pulse"></span>
+                <span className="bg-muted h-4 w-3/4 rounded animate-pulse"></span>
              </li>
           ))}
        </ul>
@@ -85,7 +144,6 @@ const ClientOnlyRecentActivity = () => {
 };
 
 
-export default function DashboardPage() {
   return (
     <>
       <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
@@ -161,7 +219,7 @@ export default function DashboardPage() {
                   <Link href="/issuance/new"><PackageOpen className="mr-2 h-4 w-4" /> Issue Item</Link>
                </Button>
                <Button variant="secondary" asChild className="w-full justify-start">
-                  <Link href="/inventory/add"><ShoppingCart className="mr-2 h-4 w-4" /> Add Stock</Link>
+                  <Link href="/inventory"><ShoppingCart className="mr-2 h-4 w-4" /> Add Stock</Link> {/* Changed link to /inventory for adding stock through the Add Item dialog */}
                </Button>
             </CardContent>
          </Card>
