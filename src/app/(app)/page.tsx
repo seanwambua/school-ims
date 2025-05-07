@@ -1,7 +1,7 @@
 
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button"; // Import buttonVariants
 import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; 
 import Link from "next/link";
 import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; 
@@ -9,6 +9,7 @@ import * as React from 'react';
 import { useInventoryStore, useRequisitionStore, usePurchaseOrderStore, useIssuanceStore } from "@/lib/store";
 import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
 import { subDays, isSameDay } from "date-fns";
+import { cn } from "@/lib/utils"; // Import cn utility
 
 
 // Helper function to count issues by period
@@ -212,15 +213,15 @@ const ClientOnlyRecentActivity = () => {
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col space-y-2">
-               <Button asChild className="w-full justify-start">
-                  <Link href="/requisitions/new"><FilePlus className="mr-2 h-4 w-4" /> New Requisition</Link>
-               </Button>
-                <Button variant="secondary" asChild className="w-full justify-start">
-                  <Link href="/issuance/new"><PackageOpen className="mr-2 h-4 w-4" /> Issue Item</Link>
-               </Button>
-               <Button variant="secondary" asChild className="w-full justify-start">
-                  <Link href="/inventory"><ShoppingCart className="mr-2 h-4 w-4" /> Add Stock</Link> {/* Changed link to /inventory for adding stock through the Add Item dialog */}
-               </Button>
+              <Link href="/requisitions/new" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
+                <FilePlus className="mr-2 h-4 w-4" /> New Requisition
+              </Link>
+              <Link href="/issuance/new" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>
+                <PackageOpen className="mr-2 h-4 w-4" /> Issue Item
+              </Link>
+              <Link href="/inventory" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>
+                <ShoppingCart className="mr-2 h-4 w-4" /> Add Stock
+              </Link>
             </CardContent>
          </Card>
          <Card className="lg:col-span-2">
@@ -247,3 +248,4 @@ const ClientOnlyRecentActivity = () => {
     </>
   );
 }
+
