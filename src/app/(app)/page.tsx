@@ -2,24 +2,25 @@
 
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button"; // Import buttonVariants
+import { Button, buttonVariants } from "@/components/ui/button"; 
 import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck, Copy } from "lucide-react"; 
 import Link from "next/link";
 import { IssuanceHistoryChart } from "@/components/issuance-history-chart"; 
 import * as React from 'react';
 import { useInventoryStore, useRequisitionStore, usePurchaseOrderStore, useIssuanceStore } from "@/lib/store";
 import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
-import { subDays, isSameDay } from "date-fns";
-import { cn } from "@/lib/utils"; // Import cn utility
-import { Skeleton } from "@/components/ui/skeleton"; // Import Skeleton
-import { logAuditEvent } from "@/lib/audit-logger";
+import { isSameDay } from "date-fns";
+import { cn } from "@/lib/utils"; 
+import { Skeleton } from "@/components/ui/skeleton"; 
+import { logAuditEvent } from "@/lib/audit-logger"; // This will now use console
 import { useToast } from "@/hooks/use-toast";
 
 
 // Helper function to count issues by period
 const countIssuesByPeriod = (issues: Issue[], startDate: Date, endDate: Date): number => {
   if (!Array.isArray(issues) || !(startDate instanceof Date) || !(endDate instanceof Date)) {
-    logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', 'Invalid input to countIssuesByPeriod.', 'failure');
+    // logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', 'Invalid input to countIssuesByPeriod.', 'failure');
+    console.error('[AUDIT] CALCULATE_ISSUANCE_CHART_FAILURE: Invalid input to countIssuesByPeriod.', {issues, startDate, endDate});
     return 0;
   }
   try {
@@ -29,7 +30,8 @@ const countIssuesByPeriod = (issues: Issue[], startDate: Date, endDate: Date): n
       return issueDate >= startDate && issueDate <= endDate;
     }).reduce((sum, issue) => sum + (issue.quantityIssued || 0), 0);
   } catch(e: any) {
-    logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error in countIssuesByPeriod: ${e.message}`, 'failure');
+    // logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error in countIssuesByPeriod: ${e.message}`, 'failure');
+    console.error(`[AUDIT] CALCULATE_ISSUANCE_CHART_FAILURE: Error in countIssuesByPeriod: ${e.message}`, e);
     return 0;
   }
 };
@@ -45,8 +47,8 @@ export default function DashboardPage() {
 
   React.useEffect(() => {
     setIsClient(true);
-    // Example: Log dashboard view
     // logAuditEvent('VIEW_DASHBOARD', 'User viewed the main dashboard.', 'info');
+    console.log('[AUDIT] VIEW_DASHBOARD: User viewed the main dashboard.');
   }, []);
 
   const summaryData = React.useMemo(() => {
@@ -68,7 +70,8 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
       console.error("Error calculating summary data:", error);
-      logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', 'System', undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length });
+      // logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', 'System', undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length });
+      console.error(`[AUDIT] CALCULATE_SUMMARY_FAILURE: Error in dashboard summary calculation: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
       toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
       return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuIssuesToday: 0 }; // Fallback
     }
@@ -104,7 +107,8 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
         console.error("Error calculating issuance data:", error);
-        logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure', 'System', undefined, { issuesCount: issues?.length });
+        // logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure', 'System', undefined, { issuesCount: issues?.length });
+        console.error(`[AUDIT] CALCULATE_ISSUANCE_CHART_FAILURE: Error preparing issuance chart data: ${error.message}`, { issuesCount: issues?.length, error });
         toast({ title: "Chart Error", description: "Could not load issuance history data. Please try refreshing.", variant: "destructive"});
         return { term: [], quarterly: [], halfYearly: [], yearly: [] }; // Fallback
     }
@@ -142,7 +146,8 @@ export default function DashboardPage() {
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
       console.error("Error compiling recent activities:", error);
-      logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure', 'System', undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length });
+      // logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure', 'System', undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length });
+      console.error(`[AUDIT] LOAD_RECENT_ACTIVITY_FAILURE: Error loading recent activities: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length, error });
       toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
       return []; // Fallback
     }
@@ -328,4 +333,3 @@ const ClientOnlyRecentActivity = () => {
     </>
   );
 }
-

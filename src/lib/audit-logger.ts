@@ -1,12 +1,11 @@
 
-import logger from '@/lib/logger'; // Import the Winston logger
 import type { AuditLogActionType, AuditLogStatus } from '@/lib/types';
 
 // Mock user for now, replace with actual user context when auth is implemented
 const MOCK_USER = "Admin User"; 
 
 /**
- * Logs an audit event using Winston.
+ * Logs an audit event using console.
  * @param action The type of action performed.
  * @param details A human-readable description of the event.
  * @param status The status of the action (success, failure, info, pending).
@@ -24,35 +23,39 @@ export function logAuditEvent(
   previousState?: Record<string, any>,
   newState?: Record<string, any>
 ): void {
-  const logMeta: Record<string, any> = {
+  const logEntry: Record<string, any> = {
+    timestamp: new Date().toISOString(),
     action,
     user,
-    targetId,
-    details, // Keep details directly in message for console, but also in meta for structured file log
+    details,
+    status,
   };
 
+  if (targetId) {
+    logEntry.targetId = targetId;
+  }
   if (previousState && Object.keys(previousState).length > 0) {
-    logMeta.previousState = previousState;
+    logEntry.previousState = previousState;
   }
   if (newState && Object.keys(newState).length > 0) {
-    logMeta.newState = newState;
+    logEntry.newState = newState;
   }
 
-  const message = `${details} (User: ${user}, Action: ${action}${targetId ? `, Target: ${targetId}` : ''})`;
+  const message = `[AUDIT] ${logEntry.timestamp} | ${status.toUpperCase()} | User: ${user} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
 
   switch (status) {
     case 'success':
-      logger.info(message, logMeta);
+      console.info(message, logEntry);
       break;
     case 'failure':
-      logger.error(message, logMeta);
+      console.error(message, logEntry);
       break;
     case 'pending':
-      logger.warn(message, logMeta); // Winston uses 'warn' for pending-like states
+      console.warn(message, logEntry); 
       break;
     case 'info':
     default:
-      logger.info(message, logMeta);
+      console.log(message, logEntry); // Use console.log for info
       break;
   }
 }

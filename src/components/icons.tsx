@@ -10,8 +10,6 @@ import {
   BarChart,
   Settings,
   ShoppingCart, // Added ShoppingCart
-  // ListChecks, // ListChecks icon removed
-  // Add other icons from lucide-react as needed
 } from "lucide-react";
 
 // Placeholder Logo SVG - Replace with actual logo
@@ -40,10 +38,9 @@ export const Icons = {
   dashboard: LayoutDashboard,
   requisitions: FileText,
   issuance: Truck,
-  purchaseOrders: ShoppingCart, // Updated icon
+  purchaseOrders: ShoppingCart, 
   reports: BarChart,
   settings: Settings,
-  // auditLog: ListChecks, // Audit Log icon mapping removed
   // Add other icon mappings here
 };
 

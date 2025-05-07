@@ -59,11 +59,6 @@ export const siteConfig = {
           title: 'Grade Management',
           href: '/settings/grades',
         },
-        // { // Audit Log link removed
-        //   title: 'Audit Log',
-        //   href: '/settings/audit-log',
-        //   icon: ListChecks, 
-        // },
       ],
     },
   ] satisfies NavItem[],

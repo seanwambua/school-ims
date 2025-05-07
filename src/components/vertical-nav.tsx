@@ -13,19 +13,18 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
   SidebarTrigger,
-  useSidebar, // Import useSidebar hook
-  SidebarMenuSub, // Import for sub-menus
+  useSidebar, 
+  SidebarMenuSub, 
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
 import { siteConfig } from '@/config/site';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
-// Tooltip components are now handled internally by SidebarMenuButton via its `tooltip` prop
-import type { LucideIcon } from 'lucide-react'; // Import LucideIcon type
+import type { LucideIcon } from 'lucide-react'; 
 
 // Import specific icons used in the navigation
-import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings as SettingsIcon, Users, BookOpen } from 'lucide-react'; // Removed ListChecks
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings as SettingsIcon, Users, BookOpen } from 'lucide-react';
 
 // Map slugs to icons
 const iconMap: Record<string, LucideIcon> = {
@@ -36,7 +35,6 @@ const iconMap: Record<string, LucideIcon> = {
   '/purchase-orders': ShoppingCart,
   '/reports': BarChart,
   '/settings': SettingsIcon,
-  // '/settings/audit-log': ListChecks, // Removed Audit Log icon mapping
   '/settings/staff': Users,
   '/settings/grades': BookOpen,
 };
@@ -44,14 +42,13 @@ const iconMap: Record<string, LucideIcon> = {
 
 export function VerticalNav() {
   const pathname = usePathname();
-  const { state: sidebarState, isMobile } = useSidebar(); // Get sidebar state and isMobile
+  const { state: sidebarState, isMobile } = useSidebar(); 
   const [openSubMenus, setOpenSubMenus] = React.useState<Record<string, boolean>>({});
 
   const toggleSubMenu = (href: string) => {
     setOpenSubMenus(prev => ({ ...prev, [href]: !prev[href] }));
   };
 
-  // Close submenus when sidebar collapses, unless on mobile (where it's a sheet)
   React.useEffect(() => {
     if (sidebarState === 'collapsed' && !isMobile) {
       setOpenSubMenus({});
@@ -76,7 +73,6 @@ export function VerticalNav() {
         <SidebarMenu>
           {siteConfig.mainNav.map((item) => {
             const IconComponent = item.href ? iconMap[item.href] : null;
-            // Check if the current path or any sub-item path is active
             const isActive = item.href === pathname || (item.subItems && item.subItems.some(sub => sub.href === pathname));
             const isSubMenuOpen = item.href ? openSubMenus[item.href] || false : false;
 
@@ -84,10 +80,10 @@ export function VerticalNav() {
               item.href && IconComponent && (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
-                    isActive={isActive && !item.subItems} // Main item active only if no sub-items are active
+                    isActive={isActive && !item.subItems} 
                     onClick={item.subItems ? () => toggleSubMenu(item.href as string) : undefined}
                     className="justify-start w-full"
-                    tooltip={item.title} // Use the built-in tooltip prop of SidebarMenuButton
+                    tooltip={item.title} 
                     data-state={item.subItems && isSubMenuOpen ? "open" : "closed"}
                   >
                     <Link href={item.href} className="flex items-center gap-2 w-full">

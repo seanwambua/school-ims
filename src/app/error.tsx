@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { AlertTriangle } from 'lucide-react';
-import { logAuditEvent } from '@/lib/audit-logger';
+// Removed import for logAuditEvent as we'll use console.error directly
 
 interface ErrorProps {
   error: Error & { digest?: string };
@@ -16,8 +16,9 @@ interface ErrorProps {
 const GlobalError: FC<ErrorProps> = ({ error, reset }) => {
   useEffect(() => {
     // Log the error to an error reporting service or console
-    console.error("Unhandled error caught by global error boundary:", error);
-    logAuditEvent('UNKNOWN_ACTION', `Unhandled client error: ${error.message}`, 'failure', 'System', error.digest);
+    console.error("Unhandled error caught by global error boundary:", error, error.digest ? `Digest: ${error.digest}`: '');
+    // Example of logging directly to console instead of using a custom audit logger here
+    // if you want to log specific audit events for errors, ensure they don't rely on a removed logger.
   }, [error]);
 
   return (

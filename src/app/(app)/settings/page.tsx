@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PlusCircle, Trash2, Edit, ArrowRight, Users, BookOpen } from "lucide-react"; // Removed ListChecks
+import { PlusCircle, Trash2, Edit, ArrowRight, Users, BookOpen } from "lucide-react"; 
 import {
     AlertDialog,
     AlertDialogAction,
@@ -189,14 +189,6 @@ export default function SettingsPage() {
                      <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Suppliers</CardTitle><CardDescription>Manage list of suppliers.</CardDescription></div><Button onClick={() => openDialog('add', 'supplier')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(suppliers, 'supplier')}</CardContent>
                 </Card>
-
-                 {/* Audit Log card removed as logging is now handled by Winston to file/console
-                 <Card className="lg:col-span-2">
-                    <CardHeader><CardTitle>Audit Log</CardTitle><CardDescription>View system activity and changes.</CardDescription></CardHeader>
-                    <CardContent><ListChecks className="h-16 w-16 text-muted-foreground mx-auto mb-4" /></CardContent>
-                    <CardFooter><Button asChild className="w-full"><Link href="/settings/audit-log">View Audit Log <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></CardFooter>
-                </Card> 
-                */}
             </div>
 
             <Dialog open={dialogOpen} onOpenChange={(isOpen) => {if (!isOpen) closeDialog(); else setDialogOpen(true);}}>
