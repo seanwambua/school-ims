@@ -28,7 +28,9 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore, useUIStore } from '@/lib/store';
+import { useSettingsStore } from '@/lib/store';
+
+type DialogMode = 'add' | 'edit';
 
 export default function SettingsPage() {
     const { toast } = useToast();
@@ -37,106 +39,147 @@ export default function SettingsPage() {
         units, addUnit, updateUnit, deleteUnit,
         suppliers, addSupplier, updateSupplier, deleteSupplier,
     } = useSettingsStore();
-    const uiStore = useUIStore();
 
-    // State for form inputs
+    // State for form inputs and dialogs
     const [currentCategoryName, setCurrentCategoryName] = React.useState('');
+    const [isCategoryFormDialogOpen, setIsCategoryFormDialogOpen] = React.useState(false);
+    const [editingCategoryName, setEditingCategoryName] = React.useState<string | null>(null);
+    const [originalCategoryNameForEdit, setOriginalCategoryNameForEdit] = React.useState<string | null>(null);
+    const [categoryFormDialogMode, setCategoryFormDialogMode] = React.useState<DialogMode>('add');
+    const [isDeleteCategoryAlertDialogOpen, setIsDeleteCategoryAlertDialogOpen] = React.useState(false);
+    const [categoryToDeleteName, setCategoryToDeleteName] = React.useState<string | null>(null);
+
     const [currentUnitName, setCurrentUnitName] = React.useState('');
+    const [isUnitFormDialogOpen, setIsUnitFormDialogOpen] = React.useState(false);
+    const [editingUnitName, setEditingUnitName] = React.useState<string | null>(null);
+    const [originalUnitNameForEdit, setOriginalUnitNameForEdit] = React.useState<string | null>(null);
+    const [unitFormDialogMode, setUnitFormDialogMode] = React.useState<DialogMode>('add');
+    const [isDeleteUnitAlertDialogOpen, setIsDeleteUnitAlertDialogOpen] = React.useState(false);
+    const [unitToDeleteName, setUnitToDeleteName] = React.useState<string | null>(null);
+
     const [currentSupplierName, setCurrentSupplierName] = React.useState('');
+    const [isSupplierFormDialogOpen, setIsSupplierFormDialogOpen] = React.useState(false);
+    const [editingSupplierName, setEditingSupplierName] = React.useState<string | null>(null);
+    const [originalSupplierNameForEdit, setOriginalSupplierNameForEdit] = React.useState<string | null>(null);
+    const [supplierFormDialogMode, setSupplierFormDialogMode] = React.useState<DialogMode>('add');
+    const [isDeleteSupplierAlertDialogOpen, setIsDeleteSupplierAlertDialogOpen] = React.useState(false);
+    const [supplierToDeleteName, setSupplierToDeleteName] = React.useState<string | null>(null);
 
-    // Derived state for editing
-    const categoryAboutToBeDeleted = uiStore.categoryToDeleteName;
-    const unitAboutToBeDeleted = uiStore.unitToDeleteName;
-    const supplierAboutToBeDeleted = uiStore.supplierToDeleteName;
 
-    React.useEffect(() => {
-        if (uiStore.categoryFormDialogMode === 'edit' && uiStore.editingCategoryName) {
-            setCurrentCategoryName(uiStore.editingCategoryName);
-        } else if (uiStore.isCategoryFormDialogOpen && uiStore.categoryFormDialogMode === 'add') {
-             setCurrentCategoryName('');
-        }
-    }, [uiStore.isCategoryFormDialogOpen, uiStore.editingCategoryName, uiStore.categoryFormDialogMode]);
-
-    React.useEffect(() => {
-        if (uiStore.unitFormDialogMode === 'edit' && uiStore.editingUnitName) {
-            setCurrentUnitName(uiStore.editingUnitName);
-        } else if (uiStore.isUnitFormDialogOpen && uiStore.unitFormDialogMode === 'add') {
-            setCurrentUnitName('');
-        }
-    }, [uiStore.isUnitFormDialogOpen, uiStore.editingUnitName, uiStore.unitFormDialogMode]);
-
-    React.useEffect(() => {
-        if (uiStore.supplierFormDialogMode === 'edit' && uiStore.editingSupplierName) {
-            setCurrentSupplierName(uiStore.editingSupplierName);
-        } else if (uiStore.isSupplierFormDialogOpen && uiStore.supplierFormDialogMode === 'add') {
-            setCurrentSupplierName('');
-        }
-    }, [uiStore.isSupplierFormDialogOpen, uiStore.editingSupplierName, uiStore.supplierFormDialogMode]);
-
+    const openCategoryFormDialog = (mode: DialogMode, categoryName?: string) => {
+        setCategoryFormDialogMode(mode);
+        setCurrentCategoryName(categoryName || '');
+        setEditingCategoryName(categoryName || null);
+        setOriginalCategoryNameForEdit(categoryName || null);
+        setIsCategoryFormDialogOpen(true);
+    };
+    const closeCategoryFormDialog = () => {
+        setIsCategoryFormDialogOpen(false);
+        setCurrentCategoryName('');
+        setEditingCategoryName(null);
+        setOriginalCategoryNameForEdit(null);
+    };
 
     const handleCategorySubmit = () => {
-        const result = uiStore.categoryFormDialogMode === 'add' 
+        const result = categoryFormDialogMode === 'add' 
             ? addCategory(currentCategoryName)
-            : updateCategory(uiStore.originalCategoryNameForEdit!, currentCategoryName);
+            : updateCategory(originalCategoryNameForEdit!, currentCategoryName);
 
         if (result.success) {
-            toast({ title: uiStore.categoryFormDialogMode === 'add' ? "Category Added" : "Category Updated", description: result.message || `"${currentCategoryName.trim()}" processed.` });
-            uiStore.closeCategoryFormDialog();
+            toast({ title: categoryFormDialogMode === 'add' ? "Category Added" : "Category Updated", description: result.message || `"${currentCategoryName.trim()}" processed.` });
+            closeCategoryFormDialog();
         } else {
             toast({ title: "Error", description: result.message, variant: "destructive" });
         }
+    };
+    const handleDeleteCategoryConfirmation = (category: string) => {
+        setCategoryToDeleteName(category);
+        setIsDeleteCategoryAlertDialogOpen(true);
+    };
+    const executeDeleteCategory = () => {
+        if (categoryToDeleteName) {
+            deleteCategory(categoryToDeleteName);
+            toast({ title: "Category Deleted", description: `"${categoryToDeleteName}" removed.`, variant: "destructive" });
+            setIsDeleteCategoryAlertDialogOpen(false);
+            setCategoryToDeleteName(null);
+        }
+    };
+
+    const openUnitFormDialog = (mode: DialogMode, unitName?: string) => {
+        setUnitFormDialogMode(mode);
+        setCurrentUnitName(unitName || '');
+        setEditingUnitName(unitName || null);
+        setOriginalUnitNameForEdit(unitName || null);
+        setIsUnitFormDialogOpen(true);
+    };
+    const closeUnitFormDialog = () => {
+        setIsUnitFormDialogOpen(false);
+        setCurrentUnitName('');
+        setEditingUnitName(null);
+        setOriginalUnitNameForEdit(null);
     };
 
     const handleUnitSubmit = () => {
-        const result = uiStore.unitFormDialogMode === 'add'
+        const result = unitFormDialogMode === 'add'
             ? addUnit(currentUnitName)
-            : updateUnit(uiStore.originalUnitNameForEdit!, currentUnitName);
+            : updateUnit(originalUnitNameForEdit!, currentUnitName);
         
         if (result.success) {
-            toast({ title: uiStore.unitFormDialogMode === 'add' ? "Unit Added" : "Unit Updated", description: result.message || `"${currentUnitName.trim()}" processed.` });
-            uiStore.closeUnitFormDialog();
+            toast({ title: unitFormDialogMode === 'add' ? "Unit Added" : "Unit Updated", description: result.message || `"${currentUnitName.trim()}" processed.` });
+            closeUnitFormDialog();
         } else {
             toast({ title: "Error", description: result.message, variant: "destructive" });
         }
     };
-    
+    const handleDeleteUnitConfirmation = (unit: string) => {
+        setUnitToDeleteName(unit);
+        setIsDeleteUnitAlertDialogOpen(true);
+    };
+    const executeDeleteUnit = () => {
+        if (unitToDeleteName) {
+            deleteUnit(unitToDeleteName);
+            toast({ title: "Unit Deleted", description: `"${unitToDeleteName}" removed.`, variant: "destructive" });
+            setIsDeleteUnitAlertDialogOpen(false);
+            setUnitToDeleteName(null);
+        }
+    };
+
+    const openSupplierFormDialog = (mode: DialogMode, supplierName?: string) => {
+        setSupplierFormDialogMode(mode);
+        setCurrentSupplierName(supplierName || '');
+        setEditingSupplierName(supplierName || null);
+        setOriginalSupplierNameForEdit(supplierName || null);
+        setIsSupplierFormDialogOpen(true);
+    };
+    const closeSupplierFormDialog = () => {
+        setIsSupplierFormDialogOpen(false);
+        setCurrentSupplierName('');
+        setEditingSupplierName(null);
+        setOriginalSupplierNameForEdit(null);
+    };
+
     const handleSupplierSubmit = () => {
-        const result = uiStore.supplierFormDialogMode === 'add'
+        const result = supplierFormDialogMode === 'add'
             ? addSupplier(currentSupplierName)
-            : updateSupplier(uiStore.originalSupplierNameForEdit!, currentSupplierName);
+            : updateSupplier(originalSupplierNameForEdit!, currentSupplierName);
 
         if (result.success) {
-            toast({ title: uiStore.supplierFormDialogMode === 'add' ? "Supplier Added" : "Supplier Updated", description: result.message || `"${currentSupplierName.trim()}" processed.` });
-            uiStore.closeSupplierFormDialog();
+            toast({ title: supplierFormDialogMode === 'add' ? "Supplier Added" : "Supplier Updated", description: result.message || `"${currentSupplierName.trim()}" processed.` });
+            closeSupplierFormDialog();
         } else {
             toast({ title: "Error", description: result.message, variant: "destructive" });
         }
     };
-
-    const handleDeleteCategoryConfirmation = (category: string) => uiStore.openDeleteCategoryAlertDialog(category);
-    const executeDeleteCategory = () => {
-        if (categoryAboutToBeDeleted) {
-            deleteCategory(categoryAboutToBeDeleted);
-            toast({ title: "Category Deleted", description: `"${categoryAboutToBeDeleted}" removed.`, variant: "destructive" });
-            uiStore.closeDeleteCategoryAlertDialog();
-        }
+    const handleDeleteSupplierConfirmation = (supplier: string) => {
+        setSupplierToDeleteName(supplier);
+        setIsDeleteSupplierAlertDialogOpen(true);
     };
-
-    const handleDeleteUnitConfirmation = (unit: string) => uiStore.openDeleteUnitAlertDialog(unit);
-    const executeDeleteUnit = () => {
-        if (unitAboutToBeDeleted) {
-            deleteUnit(unitAboutToBeDeleted);
-            toast({ title: "Unit Deleted", description: `"${unitAboutToBeDeleted}" removed.`, variant: "destructive" });
-            uiStore.closeDeleteUnitAlertDialog();
-        }
-    };
-    
-    const handleDeleteSupplierConfirmation = (supplier: string) => uiStore.openDeleteSupplierAlertDialog(supplier);
     const executeDeleteSupplier = () => {
-        if (supplierAboutToBeDeleted) {
-            deleteSupplier(supplierAboutToBeDeleted);
-            toast({ title: "Supplier Deleted", description: `"${supplierAboutToBeDeleted}" removed.`, variant: "destructive" });
-            uiStore.closeDeleteSupplierAlertDialog();
+        if (supplierToDeleteName) {
+            deleteSupplier(supplierToDeleteName);
+            toast({ title: "Supplier Deleted", description: `"${supplierToDeleteName}" removed.`, variant: "destructive" });
+            setIsDeleteSupplierAlertDialogOpen(false);
+            setSupplierToDeleteName(null);
         }
     };
 
@@ -185,14 +228,14 @@ export default function SettingsPage() {
                             <CardTitle>Item Categories</CardTitle>
                             <CardDescription>Manage categories for inventory items.</CardDescription>
                         </div>
-                        <Button onClick={() => uiStore.openCategoryFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
+                        <Button onClick={() => openCategoryFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
                     </CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
                         {categories.length > 0 ? categories.map((cat) => (
                             <div key={cat} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                                 <span>{cat}</span>
                                 <div className="space-x-1">
-                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => uiStore.openCategoryFormDialog('edit', cat)} aria-label={`Edit ${cat}`}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openCategoryFormDialog('edit', cat)} aria-label={`Edit ${cat}`}>
                                         <Edit className="h-4 w-4" />
                                     </Button>
                                     <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteCategoryConfirmation(cat)} aria-label={`Delete ${cat}`}>
@@ -211,14 +254,14 @@ export default function SettingsPage() {
                             <CardTitle>Item Units</CardTitle>
                             <CardDescription>Manage units of measurement for items.</CardDescription>
                         </div>
-                        <Button onClick={() => uiStore.openUnitFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
+                        <Button onClick={() => openUnitFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
                     </CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
                         {units.length > 0 ? units.map((unit) => (
                             <div key={unit} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                                 <span>{unit}</span>
                                  <div className="space-x-1">
-                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => uiStore.openUnitFormDialog('edit', unit)} aria-label={`Edit ${unit}`}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openUnitFormDialog('edit', unit)} aria-label={`Edit ${unit}`}>
                                         <Edit className="h-4 w-4" />
                                     </Button>
                                     <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteUnitConfirmation(unit)} aria-label={`Delete ${unit}`}>
@@ -237,14 +280,14 @@ export default function SettingsPage() {
                             <CardTitle>Suppliers</CardTitle>
                             <CardDescription>Manage list of suppliers.</CardDescription>
                         </div>
-                        <Button onClick={() => uiStore.openSupplierFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
+                        <Button onClick={() => openSupplierFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button>
                     </CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
                         {suppliers.length > 0 ? suppliers.map((sup) => (
                             <div key={sup} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                                 <span>{sup}</span>
                                 <div className="space-x-1">
-                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => uiStore.openSupplierFormDialog('edit', sup)} aria-label={`Edit ${sup}`}>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openSupplierFormDialog('edit', sup)} aria-label={`Edit ${sup}`}>
                                         <Edit className="h-4 w-4" />
                                     </Button>
                                     <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteSupplierConfirmation(sup)} aria-label={`Delete ${sup}`}>
@@ -258,12 +301,12 @@ export default function SettingsPage() {
             </div>
 
             {/* Category Dialog */}
-            <Dialog open={uiStore.isCategoryFormDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openCategoryFormDialog(uiStore.categoryFormDialogMode, uiStore.editingCategoryName || undefined) : uiStore.closeCategoryFormDialog()}>
+            <Dialog open={isCategoryFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) closeCategoryFormDialog(); else setIsCategoryFormDialogOpen(true);}}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{uiStore.categoryFormDialogMode === 'add' ? 'Add New Category' : 'Edit Category'}</DialogTitle>
+                        <DialogTitle>{categoryFormDialogMode === 'add' ? 'Add New Category' : 'Edit Category'}</DialogTitle>
                         <DialogDescription>
-                            {uiStore.categoryFormDialogMode === 'add' ? "Enter the name for the new category." : `Update the name for "${uiStore.originalCategoryNameForEdit}".`}
+                            {categoryFormDialogMode === 'add' ? "Enter the name for the new category." : `Update the name for "${originalCategoryNameForEdit}".`}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
@@ -271,19 +314,19 @@ export default function SettingsPage() {
                         <Input id="category-name" value={currentCategoryName} onChange={(e) => setCurrentCategoryName(e.target.value)} placeholder="e.g., Stationery" />
                     </div>
                     <DialogFooter>
-                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-                        <Button onClick={handleCategorySubmit}>{uiStore.categoryFormDialogMode === 'add' ? 'Add Category' : 'Save Changes'}</Button>
+                        <DialogClose asChild><Button variant="outline" onClick={closeCategoryFormDialog}>Cancel</Button></DialogClose>
+                        <Button onClick={handleCategorySubmit}>{categoryFormDialogMode === 'add' ? 'Add Category' : 'Save Changes'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
             {/* Unit Dialog */}
-            <Dialog open={uiStore.isUnitFormDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openUnitFormDialog(uiStore.unitFormDialogMode, uiStore.editingUnitName || undefined) : uiStore.closeUnitFormDialog()}>
+            <Dialog open={isUnitFormDialogOpen} onOpenChange={(isOpen) => {if(!isOpen) closeUnitFormDialog(); else setIsUnitFormDialogOpen(true);}}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{uiStore.unitFormDialogMode === 'add' ? 'Add New Unit' : 'Edit Unit'}</DialogTitle>
+                        <DialogTitle>{unitFormDialogMode === 'add' ? 'Add New Unit' : 'Edit Unit'}</DialogTitle>
                         <DialogDescription>
-                            {uiStore.unitFormDialogMode === 'add' ? "Enter the name for the new unit." : `Update the name for "${uiStore.originalUnitNameForEdit}".`}
+                            {unitFormDialogMode === 'add' ? "Enter the name for the new unit." : `Update the name for "${originalUnitNameForEdit}".`}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
@@ -291,19 +334,19 @@ export default function SettingsPage() {
                         <Input id="unit-name" value={currentUnitName} onChange={(e) => setCurrentUnitName(e.target.value)} placeholder="e.g., Packets, Boxes" />
                     </div>
                     <DialogFooter>
-                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-                        <Button onClick={handleUnitSubmit}>{uiStore.unitFormDialogMode === 'add' ? 'Add Unit' : 'Save Changes'}</Button>
+                        <DialogClose asChild><Button variant="outline" onClick={closeUnitFormDialog}>Cancel</Button></DialogClose>
+                        <Button onClick={handleUnitSubmit}>{unitFormDialogMode === 'add' ? 'Add Unit' : 'Save Changes'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
             {/* Supplier Dialog */}
-             <Dialog open={uiStore.isSupplierFormDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openSupplierFormDialog(uiStore.supplierFormDialogMode, uiStore.editingSupplierName || undefined) : uiStore.closeSupplierFormDialog()}>
+             <Dialog open={isSupplierFormDialogOpen} onOpenChange={(isOpen) => {if(!isOpen) closeSupplierFormDialog(); else setIsSupplierFormDialogOpen(true);}}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{uiStore.supplierFormDialogMode === 'add' ? 'Add New Supplier' : 'Edit Supplier'}</DialogTitle>
+                        <DialogTitle>{supplierFormDialogMode === 'add' ? 'Add New Supplier' : 'Edit Supplier'}</DialogTitle>
                         <DialogDescription>
-                            {uiStore.supplierFormDialogMode === 'add' ? "Enter the name for the new supplier." : `Update the name for "${uiStore.originalSupplierNameForEdit}".`}
+                            {supplierFormDialogMode === 'add' ? "Enter the name for the new supplier." : `Update the name for "${originalSupplierNameForEdit}".`}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
@@ -311,25 +354,25 @@ export default function SettingsPage() {
                         <Input id="supplier-name" value={currentSupplierName} onChange={(e) => setCurrentSupplierName(e.target.value)} placeholder="e.g., School Supplies Co." />
                     </div>
                     <DialogFooter>
-                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-                        <Button onClick={handleSupplierSubmit}>{uiStore.supplierFormDialogMode === 'add' ? 'Add Supplier' : 'Save Changes'}</Button>
+                        <DialogClose asChild><Button variant="outline" onClick={closeSupplierFormDialog}>Cancel</Button></DialogClose>
+                        <Button onClick={handleSupplierSubmit}>{supplierFormDialogMode === 'add' ? 'Add Supplier' : 'Save Changes'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
 
             {/* AlertDialogs for Deletions */}
-            {categoryAboutToBeDeleted && (
-                <AlertDialog open={uiStore.isDeleteCategoryAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteCategoryAlertDialog(uiStore.categoryToDeleteName!) : uiStore.closeDeleteCategoryAlertDialog()}>
+            {categoryToDeleteName && (
+                <AlertDialog open={isDeleteCategoryAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteCategoryAlertDialogOpen(isOpen); if(!isOpen) setCategoryToDeleteName(null);}}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Deleting category "{categoryAboutToBeDeleted}" might affect existing items. This action cannot be undone.
+                            Deleting category "{categoryToDeleteName}" might affect existing items. This action cannot be undone.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                        <AlertDialogCancel onClick={() => uiStore.closeDeleteCategoryAlertDialog()}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel onClick={() => {setIsDeleteCategoryAlertDialogOpen(false); setCategoryToDeleteName(null);}}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={executeDeleteCategory} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                             Delete
                         </AlertDialogAction>
@@ -337,17 +380,17 @@ export default function SettingsPage() {
                     </AlertDialogContent>
                 </AlertDialog>
             )}
-            {unitAboutToBeDeleted && (
-                <AlertDialog open={uiStore.isDeleteUnitAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteUnitAlertDialog(uiStore.unitToDeleteName!) : uiStore.closeDeleteUnitAlertDialog()}>
+            {unitToDeleteName && (
+                <AlertDialog open={isDeleteUnitAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteUnitAlertDialogOpen(isOpen); if(!isOpen) setUnitToDeleteName(null);}}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Deleting unit "{unitAboutToBeDeleted}" might affect existing items. This action cannot be undone.
+                            Deleting unit "{unitToDeleteName}" might affect existing items. This action cannot be undone.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                        <AlertDialogCancel onClick={() => uiStore.closeDeleteUnitAlertDialog()}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel onClick={() => {setIsDeleteUnitAlertDialogOpen(false); setUnitToDeleteName(null);}}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={executeDeleteUnit} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                             Delete
                         </AlertDialogAction>
@@ -355,17 +398,17 @@ export default function SettingsPage() {
                     </AlertDialogContent>
                 </AlertDialog>
             )}
-            {supplierAboutToBeDeleted && (
-                 <AlertDialog open={uiStore.isDeleteSupplierAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteSupplierAlertDialog(uiStore.supplierToDeleteName!) : uiStore.closeDeleteSupplierAlertDialog()}>
+            {supplierToDeleteName && (
+                 <AlertDialog open={isDeleteSupplierAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteSupplierAlertDialogOpen(isOpen); if(!isOpen) setSupplierToDeleteName(null);}}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Deleting supplier "{supplierAboutToBeDeleted}" might affect purchase order records. This action cannot be undone.
+                            Deleting supplier "{supplierToDeleteName}" might affect purchase order records. This action cannot be undone.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                        <AlertDialogCancel onClick={() => uiStore.closeDeleteSupplierAlertDialog()}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel onClick={() => {setIsDeleteSupplierAlertDialogOpen(false); setSupplierToDeleteName(null);}}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={executeDeleteSupplier} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                             Delete
                         </AlertDialogAction>

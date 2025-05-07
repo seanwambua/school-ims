@@ -36,51 +36,74 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore, useUIStore } from '@/lib/store';
+import { useSettingsStore } from '@/lib/store';
 import type { Grade } from '@/lib/types';
+
+type DialogMode = 'add' | 'edit';
 
 export default function GradesSettingsPage() {
     const { toast } = useToast();
     const { grades, addGrade, updateGrade, deleteGrade, getGradeById } = useSettingsStore();
-    const uiStore = useUIStore();
 
     const [gradeName, setGradeName] = React.useState('');
+
+    // Local state for dialogs and alerts
+    const [isGradeFormDialogOpen, setIsGradeFormDialogOpen] = React.useState(false);
+    const [editingGradeId, setEditingGradeId] = React.useState<string | null>(null);
+    const [gradeFormDialogMode, setGradeFormDialogMode] = React.useState<DialogMode>('add');
+
+    const [isDeleteGradeAlertDialogOpen, setIsDeleteGradeAlertDialogOpen] = React.useState(false);
+    const [gradeToDeleteId, setGradeToDeleteId] = React.useState<string | null>(null);
     
-    const gradeToEdit = uiStore.editingGradeId ? getGradeById(uiStore.editingGradeId) : null;
-    const gradeAboutToBeDeleted = uiStore.gradeToDeleteId ? getGradeById(uiStore.gradeToDeleteId) : null;
+    const gradeToEdit = editingGradeId ? getGradeById(editingGradeId) : null;
+    const gradeAboutToBeDeleted = gradeToDeleteId ? getGradeById(gradeToDeleteId) : null;
 
     React.useEffect(() => {
-        if (gradeToEdit && uiStore.gradeFormDialogMode === 'edit') {
+        if (gradeToEdit && gradeFormDialogMode === 'edit') {
             setGradeName(gradeToEdit.name);
         } else {
-            setGradeName(''); // Reset for 'add' mode or if no grade is being edited
+            setGradeName(''); 
         }
-    }, [gradeToEdit, uiStore.gradeFormDialogMode]);
+    }, [gradeToEdit, gradeFormDialogMode]);
+
+    const openGradeFormDialog = (mode: DialogMode, currentGradeId?: string) => {
+        setGradeFormDialogMode(mode);
+        setEditingGradeId(currentGradeId || null);
+        setIsGradeFormDialogOpen(true);
+    };
+
+    const closeGradeFormDialog = () => {
+        setIsGradeFormDialogOpen(false);
+        setEditingGradeId(null);
+        setGradeName('');
+    };
 
     const handleGradeDialogSubmit = () => {
         if (!gradeName.trim()) {
             toast({ title: "Invalid Input", description: "Grade name cannot be empty.", variant: "destructive" });
             return;
         }
-        if (uiStore.gradeFormDialogMode === 'edit' && gradeToEdit) {
+        if (gradeFormDialogMode === 'edit' && gradeToEdit) {
             updateGrade({ ...gradeToEdit, name: gradeName.trim() });
             toast({ title: "Grade Updated", description: `"${gradeName.trim()}" updated.` });
         } else {
             addGrade({ name: gradeName.trim() });
             toast({ title: "Grade Added", description: `"${gradeName.trim()}" added.` });
         }
-        uiStore.closeGradeFormDialog();
+        closeGradeFormDialog();
     };
 
-    const handleDeleteGradeConfirmation = (gradeId: string) => {
-        uiStore.openDeleteGradeAlertDialog(gradeId);
+    const handleDeleteGradeConfirmation = (currentGradeId: string) => {
+        setGradeToDeleteId(currentGradeId);
+        setIsDeleteGradeAlertDialogOpen(true);
     };
 
     const executeDeleteGrade = () => {
         if (gradeAboutToBeDeleted) {
             deleteGrade(gradeAboutToBeDeleted.id);
             toast({ title: "Grade/Class Deleted", description: `"${gradeAboutToBeDeleted.name}" removed.`, variant: "destructive" });
-            uiStore.closeDeleteGradeAlertDialog();
+            setIsDeleteGradeAlertDialogOpen(false);
+            setGradeToDeleteId(null);
         }
     };
 
@@ -102,7 +125,7 @@ export default function GradesSettingsPage() {
                         <CardTitle>Grade/Class List</CardTitle>
                         <CardDescription>Add, edit, or remove grades or classes.</CardDescription>
                     </div>
-                     <Button onClick={() => uiStore.openGradeFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
+                     <Button onClick={() => openGradeFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
                 </CardHeader>
                 <CardContent>
                     <div className="max-h-[60vh] overflow-y-auto">
@@ -119,7 +142,7 @@ export default function GradesSettingsPage() {
                                         <TableRow key={g.id}>
                                             <TableCell className="font-medium">{g.name}</TableCell>
                                             <TableCell className="text-right space-x-1">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => uiStore.openGradeFormDialog('edit', g.id)} aria-label={`Edit ${g.name}`}>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openGradeFormDialog('edit', g.id)} aria-label={`Edit ${g.name}`}>
                                                     <Edit className="h-4 w-4" />
                                                 </Button>
                                                 <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}>
@@ -137,12 +160,12 @@ export default function GradesSettingsPage() {
                 </CardContent>
             </Card>
 
-            <Dialog open={uiStore.isGradeFormDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openGradeFormDialog(uiStore.gradeFormDialogMode, uiStore.editingGradeId || undefined) : uiStore.closeGradeFormDialog()}>
+            <Dialog open={isGradeFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) closeGradeFormDialog(); else setIsGradeFormDialogOpen(true);}}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{uiStore.gradeFormDialogMode === 'edit' ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle>
+                        <DialogTitle>{gradeFormDialogMode === 'edit' ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle>
                         <DialogDescription>
-                             {uiStore.gradeFormDialogMode === 'edit' && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}
+                             {gradeFormDialogMode === 'edit' && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
@@ -152,14 +175,14 @@ export default function GradesSettingsPage() {
                         </div>
                     </div>
                     <DialogFooter>
-                        <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-                        <Button onClick={handleGradeDialogSubmit}>{uiStore.gradeFormDialogMode === 'edit' ? 'Save Changes' : 'Add Grade'}</Button>
+                        <DialogClose asChild><Button variant="outline" onClick={closeGradeFormDialog}>Cancel</Button></DialogClose>
+                        <Button onClick={handleGradeDialogSubmit}>{gradeFormDialogMode === 'edit' ? 'Save Changes' : 'Add Grade'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
             {gradeAboutToBeDeleted && (
-                <AlertDialog open={uiStore.isDeleteGradeAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteGradeAlertDialog(uiStore.gradeToDeleteId!) : uiStore.closeDeleteGradeAlertDialog()}>
+                <AlertDialog open={isDeleteGradeAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteGradeAlertDialogOpen(isOpen); if(!isOpen) setGradeToDeleteId(null);}}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
@@ -168,7 +191,7 @@ export default function GradesSettingsPage() {
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel onClick={() => uiStore.closeDeleteGradeAlertDialog()}>Cancel</AlertDialogCancel>
+                            <AlertDialogCancel onClick={() => {setIsDeleteGradeAlertDialogOpen(false); setGradeToDeleteId(null);}}>Cancel</AlertDialogCancel>
                             <AlertDialogAction onClick={executeDeleteGrade} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                                 Delete
                             </AlertDialogAction>

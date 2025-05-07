@@ -25,7 +25,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { usePurchaseOrderStore, useInventoryStore, useUIStore } from '@/lib/store';
+import { usePurchaseOrderStore, useInventoryStore } from '@/lib/store';
 import type { PurchaseOrder, PurchaseOrderStatus } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -46,19 +46,22 @@ const ITEMS_PER_PAGE = 10;
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById } = usePurchaseOrderStore();
-    const { updateItem: updateInventoryItem, getItemById: getInventoryItemById } = useInventoryStore(); // Renamed getItemById to avoid conflict
-    const uiStore = useUIStore();
-
+    const { updateItem: updateInventoryItem, getItemById: getInventoryItemById } = useInventoryStore(); 
+    
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<PurchaseOrderStatus | 'all'>('all');
     const [isClient, setIsClient] = React.useState(false);
 
+    // Local state for delete PO alert dialog
+    const [isDeletePurchaseOrderAlertDialogOpen, setIsDeletePurchaseOrderAlertDialogOpen] = React.useState(false);
+    const [purchaseOrderToDeleteId, setPurchaseOrderToDeleteId] = React.useState<string | null>(null);
+
     React.useEffect(() => {
       setIsClient(true);
     }, []);
     
-    const poAboutToBeDeleted = uiStore.purchaseOrderToDeleteId ? getPurchaseOrderById(uiStore.purchaseOrderToDeleteId) : null;
+    const poAboutToBeDeleted = purchaseOrderToDeleteId ? getPurchaseOrderById(purchaseOrderToDeleteId) : null;
 
 
     const filteredPOs = React.useMemo(() => {
@@ -144,14 +147,16 @@ export default function PurchaseOrdersPage() {
     };
 
     const handleDeleteDraftConfirmation = (poId: string) => {
-        uiStore.openDeletePurchaseOrderAlertDialog(poId);
+        setPurchaseOrderToDeleteId(poId);
+        setIsDeletePurchaseOrderAlertDialogOpen(true);
     };
 
     const executeDeleteDraft = () => {
         if (poAboutToBeDeleted) {
             deletePurchaseOrder(poAboutToBeDeleted.id);
             toast({title: "Draft Deleted", description: `PO Draft ${poAboutToBeDeleted.poNumber} has been deleted.`});
-            uiStore.closeDeletePurchaseOrderAlertDialog();
+            setIsDeletePurchaseOrderAlertDialogOpen(false);
+            setPurchaseOrderToDeleteId(null);
         }
     };
 
@@ -329,7 +334,7 @@ export default function PurchaseOrdersPage() {
                 </CardContent>
             </Card>
             {poAboutToBeDeleted && (
-                 <AlertDialog open={uiStore.isDeletePurchaseOrderAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeletePurchaseOrderAlertDialog(uiStore.purchaseOrderToDeleteId!) : uiStore.closeDeletePurchaseOrderAlertDialog()}>
+                 <AlertDialog open={isDeletePurchaseOrderAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeletePurchaseOrderAlertDialogOpen(isOpen); if (!isOpen) setPurchaseOrderToDeleteId(null);}}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
@@ -338,7 +343,7 @@ export default function PurchaseOrdersPage() {
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                        <AlertDialogCancel onClick={() => uiStore.closeDeletePurchaseOrderAlertDialog()}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel onClick={() => {setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null);}}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={executeDeleteDraft} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                             Delete
                         </AlertDialogAction>

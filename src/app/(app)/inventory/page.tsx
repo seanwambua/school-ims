@@ -48,7 +48,7 @@ import {
 import { Form } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm, itemFormSchema, type ItemFormValues } from '@/components/item-form';
-import { useInventoryStore, useSettingsStore, useUIStore } from '@/lib/store';
+import { useInventoryStore, useSettingsStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -57,24 +57,32 @@ const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addItem, updateItem, deleteItem, addLocation, deleteLocation, updateLocation, getLocationById, getItemById } = useInventoryStore();
+  const { items, locations, addItem, updateItem, addLocation, deleteLocation, updateLocation, getLocationById, getItemById } = useInventoryStore();
   const { categories, units } = useSettingsStore();
-  const uiStore = useUIStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isClient, setIsClient] = React.useState(false);
+
+  // Local state for dialogs and alerts
+  const [isAddItemDialogOpen, setIsAddItemDialogOpen] = React.useState(false);
+  const [isEditItemDialogOpen, setIsEditItemDialogOpen] = React.useState(false);
+  const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
+  
+  const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
+  const [isEditLocationDialogOpen, setIsEditLocationDialogOpen] = React.useState(false);
+  const [editingLocationId, setEditingLocationId] = React.useState<string | null>(null);
+  
+  const [isDeleteLocationAlertDialogOpen, setIsDeleteLocationAlertDialogOpen] = React.useState(false);
+  const [locationToDeleteId, setLocationToDeleteId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setIsClient(true);
   }, []);
 
-
-  // Local state for form inputs not directly tied to dialog open state
   const [newLocationName, setNewLocationName] = React.useState('');
   const [newLocationDesc, setNewLocationDesc] = React.useState('');
   const [editLocationName, setEditLocationName] = React.useState('');
   const [editLocationDesc, setEditLocationDesc] = React.useState('');
-
 
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
@@ -94,13 +102,12 @@ export default function InventoryPage() {
     resolver: zodResolver(itemFormSchema),
   });
 
-  const itemToEdit = uiStore.editingItemId ? getItemById(uiStore.editingItemId) : null;
-  const locationToEdit = uiStore.editingLocationId ? getLocationById(uiStore.editingLocationId) : null;
-  const locationAboutToBeDeleted = uiStore.locationToDeleteId ? getLocationById(uiStore.locationToDeleteId) : null;
-
+  const itemToEdit = editingItemId ? getItemById(editingItemId) : null;
+  const locationToEdit = editingLocationId ? getLocationById(editingLocationId) : null;
+  const locationAboutToBeDeleted = locationToDeleteId ? getLocationById(locationToDeleteId) : null;
 
   React.useEffect(() => {
-    if (itemToEdit && uiStore.isEditItemDialogOpen) {
+    if (itemToEdit && isEditItemDialogOpen) {
       editItemForm.reset({
         name: itemToEdit.name,
         description: itemToEdit.description || "",
@@ -112,19 +119,18 @@ export default function InventoryPage() {
         supplier: itemToEdit.supplier || "",
       });
     }
-  }, [itemToEdit, uiStore.isEditItemDialogOpen, editItemForm]);
+  }, [itemToEdit, isEditItemDialogOpen, editItemForm]);
 
   React.useEffect(() => {
-    if (locationToEdit && uiStore.isEditLocationDialogOpen) {
+    if (locationToEdit && isEditLocationDialogOpen) {
         setEditLocationName(locationToEdit.name);
         setEditLocationDesc(locationToEdit.description || '');
     }
-  }, [locationToEdit, uiStore.isEditLocationDialogOpen]);
-
+  }, [locationToEdit, isEditLocationDialogOpen]);
 
   const handleOpenAddItemDialog = () => {
     addItemForm.reset();
-    uiStore.openAddItemDialog();
+    setIsAddItemDialogOpen(true);
   };
 
   const handleAddItemSubmit = (values: ItemFormValues) => {
@@ -134,7 +140,7 @@ export default function InventoryPage() {
         title: "Item Added",
         description: `Successfully added "${values.name}" to inventory.`,
       });
-      uiStore.closeAddItemDialog();
+      setIsAddItemDialogOpen(false);
     } catch (error) {
       toast({
         title: "Error",
@@ -144,9 +150,11 @@ export default function InventoryPage() {
       console.error("Failed to add item:", error);
     }
   };
-
-  // onEditItem in InventoryItemsTable will call uiStore.openEditItemDialog(item.id)
-  // This function is passed to InventoryItemsTable
+  
+  const handleOpenEditItemDialog = (itemId: string) => {
+    setEditingItemId(itemId);
+    setIsEditItemDialogOpen(true);
+  };
 
   const handleEditItemSubmit = (values: ItemFormValues) => {
     if (!itemToEdit) {
@@ -162,7 +170,8 @@ export default function InventoryPage() {
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
-      uiStore.closeEditItemDialog();
+      setIsEditItemDialogOpen(false);
+      setEditingItemId(null);
     } catch (error) {
       toast({
         title: "Error",
@@ -182,23 +191,26 @@ export default function InventoryPage() {
     toast({ title: "Location Added", description: `"${newLocationName}" has been added.` });
     setNewLocationName('');
     setNewLocationDesc('');
-    uiStore.closeAddLocationDialog();
+    setIsAddLocationDialogOpen(false);
   };
 
   const handleDeleteLocationConfirmation = (locationId: string) => {
-    uiStore.openDeleteLocationAlertDialog(locationId);
+    setLocationToDeleteId(locationId);
+    setIsDeleteLocationAlertDialogOpen(true);
   };
 
   const executeDeleteLocation = () => {
     if (locationAboutToBeDeleted) {
       deleteLocation(locationAboutToBeDeleted.id);
       toast({ title: "Location Deleted", description: `"${locationAboutToBeDeleted.name}" has been removed.` });
-      uiStore.closeDeleteLocationAlertDialog();
+      setIsDeleteLocationAlertDialogOpen(false);
+      setLocationToDeleteId(null);
     }
   };
 
   const handleOpenEditLocationDialog = (locationId: string) => {
-     uiStore.openEditLocationDialog(locationId);
+     setEditingLocationId(locationId);
+     setIsEditLocationDialogOpen(true);
   };
 
   const handleUpdateLocation = () => {
@@ -209,7 +221,8 @@ export default function InventoryPage() {
     }
     updateLocation({ ...locationToEdit, name: editLocationName, description: editLocationDesc });
     toast({ title: "Location Updated", description: `"${editLocationName}" has been updated.` });
-    uiStore.closeEditLocationDialog();
+    setIsEditLocationDialogOpen(false);
+    setEditingLocationId(null);
   };
 
   const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
@@ -224,7 +237,7 @@ export default function InventoryPage() {
     <>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-3xl font-bold">Inventory</h1>
-         <Dialog open={uiStore.isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openAddItemDialog() : uiStore.closeAddItemDialog()}>
+         <Dialog open={isAddItemDialogOpen} onOpenChange={setIsAddItemDialogOpen}>
             <DialogTrigger asChild>
                 <Button onClick={handleOpenAddItemDialog}>
                     <PlusCircle className="mr-2 h-4 w-4" /> Add Item
@@ -264,7 +277,7 @@ export default function InventoryPage() {
             <CardDescription>List of all items currently in stock.</CardDescription>
         </CardHeader>
         <CardContent>
-            <InventoryItemsTable items={currentItems} onEditItem={uiStore.openEditItemDialog} />
+            <InventoryItemsTable items={currentItems} onEditItem={handleOpenEditItemDialog} />
             {isClient ? (
                 totalItemPages > 1 && (
                     <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
@@ -311,9 +324,9 @@ export default function InventoryPage() {
                     <CardTitle>Storage Locations</CardTitle>
                     <CardDescription>Manage where items are stored.</CardDescription>
                  </div>
-                 <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openAddLocationDialog() : uiStore.closeAddLocationDialog()}>
+                 <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
                     <DialogTrigger asChild>
-                        <Button size="sm" className="w-full sm:w-auto" onClick={() => { setNewLocationName(''); setNewLocationDesc(''); uiStore.openAddLocationDialog();}}>
+                        <Button size="sm" className="w-full sm:w-auto" onClick={() => { setNewLocationName(''); setNewLocationDesc(''); setIsAddLocationDialogOpen(true);}}>
                             <PlusCircle className="mr-2 h-4 w-4" /> Add Location
                         </Button>
                     </DialogTrigger>
@@ -412,7 +425,7 @@ export default function InventoryPage() {
             </CardContent>
        </Card>
 
-        <Dialog open={uiStore.isEditItemDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openEditItemDialog(uiStore.editingItemId!) : uiStore.closeEditItemDialog()}>
+        <Dialog open={isEditItemDialogOpen} onOpenChange={(isOpen) => { setIsEditItemDialogOpen(isOpen); if (!isOpen) setEditingItemId(null); }}>
             <DialogContent className="sm:max-w-2xl">
                  <DialogHeader>
                     <DialogTitle>Edit "{itemToEdit?.name}"</DialogTitle>
@@ -440,7 +453,7 @@ export default function InventoryPage() {
             </DialogContent>
         </Dialog>
 
-        <Dialog open={uiStore.isEditLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openEditLocationDialog(uiStore.editingLocationId!) : uiStore.closeEditLocationDialog()}>
+        <Dialog open={isEditLocationDialogOpen} onOpenChange={(isOpen) => { setIsEditLocationDialogOpen(isOpen); if (!isOpen) setEditingLocationId(null);}}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
                 <DialogTitle>Edit Location</DialogTitle>
@@ -474,7 +487,7 @@ export default function InventoryPage() {
                 </div>
                 <DialogFooter>
                   <DialogClose asChild>
-                    <Button type="button" variant="outline" onClick={() => uiStore.closeEditLocationDialog()}>Cancel</Button>
+                    <Button type="button" variant="outline" onClick={() => {setIsEditLocationDialogOpen(false); setEditingLocationId(null);}}>Cancel</Button>
                   </DialogClose>
                   <Button type="button" onClick={handleUpdateLocation}>Save Changes</Button>
                 </DialogFooter>
@@ -482,7 +495,7 @@ export default function InventoryPage() {
         </Dialog>
 
         {locationAboutToBeDeleted && (
-           <AlertDialog open={uiStore.isDeleteLocationAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteLocationAlertDialog(uiStore.locationToDeleteId!) : uiStore.closeDeleteLocationAlertDialog()}>
+           <AlertDialog open={isDeleteLocationAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteLocationAlertDialogOpen(isOpen); if(!isOpen) setLocationToDeleteId(null);}}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure?</AlertDialogTitle>
@@ -492,7 +505,7 @@ export default function InventoryPage() {
                     </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => uiStore.closeDeleteLocationAlertDialog()}>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
                     <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                         Delete
                     </AlertDialogAction>

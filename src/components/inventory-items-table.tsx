@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore, useUIStore } from '@/lib/store';
+import { useInventoryStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -43,18 +44,22 @@ interface InventoryItemsTableProps {
 
 export default function InventoryItemsTable({ items, onEditItem }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
-  const uiStore = useUIStore();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
+
+  // Local state for delete item alert dialog
+  const [isDeleteItemAlertDialogOpen, setIsDeleteItemAlertDialogOpen] = React.useState(false);
+  const [itemToDeleteId, setItemToDeleteId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setIsClient(true);
   }, []);
 
-  const itemAboutToBeDeleted = uiStore.itemToDeleteId ? getItemById(uiStore.itemToDeleteId) : null;
+  const itemAboutToBeDeleted = itemToDeleteId ? getItemById(itemToDeleteId) : null;
 
   const handleDeleteConfirmation = (itemId: string) => {
-    uiStore.openDeleteItemAlertDialog(itemId);
+    setItemToDeleteId(itemId);
+    setIsDeleteItemAlertDialogOpen(true);
   };
 
   const executeDeleteItem = () => {
@@ -64,7 +69,8 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
         title: "Item Deleted",
         description: `"${itemAboutToBeDeleted.name}" has been removed from inventory.`,
       });
-      uiStore.closeDeleteItemAlertDialog();
+      setIsDeleteItemAlertDialogOpen(false);
+      setItemToDeleteId(null);
     }
   };
 
@@ -87,28 +93,11 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
             </TableHeader>
             <TableBody>
               {!isClient ? (
-                // Render a consistent placeholder during SSR and initial client render
-                // This structure (single cell with colspan) matches the "No items found" case
-                // Or use skeleton rows for better UX if preferred, but this simple text is often enough for hydration
                 <TableRow>
                   <TableCell colSpan={9} className="h-24 text-center">
                     Loading inventory...
                   </TableCell>
                 </TableRow>
-                // Alternative: Skeleton rows (uncomment if preferred over simple text)
-                // Array(3).fill(null).map((_, index) => (
-                //   <TableRow key={`skeleton-row-${index}`}>
-                //     <TableCell><Skeleton className="h-5 w-32" /></TableCell>
-                //     <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24" /></TableCell>
-                //     <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-8" /></TableCell>
-                //     <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-12" /></TableCell>
-                //     <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20" /></TableCell>
-                //     <TableCell className="hidden xl:table-cell"><Skeleton className="h-5 w-10" /></TableCell>
-                //     <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20" /></TableCell>
-                //     <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
-                //     <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-sm" /></TableCell>
-                //   </TableRow>
-                // ))
               ) : items.length > 0 ? (
                 items.map((item) => (
                   <TableRow key={item.id}>
@@ -165,7 +154,7 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
           </Table>
       </div>
       {itemAboutToBeDeleted && (
-        <AlertDialog open={uiStore.isDeleteItemAlertDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openDeleteItemAlertDialog(uiStore.itemToDeleteId!) : uiStore.closeDeleteItemAlertDialog()}>
+        <AlertDialog open={isDeleteItemAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteItemAlertDialogOpen(isOpen); if(!isOpen) setItemToDeleteId(null);}}>
           <AlertDialogContent>
               <AlertDialogHeader>
               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
@@ -174,7 +163,7 @@ export default function InventoryItemsTable({ items, onEditItem }: InventoryItem
               </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => uiStore.closeDeleteItemAlertDialog()}>Cancel</AlertDialogCancel>
+              <AlertDialogCancel onClick={() => {setIsDeleteItemAlertDialogOpen(false); setItemToDeleteId(null);}}>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={executeDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                   Delete
               </AlertDialogAction>
