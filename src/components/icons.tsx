@@ -10,7 +10,7 @@ import {
   BarChart,
   Settings,
   ShoppingCart, // Added ShoppingCart
-  ListChecks, // Added ListChecks for Audit Log
+  // ListChecks, // ListChecks icon removed
   // Add other icons from lucide-react as needed
 } from "lucide-react";
 
@@ -43,9 +43,8 @@ export const Icons = {
   purchaseOrders: ShoppingCart, // Updated icon
   reports: BarChart,
   settings: Settings,
-  auditLog: ListChecks, // Added Audit Log icon
+  // auditLog: ListChecks, // Audit Log icon mapping removed
   // Add other icon mappings here
 };
 
 export type Icon = keyof typeof Icons;
-

@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react'; // Import LucideIcon type
 
 // Import specific icons used in the navigation
-import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings as SettingsIcon, ListChecks, Users, BookOpen } from 'lucide-react';
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings as SettingsIcon, Users, BookOpen } from 'lucide-react'; // Removed ListChecks
 
 // Map slugs to icons
 const iconMap: Record<string, LucideIcon> = {
@@ -36,7 +36,7 @@ const iconMap: Record<string, LucideIcon> = {
   '/purchase-orders': ShoppingCart,
   '/reports': BarChart,
   '/settings': SettingsIcon,
-  '/settings/audit-log': ListChecks,
+  // '/settings/audit-log': ListChecks, // Removed Audit Log icon mapping
   '/settings/staff': Users,
   '/settings/grades': BookOpen,
 };
@@ -130,4 +130,3 @@ export function VerticalNav() {
     </Sidebar>
   );
 }
-

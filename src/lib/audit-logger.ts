@@ -1,12 +1,12 @@
 
-import { useAuditLogStore } from '@/lib/store/audit-log-store';
-import type { AuditLogActionType, AuditLogStatus, AuditLogEntry } from '@/lib/types';
+import logger from '@/lib/logger'; // Import the Winston logger
+import type { AuditLogActionType, AuditLogStatus } from '@/lib/types';
 
 // Mock user for now, replace with actual user context when auth is implemented
 const MOCK_USER = "Admin User"; 
 
 /**
- * Logs an audit event to the audit log store.
+ * Logs an audit event using Winston.
  * @param action The type of action performed.
  * @param details A human-readable description of the event.
  * @param status The status of the action (success, failure, info, pending).
@@ -18,55 +18,41 @@ const MOCK_USER = "Admin User";
 export function logAuditEvent(
   action: AuditLogActionType,
   details: string,
-  status: AuditLogStatus = 'info', // Default to info if not specified as success/failure
+  status: AuditLogStatus = 'info',
   user: string = MOCK_USER,
   targetId?: string,
   previousState?: Record<string, any>,
   newState?: Record<string, any>
 ): void {
-  try {
-    const logData: Omit<AuditLogEntry, 'id' | 'timestamp'> = {
-      action,
-      details,
-      user,
-      status,
-      targetId,
-      previousState,
-      newState,
-    };
-    
-    // Ensure addLogEntry is called safely
-    const addLogFn = useAuditLogStore.getState().addLogEntry;
-    if (typeof addLogFn === 'function') {
-      addLogFn(logData);
-    } else {
-      console.error("Audit log function not available on the store.", logData);
-    }
+  const logMeta: Record<string, any> = {
+    action,
+    user,
+    targetId,
+    details, // Keep details directly in message for console, but also in meta for structured file log
+  };
 
-  } catch (error: any) {
-    console.error("Failed to log audit event:", error, { 
-      originalAction: action, 
-      originalDetails: details, 
-      originalStatus: status, 
-      originalUser: user,
-      errorMessage: error.message 
-    });
-    // Optionally, log this failure to an external monitoring service if critical
-    // For now, we try to log the failure to log, but very carefully to avoid loops
-    try {
-        const addLogFn = useAuditLogStore.getState().addLogEntry;
-        if (typeof addLogFn === 'function') {
-            addLogFn({
-                action: 'API_ERROR', // Or a new 'LOGGING_FAILURE' type
-                details: `Failed to log audit event: ${action} - ${details.substring(0,100)}. Error: ${error.message ? String(error.message).substring(0,100) : 'Unknown error'}`,
-                user: 'System',
-                status: 'failure',
-                targetId: 'audit-log-system',
-            });
-        }
-    } catch (nestedError) {
-        console.error("Double fault: Failed to log audit logging failure.", nestedError);
-    }
+  if (previousState && Object.keys(previousState).length > 0) {
+    logMeta.previousState = previousState;
+  }
+  if (newState && Object.keys(newState).length > 0) {
+    logMeta.newState = newState;
+  }
+
+  const message = `${details} (User: ${user}, Action: ${action}${targetId ? `, Target: ${targetId}` : ''})`;
+
+  switch (status) {
+    case 'success':
+      logger.info(message, logMeta);
+      break;
+    case 'failure':
+      logger.error(message, logMeta);
+      break;
+    case 'pending':
+      logger.warn(message, logMeta); // Winston uses 'warn' for pending-like states
+      break;
+    case 'info':
+    default:
+      logger.info(message, logMeta);
+      break;
   }
 }
-
