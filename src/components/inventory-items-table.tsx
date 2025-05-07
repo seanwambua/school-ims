@@ -92,6 +92,17 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
     }
   };
 
+  const isSelectAllIndeterminate = selectedItems.length > 0 && selectedItems.length < items.length;
+  const isSelectAllChecked = selectedItems.length === items.length && items.length > 0;
+
+  let selectAllCheckedState: boolean | 'indeterminate' = false;
+  if (isSelectAllIndeterminate) {
+    selectAllCheckedState = 'indeterminate';
+  } else if (isSelectAllChecked) {
+    selectAllCheckedState = true;
+  }
+
+
   return (
     <>
       <div className="overflow-x-auto">
@@ -100,8 +111,7 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
               <TableRow>
                 <TableHead padding="checkbox" className="w-[40px]">
                   <Checkbox
-                    checked={selectedItems.length === items.length && items.length > 0}
-                    indeterminate={selectedItems.length > 0 && selectedItems.length < items.length}
+                    checked={selectAllCheckedState}
                     onCheckedChange={(checked) => handleSelectAll(Boolean(checked))}
                     aria-label="Select all items on this page"
                   />
@@ -216,3 +226,4 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
     </>
   );
 }
+

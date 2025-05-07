@@ -126,6 +126,16 @@ export default function IssuancePage() {
         }
     };
 
+    const isSelectAllIssuesIndeterminate = selectedIssueIds.length > 0 && selectedIssueIds.length < currentIssues.length;
+    const isSelectAllIssuesChecked = selectedIssueIds.length === currentIssues.length && currentIssues.length > 0;
+
+    let selectAllIssuesCheckedState: boolean | 'indeterminate' = false;
+    if (isSelectAllIssuesIndeterminate) {
+        selectAllIssuesCheckedState = 'indeterminate';
+    } else if (isSelectAllIssuesChecked) {
+        selectAllIssuesCheckedState = true;
+    }
+
 
     return (
         <>
@@ -179,8 +189,7 @@ export default function IssuancePage() {
                                 <TableRow>
                                     <TableHead padding="checkbox" className="w-[40px]">
                                         <Checkbox
-                                            checked={selectedIssueIds.length === currentIssues.length && currentIssues.length > 0}
-                                            indeterminate={selectedIssueIds.length > 0 && selectedIssueIds.length < currentIssues.length}
+                                            checked={selectAllIssuesCheckedState}
                                             onCheckedChange={(checked) => handleSelectAllIssues(Boolean(checked))}
                                             aria-label="Select all issuance records on this page"
                                         />
@@ -334,3 +343,4 @@ export default function IssuancePage() {
         </>
     );
 }
+

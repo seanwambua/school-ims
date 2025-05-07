@@ -207,6 +207,16 @@ export default function PurchaseOrdersPage() {
         }
     };
 
+    const isSelectAllPOsIndeterminate = selectedPOIds.length > 0 && selectedPOIds.length < currentPOs.length;
+    const isSelectAllPOsChecked = selectedPOIds.length === currentPOs.length && currentPOs.length > 0;
+
+    let selectAllPOsCheckedState: boolean | 'indeterminate' = false;
+    if (isSelectAllPOsIndeterminate) {
+        selectAllPOsCheckedState = 'indeterminate';
+    } else if (isSelectAllPOsChecked) {
+        selectAllPOsCheckedState = true;
+    }
+
 
     return (
         <>
@@ -264,8 +274,7 @@ export default function PurchaseOrdersPage() {
                                 <TableRow>
                                     <TableHead padding="checkbox" className="w-[40px]">
                                         <Checkbox
-                                            checked={selectedPOIds.length === currentPOs.length && currentPOs.length > 0}
-                                            indeterminate={selectedPOIds.length > 0 && selectedPOIds.length < currentPOs.length}
+                                            checked={selectAllPOsCheckedState}
                                             onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))}
                                             aria-label="Select all purchase orders on this page"
                                         />
@@ -452,3 +461,4 @@ export default function PurchaseOrdersPage() {
         </>
     );
 }
+

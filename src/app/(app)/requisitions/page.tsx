@@ -166,6 +166,16 @@ export default function RequisitionsPage() {
         }
     };
     
+    const isSelectAllRequisitionsIndeterminate = selectedRequisitionIds.length > 0 && selectedRequisitionIds.length < currentRequisitions.length;
+    const isSelectAllRequisitionsChecked = selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0;
+
+    let selectAllRequisitionsCheckedState: boolean | 'indeterminate' = false;
+    if (isSelectAllRequisitionsIndeterminate) {
+        selectAllRequisitionsCheckedState = 'indeterminate';
+    } else if (isSelectAllRequisitionsChecked) {
+        selectAllRequisitionsCheckedState = true;
+    }
+
 
     return (
         <>
@@ -219,8 +229,7 @@ export default function RequisitionsPage() {
                                 <TableRow>
                                     <TableHead padding="checkbox" className="w-[40px]">
                                     <Checkbox
-                                        checked={selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0}
-                                        indeterminate={selectedRequisitionIds.length > 0 && selectedRequisitionIds.length < currentRequisitions.length}
+                                        checked={selectAllRequisitionsCheckedState}
                                         onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
                                         aria-label="Select all requisitions on this page"
                                     />
@@ -414,3 +423,4 @@ export default function RequisitionsPage() {
         </>
     );
 }
+

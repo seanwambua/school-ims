@@ -285,6 +285,16 @@ export default function InventoryPage() {
     }
   };
 
+  const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locations.length;
+  const isSelectAllLocationsChecked = selectedLocationIds.length === locations.length && locations.length > 0;
+  
+  let selectAllLocationsCheckedState: boolean | 'indeterminate' = false;
+  if (isSelectAllLocationsIndeterminate) {
+    selectAllLocationsCheckedState = 'indeterminate';
+  } else if (isSelectAllLocationsChecked) {
+    selectAllLocationsCheckedState = true;
+  }
+
 
   return (
     <>
@@ -456,8 +466,7 @@ export default function InventoryPage() {
                          <TableRow>
                             <TableHead padding="checkbox" className="w-[40px]">
                                 <Checkbox
-                                    checked={selectedLocationIds.length === locations.length && locations.length > 0}
-                                    indeterminate={selectedLocationIds.length > 0 && selectedLocationIds.length < locations.length}
+                                    checked={selectAllLocationsCheckedState}
                                     onCheckedChange={(checked) => handleSelectAllLocations(Boolean(checked))}
                                     aria-label="Select all locations"
                                 />
@@ -653,3 +662,4 @@ export default function InventoryPage() {
     </>
   );
 }
+
