@@ -92,13 +92,13 @@ export default function InventoryPage() {
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
       name: "",
-      description: "",
+      description: undefined,
       category: "",
       quantity: 0,
       unit: "",
       reorderPoint: 10,
-      location: "",
-      supplier: "",
+      location: undefined,
+      supplier: undefined,
     },
   });
 
@@ -123,13 +123,13 @@ export default function InventoryPage() {
     if (itemToEdit && isEditItemDialogOpen) {
       editItemForm.reset({
         name: itemToEdit.name,
-        description: itemToEdit.description || "",
+        description: itemToEdit.description,
         category: itemToEdit.category,
         quantity: itemToEdit.quantity,
         unit: itemToEdit.unit,
         reorderPoint: itemToEdit.reorderPoint,
-        location: itemToEdit.location || "",
-        supplier: itemToEdit.supplier || "",
+        location: itemToEdit.location,
+        supplier: itemToEdit.supplier,
       });
     }
   }, [itemToEdit, isEditItemDialogOpen, editItemForm]);

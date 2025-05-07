@@ -133,14 +133,14 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Storage Location</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value ?? ''} defaultValue={field.value ?? ''}>
+            <Select onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select a location (optional)" />
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                <SelectItem value="">None</SelectItem>
+                {/* <SelectItem value="">None</SelectItem> Removed to allow placeholder */}
                 {locations.map((loc) => (
                   <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                 ))}
