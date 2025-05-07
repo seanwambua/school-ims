@@ -1,6 +1,6 @@
 
 import { useAuditLogStore } from '@/lib/store/audit-log-store';
-import type { AuditLogActionType, AuditLogStatus } from '@/lib/types';
+import type { AuditLogActionType, AuditLogStatus, AuditLogEntry } from '@/lib/types';
 
 // Mock user for now, replace with actual user context when auth is implemented
 const MOCK_USER = "Admin User"; 
@@ -25,7 +25,7 @@ export function logAuditEvent(
   newState?: Record<string, any>
 ): void {
   try {
-    useAuditLogStore.getState().addLogEntry({
+    const logData: Omit<AuditLogEntry, 'id' | 'timestamp'> = {
       action,
       details,
       user,
@@ -33,9 +33,40 @@ export function logAuditEvent(
       targetId,
       previousState,
       newState,
+    };
+    
+    // Ensure addLogEntry is called safely
+    const addLogFn = useAuditLogStore.getState().addLogEntry;
+    if (typeof addLogFn === 'function') {
+      addLogFn(logData);
+    } else {
+      console.error("Audit log function not available on the store.", logData);
+    }
+
+  } catch (error: any) {
+    console.error("Failed to log audit event:", error, { 
+      originalAction: action, 
+      originalDetails: details, 
+      originalStatus: status, 
+      originalUser: user,
+      errorMessage: error.message 
     });
-  } catch (error) {
-    console.error("Failed to log audit event:", error, { action, details, status, user });
     // Optionally, log this failure to an external monitoring service if critical
+    // For now, we try to log the failure to log, but very carefully to avoid loops
+    try {
+        const addLogFn = useAuditLogStore.getState().addLogEntry;
+        if (typeof addLogFn === 'function') {
+            addLogFn({
+                action: 'API_ERROR', // Or a new 'LOGGING_FAILURE' type
+                details: `Failed to log audit event: ${action} - ${details.substring(0,100)}. Error: ${error.message ? String(error.message).substring(0,100) : 'Unknown error'}`,
+                user: 'System',
+                status: 'failure',
+                targetId: 'audit-log-system',
+            });
+        }
+    } catch (nestedError) {
+        console.error("Double fault: Failed to log audit logging failure.", nestedError);
+    }
   }
 }
+

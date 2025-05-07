@@ -18,10 +18,20 @@ import { useToast } from "@/hooks/use-toast";
 
 // Helper function to count issues by period
 const countIssuesByPeriod = (issues: Issue[], startDate: Date, endDate: Date): number => {
-  return issues.filter(issue => {
-    const issueDate = new Date(issue.dateIssued);
-    return issueDate >= startDate && issueDate <= endDate;
-  }).reduce((sum, issue) => sum + issue.quantityIssued, 0);
+  if (!Array.isArray(issues) || !(startDate instanceof Date) || !(endDate instanceof Date)) {
+    logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', 'Invalid input to countIssuesByPeriod.', 'failure');
+    return 0;
+  }
+  try {
+    return issues.filter(issue => {
+      if (!issue || !(issue.dateIssued instanceof Date)) return false;
+      const issueDate = new Date(issue.dateIssued);
+      return issueDate >= startDate && issueDate <= endDate;
+    }).reduce((sum, issue) => sum + (issue.quantityIssued || 0), 0);
+  } catch(e: any) {
+    logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error in countIssuesByPeriod: ${e.message}`, 'failure');
+    return 0;
+  }
 };
 
 
@@ -41,13 +51,13 @@ export default function DashboardPage() {
 
   const summaryData = React.useMemo(() => {
     try {
-      const lowStockItems = inventoryItems.filter(item => item.quantity <= item.reorderPoint).length;
-      const pendingRequisitions = requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
-      const pendingPOs = purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
+      const lowStockItems = inventoryItems.filter(item => item && typeof item.quantity === 'number' && typeof item.reorderPoint === 'number' && item.quantity <= item.reorderPoint).length;
+      const pendingRequisitions = requisitions.filter(req => req && (req.status === 'Pending' || req.status === 'Approved')).length;
+      const pendingPOs = purchaseOrders.filter(po => po && (po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered')).length;
       
       const today = new Date();
       const impromptuIssuesToday = issues.filter(issue => 
-        issue.type === 'Impromptu' && isSameDay(new Date(issue.dateIssued), today)
+        issue && issue.type === 'Impromptu' && issue.dateIssued && isSameDay(new Date(issue.dateIssued), today)
       ).length;
 
       return {
@@ -58,8 +68,8 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
       console.error("Error calculating summary data:", error);
-      logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure');
-      toast({ title: "Dashboard Error", description: "Could not load summary data.", variant: "destructive"});
+      logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', 'System', undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length });
+      toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
       return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuIssuesToday: 0 }; // Fallback
     }
   }, [inventoryItems, requisitions, purchaseOrders, issues, toast]);
@@ -68,6 +78,9 @@ export default function DashboardPage() {
     try {
       const now = new Date();
       const currentYear = now.getFullYear();
+      if (!Array.isArray(issues)) {
+        throw new Error("Issues data is not an array.");
+      }
       return {
         term: [
           { period: `Term 1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
@@ -91,8 +104,8 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
         console.error("Error calculating issuance data:", error);
-        logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure');
-        toast({ title: "Chart Error", description: "Could not load issuance history data.", variant: "destructive"});
+        logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure', 'System', undefined, { issuesCount: issues?.length });
+        toast({ title: "Chart Error", description: "Could not load issuance history data. Please try refreshing.", variant: "destructive"});
         return { term: [], quarterly: [], halfYearly: [], yearly: [] }; // Fallback
     }
   }, [issues, toast]);
@@ -101,36 +114,36 @@ export default function DashboardPage() {
   const recentActivities = React.useMemo(() => {
     try {
       const allActivities = [
-        ...inventoryItems.slice(0,2).map(item => ({
+        ...(inventoryItems || []).slice(0,2).map(item => ({
             id: `inv-${item.id}`,
             icon: PackageOpen,
             iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
             text: `Item '${item.name}' stock at ${item.quantity}.`,
-            time: new Date(item.lastUpdated).toLocaleDateString(), 
-            date: new Date(item.lastUpdated)
+            time: item.lastUpdated ? new Date(item.lastUpdated).toLocaleDateString() : 'N/A', 
+            date: item.lastUpdated ? new Date(item.lastUpdated) : new Date(0)
         })),
-        ...requisitions.slice(0,2).map(req => ({
+        ...(requisitions || []).slice(0,2).map(req => ({
             id: `req-${req.id}`,
             icon: FileText,
             iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300',
             text: `Requisition ${req.requisitionNumber} is ${req.status}.`,
-            time: new Date(req.dateRequested).toLocaleDateString(),
-            date: new Date(req.dateRequested)
+            time: req.dateRequested ? new Date(req.dateRequested).toLocaleDateString() : 'N/A',
+            date: req.dateRequested ? new Date(req.dateRequested) : new Date(0)
         })),
-        ...issues.slice(0,1).map(iss => ({
+        ...(issues || []).slice(0,1).map(iss => ({
             id: `iss-${iss.id}`,
             icon: Truck,
             iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
             text: `Item '${iss.itemName}' issued (${iss.quantityIssued} units) to ${iss.issuedTo.name}.`,
-            time: new Date(iss.dateIssued).toLocaleDateString(),
-            date: new Date(iss.dateIssued)
+            time: iss.dateIssued ? new Date(iss.dateIssued).toLocaleDateString() : 'N/A',
+            date: iss.dateIssued ? new Date(iss.dateIssued) : new Date(0)
         })),
       ];
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
       console.error("Error compiling recent activities:", error);
-      logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure');
-      toast({ title: "Activity Error", description: "Could not load recent activities.", variant: "destructive"});
+      logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure', 'System', undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length });
+      toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
       return []; // Fallback
     }
   }, [inventoryItems, requisitions, issues, toast]);
@@ -278,7 +291,11 @@ const ClientOnlyRecentActivity = () => {
           </CardHeader>
           <CardContent className="pl-2 pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
             {isClient ? (
-              <IssuanceHistoryChart data={issuanceData} />
+              Object.values(issuanceData).some(arr => arr.length > 0) ? (
+                 <IssuanceHistoryChart data={issuanceData} />
+              ) : (
+                <p className="text-center text-muted-foreground py-10">No issuance data available to display chart.</p>
+              )
             ) : (
               <Skeleton className="h-[250px] sm:h-[300px] w-full" />
             )}
