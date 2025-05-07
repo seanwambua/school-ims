@@ -7,6 +7,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { useRouter } from 'next/navigation';
+
 
 import { Button } from "@/components/ui/button";
 import {
@@ -35,11 +37,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-
-// Mock data for categories and locations (replace with actual data fetching)
-const categories = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture"];
-const locations = ["Main Store - Shelf A1", "Staff Room Cabinet", "Cleaning Closet", "IT Office", "Library"];
-const units = ["pieces", "boxes", "reams", "liters", "units", "sets"];
+import { useInventoryStore, useSettingsStore } from "@/lib/store";
 
 const formSchema = z.object({
   name: z.string().min(2, {
@@ -56,6 +54,11 @@ const formSchema = z.object({
 
 export default function AddInventoryItemPage() {
     const { toast } = useToast();
+    const router = useRouter();
+    const { addItem } = useInventoryStore();
+    const { categories, units } = useSettingsStore();
+    const { locations } = useInventoryStore(); // Locations are in inventory store
+
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
         defaultValues: {
@@ -64,26 +67,28 @@ export default function AddInventoryItemPage() {
         category: "",
         quantity: 0,
         unit: "",
-        reorderPoint: 10, // Default reorder point
+        reorderPoint: 10,
         location: "",
         supplier: "",
         },
     });
 
-    // TODO: Replace with actual submission logic (e.g., API call)
     function onSubmit(values: z.infer<typeof formSchema>) {
-        console.log("Submitting new item:", values);
-        // Simulate API call
-        setTimeout(() => {
+        try {
+            addItem(values);
             toast({
                 title: "Item Added",
                 description: `Successfully added "${values.name}" to inventory.`,
-                variant: "default", // Use default variant (can be customized)
             });
-            // Optionally redirect or reset form
-            // form.reset();
-            // router.push('/inventory');
-        }, 1000);
+            router.push('/inventory'); // Redirect after successful submission
+        } catch (error) {
+            toast({
+                title: "Error",
+                description: "Failed to add item. Please try again.",
+                variant: "destructive",
+            });
+            console.error("Failed to add item:", error);
+        }
     }
 
   return (
@@ -107,7 +112,6 @@ export default function AddInventoryItemPage() {
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Item Name */}
                 <FormField
                   control={form.control}
                   name="name"
@@ -122,7 +126,6 @@ export default function AddInventoryItemPage() {
                   )}
                 />
 
-                 {/* Category */}
                  <FormField
                     control={form.control}
                     name="category"
@@ -146,7 +149,6 @@ export default function AddInventoryItemPage() {
                     )}
                     />
 
-                {/* Quantity */}
                 <FormField
                   control={form.control}
                   name="quantity"
@@ -161,7 +163,6 @@ export default function AddInventoryItemPage() {
                   )}
                 />
 
-                 {/* Unit */}
                  <FormField
                     control={form.control}
                     name="unit"
@@ -185,7 +186,6 @@ export default function AddInventoryItemPage() {
                     )}
                     />
 
-                 {/* Reorder Point */}
                 <FormField
                   control={form.control}
                   name="reorderPoint"
@@ -203,7 +203,6 @@ export default function AddInventoryItemPage() {
                   )}
                 />
 
-                {/* Location */}
                  <FormField
                     control={form.control}
                     name="location"
@@ -218,7 +217,7 @@ export default function AddInventoryItemPage() {
                             </FormControl>
                             <SelectContent>
                             {locations.map((loc) => (
-                                <SelectItem key={loc} value={loc}>{loc}</SelectItem>
+                                <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                             ))}
                              <SelectItem value="N/A">Not Assigned</SelectItem>
                             </SelectContent>
@@ -228,8 +227,6 @@ export default function AddInventoryItemPage() {
                     )}
                     />
 
-
-                 {/* Supplier */}
                 <FormField
                   control={form.control}
                   name="supplier"
@@ -244,7 +241,6 @@ export default function AddInventoryItemPage() {
                   )}
                 />
 
-                {/* Description (spans both columns on medium screens) */}
                 <FormField
                   control={form.control}
                   name="description"
@@ -254,7 +250,7 @@ export default function AddInventoryItemPage() {
                       <FormControl>
                         <Textarea
                           placeholder="Add any relevant details (optional)"
-                          className="resize-y" // Allow vertical resize
+                          className="resize-y"
                           {...field}
                         />
                       </FormControl>
@@ -264,7 +260,6 @@ export default function AddInventoryItemPage() {
                 />
               </div>
 
-               {/* Submit Button */}
                 <div className="flex justify-end space-x-2 pt-4">
                     <Button type="button" variant="outline" asChild>
                         <Link href="/inventory">Cancel</Link>

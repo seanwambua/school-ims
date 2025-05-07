@@ -6,7 +6,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import Link from "next/link";
-import { ArrowLeft, PlusCircle, Trash2, DollarSign } from "lucide-react"; // Added DollarSign
+import { ArrowLeft, PlusCircle, Trash2, DollarSign } from "lucide-react";
+import { useRouter } from 'next/navigation';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -35,39 +36,34 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import type { Item } from '@/lib/types';
+import { useInventoryStore, useSettingsStore, usePurchaseOrderStore } from '@/lib/store';
+import type { Item, PurchaseOrderItem } from '@/lib/types';
 
-// Mock data (replace with actual data fetching)
-const mockItems: Pick<Item, 'id' | 'name' | 'unit'>[] = Array.from({ length: 20 }, (_, i) => ({
-  id: `item-${String(i + 1).padStart(3, '0')}`,
-  name: `Inventory Item ${i + 1}`,
-  unit: i % 2 === 0 ? 'pieces' : 'boxes',
-}));
-
-const mockSuppliers = ['Supplier A', 'Supplier B', 'Supplier C', 'Supplier D', 'New Supplier Inc.'];
-
-// Schema for a single item in the PO
 const purchaseOrderItemSchema = z.object({
   itemId: z.string().min(1, { message: "Please select an item." }),
   quantity: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
   unitPrice: z.coerce.number().min(0, { message: "Price cannot be negative." }).optional(),
 });
 
-// Schema for the main PO form
 const formSchema = z.object({
-  supplier: z.string().optional(), // Supplier can be optional initially
+  supplier: z.string().optional(),
   notes: z.string().optional(),
   items: z.array(purchaseOrderItemSchema).min(1, { message: "Please add at least one item to the order." }),
 });
 
 export default function NewPurchaseOrderPage() {
     const { toast } = useToast();
+    const router = useRouter();
+    const { items: inventoryItems } = useInventoryStore();
+    const { suppliers } = useSettingsStore();
+    const { addPurchaseOrder } = usePurchaseOrderStore();
+
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
         defaultValues: {
           supplier: "",
           notes: "",
-          items: [{ itemId: "", quantity: 1, unitPrice: undefined }], // Start with one item row
+          items: [{ itemId: "", quantity: 1, unitPrice: undefined }],
         },
     });
 
@@ -76,7 +72,6 @@ export default function NewPurchaseOrderPage() {
         name: "items",
     });
 
-     // Calculate total amount dynamically
      const watchedItems = form.watch('items');
      const totalAmount = React.useMemo(() => {
          return watchedItems.reduce((sum, item) => {
@@ -86,21 +81,37 @@ export default function NewPurchaseOrderPage() {
          }, 0);
      }, [watchedItems]);
 
-    // TODO: Replace with actual submission logic (e.g., API call to create PO draft)
     function onSubmit(values: z.infer<typeof formSchema>) {
-        console.log("Submitting new purchase order:", values);
-        // 1. Assign PO Number (server-side usually)
-        // 2. Save PO as Draft or Pending Approval
-        setTimeout(() => {
+        const orderItems: PurchaseOrderItem[] = values.items.map(item => {
+            const invItem = inventoryItems.find(i => i.id === item.itemId);
+            return {
+                itemId: item.itemId,
+                itemName: invItem?.name || "Unknown Item",
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+            };
+        });
+        
+        try {
+            addPurchaseOrder({
+                supplier: values.supplier,
+                notes: values.notes,
+                items: orderItems,
+                createdBy: "staff-current-user-mock", // Replace with actual user ID
+            });
             toast({
                 title: "Purchase Order Created",
                 description: "The new purchase order has been saved as a draft.",
-                variant: "default",
             });
-            // Optionally redirect or reset form
-            // form.reset();
-            // router.push('/purchase-orders');
-        }, 1000);
+            router.push('/purchase-orders');
+        } catch (error) {
+             toast({
+                title: "Error",
+                description: "Failed to create purchase order. Please try again.",
+                variant: "destructive",
+            });
+            console.error("Failed to create PO:", error);
+        }
     }
 
   return (
@@ -123,7 +134,6 @@ export default function NewPurchaseOrderPage() {
         <CardContent>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-              {/* Supplier Selection */}
                  <FormField
                     control={form.control}
                     name="supplier"
@@ -137,10 +147,9 @@ export default function NewPurchaseOrderPage() {
                             </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                            {mockSuppliers.map((supplier) => (
+                            {suppliers.map((supplier) => (
                                 <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
                             ))}
-                             {/* Option to add a new supplier could be here */}
                             </SelectContent>
                         </Select>
                          <FormDescription>You can add supplier details later if needed.</FormDescription>
@@ -149,7 +158,6 @@ export default function NewPurchaseOrderPage() {
                     )}
                     />
 
-                 {/* Notes */}
                 <FormField
                   control={form.control}
                   name="notes"
@@ -168,7 +176,6 @@ export default function NewPurchaseOrderPage() {
                   )}
                 />
 
-              {/* Ordered Items */}
               <div className="space-y-4">
                 <FormLabel className="text-base font-semibold">Items to Order *</FormLabel>
                  {form.formState.errors.items?.root && (
@@ -178,7 +185,6 @@ export default function NewPurchaseOrderPage() {
                  )}
                 {fields.map((field, index) => (
                   <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 items-end gap-4 p-4 border rounded-md bg-muted/30">
-                     {/* Item Selection */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.itemId`}
@@ -192,7 +198,7 @@ export default function NewPurchaseOrderPage() {
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {mockItems.map((item) => (
+                              {inventoryItems.map((item) => (
                                 <SelectItem key={item.id} value={item.id}>
                                   {item.name} ({item.unit})
                                 </SelectItem>
@@ -203,7 +209,6 @@ export default function NewPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                    {/* Quantity */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.quantity`}
@@ -217,7 +222,6 @@ export default function NewPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                     {/* Unit Price */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.unitPrice`}
@@ -232,9 +236,9 @@ export default function NewPurchaseOrderPage() {
                                   min="0"
                                   step="0.01"
                                   placeholder="0.00"
-                                  className="pl-8" // Add padding for the icon
+                                  className="pl-8"
                                   {...priceField}
-                                  value={priceField.value ?? ''} // Handle undefined initial value
+                                  value={priceField.value ?? ''}
                                   />
                               </FormControl>
                            </div>
@@ -242,7 +246,6 @@ export default function NewPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                    {/* Remove Button */}
                     <div className="sm:col-span-2 flex justify-end sm:justify-center">
                         <Button
                             type="button"
@@ -270,7 +273,6 @@ export default function NewPurchaseOrderPage() {
                 </Button>
               </div>
 
-              {/* Total Amount Display */}
               <div className="flex justify-end items-center pt-4 border-t">
                     <span className="text-sm text-muted-foreground mr-2">Estimated Total:</span>
                     <span className="text-lg font-semibold">
@@ -278,8 +280,6 @@ export default function NewPurchaseOrderPage() {
                     </span>
               </div>
 
-
-               {/* Submit Button */}
                 <div className="flex justify-end space-x-2 pt-4">
                     <Button type="button" variant="outline" asChild>
                         <Link href="/purchase-orders">Cancel</Link>
@@ -287,10 +287,6 @@ export default function NewPurchaseOrderPage() {
                     <Button type="submit" disabled={form.formState.isSubmitting}>
                         {form.formState.isSubmitting ? "Saving..." : "Save as Draft"}
                     </Button>
-                    {/* TODO: Add a "Submit for Approval" button */}
-                     {/* <Button type="submit" disabled={form.formState.isSubmitting} onClick={() => console.log("Submit for Approval")}>
-                        {form.formState.isSubmitting ? "Submitting..." : "Submit for Approval"}
-                    </Button> */}
                 </div>
             </form>
           </Form>

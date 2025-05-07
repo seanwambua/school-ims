@@ -5,7 +5,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck } from "lucide-react"; // Added Truck
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -25,47 +25,33 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { Requisition, RequisitionStatus } from "@/lib/types"; // Import Requisition type
-
-// Mock data for Requisitions
-const mockRequisitions: Requisition[] = Array.from({ length: 35 }, (_, i) => {
-    const statuses: RequisitionStatus[] = ['Pending', 'Approved', 'Issued', 'Rejected', 'Partially Issued'];
-    const status = statuses[i % statuses.length];
-    const requesterTypes: ('Teacher' | 'Staff' | 'Grade')[] = ['Teacher', 'Staff', 'Grade'];
-    const requesterType = requesterTypes[i % requesterTypes.length];
-    const requesterName = requesterType === 'Grade' ? `Grade ${i % 5 + 1}` : requesterType === 'Teacher' ? `Teacher ${String.fromCharCode(65 + i % 10)}` : `Staff Member ${i+1}`;
-
-    return {
-        id: `req-${String(i + 1).padStart(3, '0')}`,
-        requisitionNumber: `REQ-${String(i + 1).padStart(4, '0')}`,
-        requestedBy: {
-            id: `${requesterType.toLowerCase()}-${i+1}`,
-            name: requesterName,
-            type: requesterType,
-        },
-        dateRequested: new Date(Date.now() - Math.random() * 60 * 24 * 60 * 60 * 1000), // Random date in last 60 days
-        items: [ // Simplified items for mock data
-            { itemId: `item-${String(i % 10 + 1).padStart(3, '0')}`, itemName: `Item ${i % 10 + 1}`, quantityRequested: Math.floor(Math.random() * 50) + 5 },
-            ...(i % 3 === 0 ? [{ itemId: `item-${String(i % 10 + 2).padStart(3, '0')}`, itemName: `Item ${i % 10 + 2}`, quantityRequested: Math.floor(Math.random() * 20) + 1 }] : [])
-        ],
-        status: status,
-        dateApproved: status === 'Approved' || status === 'Issued' || status === 'Partially Issued' ? new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000) : undefined,
-        dateIssued: status === 'Issued' ? new Date(Date.now() - Math.random() * 15 * 24 * 60 * 60 * 1000) : undefined,
-        approvedBy: status === 'Approved' || status === 'Issued' || status === 'Partially Issued' ? 'staff-admin' : undefined,
-    };
-});
+import { useRequisitionStore } from '@/lib/store';
+import type { Requisition, RequisitionStatus } from "@/lib/types";
+import { useToast } from '@/hooks/use-toast';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 
 const ITEMS_PER_PAGE = 10;
 
 export default function RequisitionsPage() {
+    const { toast } = useToast();
+    const { requisitions, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<RequisitionStatus | 'all'>('all');
 
-    // Filtering logic
     const filteredRequisitions = React.useMemo(() => {
-        return mockRequisitions.filter(req => {
+        return requisitions.filter(req => {
             const matchesSearch = searchTerm === '' ||
                 req.requisitionNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
                 req.requestedBy.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -74,10 +60,9 @@ export default function RequisitionsPage() {
             const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
 
             return matchesSearch && matchesStatus;
-        });
-    }, [searchTerm, statusFilter]);
+        }).sort((a,b) => b.dateRequested.getTime() - a.dateRequested.getTime()); // Sort by most recent
+    }, [requisitions, searchTerm, statusFilter]);
 
-    // Pagination logic based on filtered data
     const totalPages = Math.ceil(filteredRequisitions.length / ITEMS_PER_PAGE);
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
     const endIndex = startIndex + ITEMS_PER_PAGE;
@@ -93,39 +78,52 @@ export default function RequisitionsPage() {
 
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         setSearchTerm(event.target.value);
-        setCurrentPage(1); // Reset page when search changes
+        setCurrentPage(1);
     };
 
      const handleStatusChange = (value: string) => {
         setStatusFilter(value as RequisitionStatus | 'all');
-        setCurrentPage(1); // Reset page when filter changes
+        setCurrentPage(1);
     };
 
     const getStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline'; // Consider a specific 'approved' variant if theme supports
-            case 'Issued': return 'default'; // Using primary color for completion
-            case 'Partially Issued': return 'outline'; // Similar to approved, maybe different color
+            case 'Approved': return 'outline';
+            case 'Issued': return 'default';
+            case 'Partially Issued': return 'outline';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
     };
 
-     // TODO: Implement View/Edit/Approve/Reject/Issue functionality (e.g., using Dialogs or separate pages)
+    const handleApprove = (reqId: string) => {
+        // In a real app, get adminId from auth context
+        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock');
+        toast({ title: "Requisition Approved", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} approved.`});
+    };
+    const handleReject = (reqId: string) => {
+        updateRequisitionStatus(reqId, 'Rejected');
+        toast({ title: "Requisition Rejected", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
+    };
+    const handleDelete = (reqId: string) => {
+        const reqToDelete = requisitions.find(r => r.id === reqId);
+        deleteRequisition(reqId);
+        toast({ title: "Requisition Deleted", description: `Requisition ${reqToDelete?.requisitionNumber} has been deleted.` });
+    };
+    // TODO: Implement View/Edit/Issue functionality
 
     return (
         <>
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
                 <h1 className="text-3xl font-bold">Requisitions</h1>
                 <Button asChild>
-                     <Link href="/requisitions/new"> {/* Assuming a new requisition page */}
+                     <Link href="/requisitions/new">
                         <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
                     </Link>
                 </Button>
             </div>
 
-            {/* Filters and Search */}
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
                 <Input
                     placeholder="Search by Req No, Requester, Item..."
@@ -146,11 +144,8 @@ export default function RequisitionsPage() {
                         <SelectItem value="Rejected">Rejected</SelectItem>
                     </SelectContent>
                 </Select>
-                {/* Add more filters like date range if needed */}
             </div>
 
-
-            {/* Requisitions Table */}
             <Card>
                 <CardHeader>
                     <CardTitle>Requisition List</CardTitle>
@@ -199,32 +194,52 @@ export default function RequisitionsPage() {
                                                         </DropdownMenuItem>
                                                         {req.status === 'Pending' && (
                                                             <>
-                                                               <DropdownMenuItem> {/* TODO: Implement edit */}
+                                                               {/* <DropdownMenuItem> // TODO: Implement edit
                                                                     <FileEdit className="mr-2 h-4 w-4" /> Edit
-                                                                </DropdownMenuItem>
+                                                                </DropdownMenuItem> */}
                                                                  <DropdownMenuSeparator />
-                                                                 <DropdownMenuItem className="text-green-600 focus:text-green-700 focus:bg-green-100"> {/* TODO: Implement approve */}
+                                                                 <DropdownMenuItem onClick={() => handleApprove(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100">
                                                                     <CheckCircle className="mr-2 h-4 w-4" /> Approve
                                                                  </DropdownMenuItem>
-                                                                 <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10"> {/* TODO: Implement reject */}
+                                                                 <DropdownMenuItem onClick={() => handleReject(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
                                                                      <XCircle className="mr-2 h-4 w-4" /> Reject
                                                                  </DropdownMenuItem>
                                                             </>
                                                         )}
-                                                         {req.status === 'Approved' && (
+                                                         {(req.status === 'Approved' || req.status === 'Partially Issued') && (
                                                             <>
                                                                <DropdownMenuSeparator />
-                                                                <DropdownMenuItem> {/* TODO: Link to issue page/modal */}
-                                                                    <Truck className="mr-2 h-4 w-4" /> Issue Items
+                                                                <DropdownMenuItem asChild>
+                                                                    <Link href={`/issuance/new?requisitionId=${req.id}`}> {/* Pass requisition ID for prefill */}
+                                                                        <Truck className="mr-2 h-4 w-4" /> Issue Items
+                                                                    </Link>
                                                                 </DropdownMenuItem>
                                                             </>
                                                         )}
                                                         {(req.status === 'Pending' || req.status === 'Rejected') && (
                                                           <>
                                                             <DropdownMenuSeparator />
-                                                            <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10"> {/* TODO: Implement delete */}
-                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                                            </DropdownMenuItem>
+                                                            <AlertDialog>
+                                                                <AlertDialogTrigger asChild>
+                                                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                                                                        <Trash2 className="mr-2 h-4 w-4" /> Delete
+                                                                    </DropdownMenuItem>
+                                                                </AlertDialogTrigger>
+                                                                <AlertDialogContent>
+                                                                    <AlertDialogHeader>
+                                                                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                                    <AlertDialogDescription>
+                                                                        This action cannot be undone. This will permanently delete requisition "{req.requisitionNumber}".
+                                                                    </AlertDialogDescription>
+                                                                    </AlertDialogHeader>
+                                                                    <AlertDialogFooter>
+                                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                                    <AlertDialogAction onClick={() => handleDelete(req.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                                                        Delete
+                                                                    </AlertDialogAction>
+                                                                    </AlertDialogFooter>
+                                                                </AlertDialogContent>
+                                                            </AlertDialog>
                                                           </>
                                                         )}
                                                     </DropdownMenuContent>
@@ -243,7 +258,6 @@ export default function RequisitionsPage() {
                         </Table>
                     </div>
 
-                     {/* Pagination Controls */}
                      {totalPages > 1 && (
                         <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                             <span className="text-sm text-muted-foreground mb-2 sm:mb-0">

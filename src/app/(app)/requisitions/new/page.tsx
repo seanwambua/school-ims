@@ -7,6 +7,7 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import Link from "next/link";
 import { ArrowLeft, PlusCircle, Trash2 } from "lucide-react";
+import { useRouter } from 'next/navigation';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -35,31 +36,13 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StaffMember, Grade } from '@/lib/types'; // Assuming these types exist
-
-// Mock data (replace with actual data fetching)
-const mockItems: Pick<Item, 'id' | 'name' | 'unit'>[] = Array.from({ length: 20 }, (_, i) => ({
-  id: `item-${String(i + 1).padStart(3, '0')}`,
-  name: `Inventory Item ${i + 1}`,
-  unit: i % 2 === 0 ? 'pieces' : 'boxes',
-}));
-
-const mockStaff: Pick<StaffMember, 'id' | 'name'>[] = Array.from({ length: 5 }, (_, i) => ({
-  id: `staff-${i+1}`,
-  name: `Staff Member ${i + 1}`,
-}));
-
-const mockGrades: Pick<Grade, 'id' | 'name'>[] = Array.from({ length: 8 }, (_, i) => ({
-    id: `grade-${i+1}`,
-    name: `Grade ${i + 1}${i % 2 === 0 ? 'A' : 'B'}`,
-}));
+import { useInventoryStore, useSettingsStore, useRequisitionStore } from '@/lib/store';
+import type { Item, StaffMember, Grade, RequisitionItem } from '@/lib/types';
 
 const requesterTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
-    // Add other types if needed
 ];
-
 
 const requisitionItemSchema = z.object({
   itemId: z.string().min(1, { message: "Please select an item." }),
@@ -75,13 +58,18 @@ const formSchema = z.object({
 
 export default function NewRequisitionPage() {
     const { toast } = useToast();
+    const router = useRouter();
+    const { items: inventoryItems } = useInventoryStore();
+    const { staffMembers, grades } = useSettingsStore();
+    const { addRequisition } = useRequisitionStore();
+
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
         defaultValues: {
           requesterType: "",
           requesterId: "",
           reason: "",
-          items: [{ itemId: "", quantityRequested: 1 }], // Start with one item row
+          items: [{ itemId: "", quantityRequested: 1 }],
         },
     });
 
@@ -92,20 +80,48 @@ export default function NewRequisitionPage() {
 
     const selectedRequesterType = form.watch("requesterType");
 
-    // TODO: Replace with actual submission logic (e.g., API call)
     function onSubmit(values: z.infer<typeof formSchema>) {
-        console.log("Submitting new requisition:", values);
-        // Simulate API call
-        setTimeout(() => {
+        const requestedBy = selectedRequesterType === 'Staff'
+            ? staffMembers.find(s => s.id === values.requesterId)
+            : grades.find(g => g.id === values.requesterId);
+
+        if (!requestedBy) {
+            toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
+            return;
+        }
+        
+        const requisitionItems: RequisitionItem[] = values.items.map(item => {
+            const invItem = inventoryItems.find(i => i.id === item.itemId);
+            return {
+                itemId: item.itemId,
+                itemName: invItem?.name || "Unknown Item",
+                quantityRequested: item.quantityRequested,
+            };
+        });
+
+        try {
+            addRequisition({
+                requestedBy: {
+                    id: requestedBy.id,
+                    name: requestedBy.name,
+                    type: selectedRequesterType as 'Staff' | 'Grade',
+                },
+                items: requisitionItems,
+                reason: values.reason,
+            });
             toast({
                 title: "Requisition Submitted",
                 description: "Your request has been successfully submitted for approval.",
-                variant: "default",
             });
-            // Optionally redirect or reset form
-            // form.reset();
-            // router.push('/requisitions');
-        }, 1000);
+            router.push('/requisitions');
+        } catch (error) {
+             toast({
+                title: "Error",
+                description: "Failed to submit requisition. Please try again.",
+                variant: "destructive",
+            });
+            console.error("Failed to submit requisition:", error);
+        }
     }
 
   return (
@@ -129,7 +145,6 @@ export default function NewRequisitionPage() {
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                 {/* Requester Type */}
                  <FormField
                     control={form.control}
                     name="requesterType"
@@ -138,7 +153,7 @@ export default function NewRequisitionPage() {
                         <FormLabel>Requesting For *</FormLabel>
                         <Select onValueChange={(value) => {
                             field.onChange(value);
-                            form.setValue('requesterId', ''); // Reset specific requester when type changes
+                            form.setValue('requesterId', '');
                         }} defaultValue={field.value}>
                             <FormControl>
                             <SelectTrigger>
@@ -156,7 +171,6 @@ export default function NewRequisitionPage() {
                     )}
                     />
 
-                 {/* Specific Requester */}
                  <FormField
                     control={form.control}
                     name="requesterId"
@@ -165,9 +179,8 @@ export default function NewRequisitionPage() {
                         <FormLabel>Specific {selectedRequesterType || 'Requester'} *</FormLabel>
                         <Select
                             onValueChange={field.onChange}
-                            defaultValue={field.value}
-                            disabled={!selectedRequesterType} // Disable until type is selected
-                            value={field.value} // Ensure value is controlled
+                            value={field.value}
+                            disabled={!selectedRequesterType}
                         >
                             <FormControl>
                             <SelectTrigger>
@@ -176,13 +189,12 @@ export default function NewRequisitionPage() {
                             </FormControl>
                             <SelectContent>
                                 {!selectedRequesterType && <SelectItem value="" disabled>Select type first</SelectItem>}
-                                {selectedRequesterType === 'Staff' && mockStaff.map((staff) => (
-                                    <SelectItem key={staff.id} value={staff.id}>{staff.name}</SelectItem>
+                                {selectedRequesterType === 'Staff' && staffMembers.map((staff) => (
+                                    <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
                                 ))}
-                                {selectedRequesterType === 'Grade' && mockGrades.map((grade) => (
+                                {selectedRequesterType === 'Grade' && grades.map((grade) => (
                                     <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                                 ))}
-                                {/* Add other types here */}
                             </SelectContent>
                         </Select>
                         <FormMessage />
@@ -191,7 +203,6 @@ export default function NewRequisitionPage() {
                     />
                 </div>
 
-                 {/* Reason */}
                 <FormField
                   control={form.control}
                   name="reason"
@@ -210,7 +221,6 @@ export default function NewRequisitionPage() {
                   )}
                 />
 
-              {/* Requested Items */}
               <div className="space-y-4">
                 <FormLabel className="text-base font-semibold">Requested Items *</FormLabel>
                  {form.formState.errors.items?.root && (
@@ -220,13 +230,12 @@ export default function NewRequisitionPage() {
                  )}
                 {fields.map((field, index) => (
                   <div key={field.id} className="flex flex-col sm:flex-row items-start sm:items-end gap-4 p-4 border rounded-md bg-muted/30">
-                     {/* Item Selection */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.itemId`}
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
-                          {index === 0 && <FormLabel>Item</FormLabel>} {/* Show label only for first row */}
+                          {index === 0 && <FormLabel>Item</FormLabel>}
                           <Select onValueChange={itemField.onChange} defaultValue={itemField.value}>
                             <FormControl>
                               <SelectTrigger>
@@ -234,9 +243,9 @@ export default function NewRequisitionPage() {
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {mockItems.map((item) => (
+                              {inventoryItems.map((item) => (
                                 <SelectItem key={item.id} value={item.id}>
-                                  {item.name} ({item.unit})
+                                  {item.name} ({item.unit}) - Stock: {item.quantity}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -245,7 +254,6 @@ export default function NewRequisitionPage() {
                         </FormItem>
                       )}
                     />
-                    {/* Quantity */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.quantityRequested`}
@@ -259,13 +267,12 @@ export default function NewRequisitionPage() {
                         </FormItem>
                       )}
                     />
-                    {/* Remove Button */}
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       onClick={() => remove(index)}
-                      disabled={fields.length <= 1} // Disable removing if only one item
+                      disabled={fields.length <= 1}
                       className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0"
                       aria-label="Remove item"
                     >
@@ -285,8 +292,6 @@ export default function NewRequisitionPage() {
                 </Button>
               </div>
 
-
-               {/* Submit Button */}
                 <div className="flex justify-end space-x-2 pt-4">
                     <Button type="button" variant="outline" asChild>
                         <Link href="/requisitions">Cancel</Link>

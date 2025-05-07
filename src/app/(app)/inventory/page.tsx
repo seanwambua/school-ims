@@ -1,7 +1,7 @@
 
-'use client'; // Add 'use client' because we need state for pagination
+'use client';
 
-import * as React from 'react'; // Import React
+import * as React from 'react';
 import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,11 +11,8 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Item, StorageLocation } from "@/lib/types";
-import InventoryItemsTable from '@/components/inventory-items-table'; // Import the new component
 import {
   Table,
   TableBody,
@@ -24,40 +21,52 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog";
+import InventoryItemsTable from '@/components/inventory-items-table';
+import { useInventoryStore } from '@/lib/store';
+import { useToast } from '@/hooks/use-toast';
 
-// Mock data (assuming it could be larger)
-const mockInventoryItems: Item[] = Array.from({ length: 105 }, (_, i) => ({ // Generate 105 items for testing pagination
-  id: `item-${String(i + 1).padStart(3, '0')}`,
-  name: `Item Name ${i + 1}`,
-  category: i % 3 === 0 ? "Stationery" : i % 3 === 1 ? "Cleaning Supplies" : "IT Equipment",
-  quantity: Math.floor(Math.random() * 200) + 1,
-  unit: "pieces",
-  reorderPoint: 50,
-  location: `Shelf ${String.fromCharCode(65 + (i % 5))}${Math.ceil((i + 1) / 5)}`,
-  lastUpdated: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000), // Random date in last 30 days
-  supplier: `Supplier ${String.fromCharCode(65 + (i % 4))}`,
-}));
-
-
-// Mock data for Storage Locations
-const mockStorageLocations: StorageLocation[] = [
-    { id: "loc-001", name: "Main Store - Shelf A1", description: "Top shelf for exercise books" },
-    { id: "loc-002", name: "Main Store - Shelf A2", description: "Pens and pencils" },
-    { id: "loc-003", name: "Staff Room Cabinet", description: "Markers and teaching aids" },
-    { id: "loc-004", name: "Cleaning Closet", description: "Ground floor, near washrooms" },
-    { id: "loc-005", name: "IT Office", description: "Spare parts and consumables" },
-    { id: "loc-006", name: "Admin Office Desk", description: "Common office supplies" },
-];
-
-const ITEMS_PER_PAGE = 10; // Number of items to show per page
+const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
+  const { toast } = useToast();
+  const { items, locations, addLocation, deleteLocation, updateLocation } = useInventoryStore();
   const [currentPage, setCurrentPage] = React.useState(1);
-  const items = mockInventoryItems; // Use mock data
-  const locations = mockStorageLocations; // Use mock data for now
 
-  // Calculate pagination
-  const totalPages = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
+  const [newLocationName, setNewLocationName] = React.useState('');
+  const [newLocationDesc, setNewLocationDesc] = React.useState('');
+
+  const [isEditLocationDialogOpen, setIsEditLocationDialogOpen] = React.useState(false);
+  const [editingLocation, setEditingLocation] = React.useState<ReturnType<typeof useInventoryStore.getState()['getLocationById']>>(undefined);
+  const [editLocationName, setEditLocationName] = React.useState('');
+  const [editLocationDesc, setEditLocationDesc] = React.useState('');
+
+
+  // Calculate pagination for items
+  const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
   const currentItems = items.slice(startIndex, endIndex);
@@ -67,28 +76,61 @@ export default function InventoryPage() {
   };
 
   const handleNextPage = () => {
-    setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+    setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
   };
 
+  const handleAddLocation = () => {
+    if (!newLocationName.trim()) {
+      toast({ title: "Error", description: "Location name cannot be empty.", variant: "destructive" });
+      return;
+    }
+    addLocation({ name: newLocationName, description: newLocationDesc });
+    toast({ title: "Location Added", description: `"${newLocationName}" has been added.` });
+    setNewLocationName('');
+    setNewLocationDesc('');
+    setIsAddLocationDialogOpen(false);
+  };
 
-  // TODO: Implement Add/Edit/Delete functionality for locations (e.g., using Dialogs)
-  // TODO: Implement Add/Edit/Delete functionality for items
+  const handleDeleteLocation = (locationId: string) => {
+    const locToDelete = locations.find(l => l.id === locationId);
+    deleteLocation(locationId);
+    toast({ title: "Location Deleted", description: `"${locToDelete?.name}" has been removed.` });
+  };
+
+  const openEditLocationDialog = (locationId: string) => {
+    const locationToEdit = locations.find(l => l.id === locationId);
+    if (locationToEdit) {
+        setEditingLocation(locationToEdit);
+        setEditLocationName(locationToEdit.name);
+        setEditLocationDesc(locationToEdit.description || '');
+        setIsEditLocationDialogOpen(true);
+    }
+  };
+
+  const handleUpdateLocation = () => {
+    if (!editingLocation) return;
+    if (!editLocationName.trim()) {
+        toast({ title: "Error", description: "Location name cannot be empty.", variant: "destructive" });
+        return;
+    }
+    updateLocation({ ...editingLocation, name: editLocationName, description: editLocationDesc });
+    toast({ title: "Location Updated", description: `"${editLocationName}" has been updated.` });
+    setIsEditLocationDialogOpen(false);
+    setEditingLocation(undefined);
+  };
+
 
   return (
     <>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-3xl font-bold">Inventory</h1>
         <Button asChild>
-          <Link href="/inventory/add"> {/* Assuming an add item page exists */}
+          <Link href="/inventory/add">
             <PlusCircle className="mr-2 h-4 w-4" /> Add Item
           </Link>
         </Button>
       </div>
 
-      {/* TODO: Add Filters/Search Bar here */}
-      {/* <div className="mb-4">...</div> */}
-
-      {/* Inventory Items Table Section */}
       <Card className="mb-6 md:mb-8">
         <CardHeader>
             <CardTitle>Current Stock</CardTitle>
@@ -96,11 +138,10 @@ export default function InventoryPage() {
         </CardHeader>
         <CardContent>
             <InventoryItemsTable items={currentItems} />
-             {/* Pagination Controls */}
-             {totalPages > 1 && (
+             {totalItemPages > 1 && (
                 <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                     <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                        Page {currentPage} of {totalPages}
+                        Page {currentPage} of {totalItemPages}
                     </span>
                     <div className="flex space-x-2">
                         <Button
@@ -116,7 +157,7 @@ export default function InventoryPage() {
                             variant="outline"
                             size="sm"
                             onClick={handleNextPage}
-                            disabled={currentPage === totalPages}
+                            disabled={currentPage === totalItemPages}
                         >
                             <span className="hidden md:inline">Next</span>
                              <ChevronRight className="h-4 w-4 md:ml-1" />
@@ -127,17 +168,59 @@ export default function InventoryPage() {
         </CardContent>
       </Card>
 
-
-      {/* Storage Locations Section */}
        <Card>
             <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
                  <div>
                     <CardTitle>Storage Locations</CardTitle>
                     <CardDescription>Manage where items are stored.</CardDescription>
                  </div>
-                 <Button size="sm" className="w-full sm:w-auto"> {/* TODO: Implement add location functionality */}
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add Location
-                 </Button>
+                 <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
+                    <DialogTrigger asChild>
+                        <Button size="sm" className="w-full sm:w-auto">
+                            <PlusCircle className="mr-2 h-4 w-4" /> Add Location
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px]">
+                        <DialogHeader>
+                        <DialogTitle>Add New Location</DialogTitle>
+                        <DialogDescription>
+                            Enter the details for the new storage location.
+                        </DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-4">
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="location-name" className="text-right">
+                            Name *
+                            </Label>
+                            <Input
+                            id="location-name"
+                            value={newLocationName}
+                            onChange={(e) => setNewLocationName(e.target.value)}
+                            className="col-span-3"
+                            placeholder="e.g., Science Lab - Cabinet 1"
+                            />
+                        </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="location-desc" className="text-right">
+                            Description
+                            </Label>
+                            <Input
+                            id="location-desc"
+                            value={newLocationDesc}
+                            onChange={(e) => setNewLocationDesc(e.target.value)}
+                            className="col-span-3"
+                            placeholder="Optional details"
+                            />
+                        </div>
+                        </div>
+                        <DialogFooter>
+                          <DialogClose asChild>
+                            <Button type="button" variant="outline">Cancel</Button>
+                          </DialogClose>
+                          <Button type="button" onClick={handleAddLocation}>Add Location</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                 </Dialog>
             </CardHeader>
             <CardContent>
                  <Table>
@@ -164,14 +247,33 @@ export default function InventoryPage() {
                                              </DropdownMenuTrigger>
                                              <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                 <DropdownMenuItem> {/* TODO: Implement edit location */}
+                                                 <DropdownMenuItem onClick={() => openEditLocationDialog(location.id)}>
                                                     <FileEdit className="mr-2 h-4 w-4" />
                                                     Edit
                                                  </DropdownMenuItem>
-                                                <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10"> {/* TODO: Implement delete location */}
-                                                    <Trash2 className="mr-2 h-4 w-4" />
-                                                    Delete
-                                                </DropdownMenuItem>
+                                                <AlertDialog>
+                                                    <AlertDialogTrigger asChild>
+                                                        <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                                                            <Trash2 className="mr-2 h-4 w-4" />
+                                                            Delete
+                                                        </DropdownMenuItem>
+                                                    </AlertDialogTrigger>
+                                                    <AlertDialogContent>
+                                                        <AlertDialogHeader>
+                                                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                            This action cannot be undone. Deleting "{location.name}" will remove it permanently.
+                                                            Items currently assigned to this location will need to be updated.
+                                                        </AlertDialogDescription>
+                                                        </AlertDialogHeader>
+                                                        <AlertDialogFooter>
+                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteLocation(location.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                                            Delete
+                                                        </AlertDialogAction>
+                                                        </AlertDialogFooter>
+                                                    </AlertDialogContent>
+                                                </AlertDialog>
                                              </DropdownMenuContent>
                                          </DropdownMenu>
                                     </TableCell>
@@ -180,16 +282,56 @@ export default function InventoryPage() {
                          ) : (
                             <TableRow>
                                  <TableCell colSpan={3} className="h-24 text-center">
-                                    No storage locations defined.
+                                    No storage locations defined. Add one to get started.
                                  </TableCell>
                             </TableRow>
                          )}
                      </TableBody>
                  </Table>
-                 {/* Consider adding pagination for locations if needed */}
             </CardContent>
        </Card>
 
+        {/* Edit Location Dialog */}
+        <Dialog open={isEditLocationDialogOpen} onOpenChange={setIsEditLocationDialogOpen}>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                <DialogTitle>Edit Location</DialogTitle>
+                <DialogDescription>
+                    Update the details for "{editingLocation?.name}".
+                </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-location-name" className="text-right">
+                    Name *
+                    </Label>
+                    <Input
+                    id="edit-location-name"
+                    value={editLocationName}
+                    onChange={(e) => setEditLocationName(e.target.value)}
+                    className="col-span-3"
+                    />
+                </div>
+                <div className="grid grid-cols-4 items-center gap-4">
+                    <Label htmlFor="edit-location-desc" className="text-right">
+                    Description
+                    </Label>
+                    <Input
+                    id="edit-location-desc"
+                    value={editLocationDesc}
+                    onChange={(e) => setEditLocationDesc(e.target.value)}
+                    className="col-span-3"
+                    />
+                </div>
+                </div>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <Button type="button" variant="outline" onClick={() => setEditingLocation(undefined)}>Cancel</Button>
+                  </DialogClose>
+                  <Button type="button" onClick={handleUpdateLocation}>Save Changes</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </>
   );
 }
