@@ -142,7 +142,7 @@ export default function NewRequisitionPage() {
                         <Select onValueChange={(value) => {
                             field.onChange(value);
                             form.setValue('requesterId', ''); 
-                        }} value={field.value || ""} >
+                        }} value={field.value ?? ''} >
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select who needs the items" />
@@ -167,7 +167,7 @@ export default function NewRequisitionPage() {
                         <FormLabel>Specific {selectedRequesterType || 'Requester'} *</FormLabel>
                         <Select
                             onValueChange={field.onChange}
-                            value={field.value || ""}
+                            value={field.value ?? ''}
                             disabled={!selectedRequesterType}
                         >
                             <FormControl>
@@ -176,7 +176,6 @@ export default function NewRequisitionPage() {
                             </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                                {!selectedRequesterType && <SelectItem value="" disabled>Select type first</SelectItem>}
                                 {selectedRequesterType === 'Staff' && staffMembers.map((staff) => (
                                     <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
                                 ))}
@@ -224,7 +223,7 @@ export default function NewRequisitionPage() {
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
                           {index === 0 && <FormLabel>Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value || ""}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value ?? ''}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />
@@ -295,3 +294,4 @@ export default function NewRequisitionPage() {
     </>
   );
 }
+

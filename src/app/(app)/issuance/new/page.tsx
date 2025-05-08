@@ -221,7 +221,7 @@ export default function NewIssuancePage() {
                         <Select onValueChange={(value) => {
                             field.onChange(value);
                             form.setValue('recipientId', ''); 
-                        }} value={field.value} disabled={!!requisitionIdFromQuery}>
+                        }} value={field.value ?? ''} disabled={!!requisitionIdFromQuery}>
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select who is receiving the items" />
@@ -246,7 +246,7 @@ export default function NewIssuancePage() {
                         <FormLabel>Specific {selectedRecipientType || 'Recipient'} *</FormLabel>
                         <Select
                             onValueChange={field.onChange}
-                            value={field.value}
+                            value={field.value ?? ''}
                             disabled={!selectedRecipientType || !!requisitionIdFromQuery}
                         >
                             <FormControl>
@@ -255,7 +255,6 @@ export default function NewIssuancePage() {
                             </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                                {/* Removed problematic SelectItem: {!selectedRecipientType && <SelectItem value="" disabled>Select type first</SelectItem>} */}
                                 {selectedRecipientType === 'Staff' && staffMembers.map((staff) => (
                                     <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
                                 ))}
@@ -305,7 +304,7 @@ export default function NewIssuancePage() {
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
                           {index === 0 && <FormLabel>Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value} disabled={!!requisitionIdFromQuery && !!itemField.value}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value ?? ''} disabled={!!requisitionIdFromQuery && !!itemField.value}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />
@@ -385,3 +384,4 @@ export default function NewIssuancePage() {
     </>
   );
 }
+

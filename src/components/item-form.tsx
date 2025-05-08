@@ -228,14 +228,14 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Storage Location</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value || ""} >
+            <Select onValueChange={field.onChange} value={field.value ?? ''} >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select a location (optional)" />
                 </SelectTrigger>
               </FormControl>
               <SelectContent position="popper">
-                <SelectItem value="">None</SelectItem>
+                {/* Removed <SelectItem value="">None</SelectItem> to fix Radix error */}
                 {locations.map((loc) => (
                   <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                 ))}
@@ -331,3 +331,4 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
     </div>
   );
 }
+
