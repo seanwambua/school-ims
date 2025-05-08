@@ -4,8 +4,8 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ShoppingCart, FileDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ShoppingCart, FileDown, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePurchaseOrderStore, useInventoryStore } from '@/lib/store';
-import type { PurchaseOrder, PurchaseOrderStatus } from "@/lib/types";
+import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -38,10 +38,19 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
+} from "@/components/ui/dialog";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
+import { Separator } from '@/components/ui/separator';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -60,6 +69,10 @@ export default function PurchaseOrdersPage() {
 
     const [selectedPOIds, setSelectedPOIds] = React.useState<string[]>([]);
     const [isBatchDeletePODialogOpen, setIsBatchDeletePODialogOpen] = React.useState(false);
+
+    const [isViewPODialogOpen, setIsViewPODialogOpen] = React.useState(false);
+    const [viewingPOId, setViewingPOId] = React.useState<string | null>(null);
+    const poToView = viewingPOId ? getPurchaseOrderById(viewingPOId) : null;
 
 
     React.useEffect(() => {
@@ -231,12 +244,18 @@ export default function PurchaseOrdersPage() {
             setSelectedPOIds(selectedPOIds.filter(id => id !== poId));
         }
     };
+    
+    const handleOpenViewPODialog = (poId: string) => {
+        setViewingPOId(poId);
+        setIsViewPODialogOpen(true);
+    };
+
 
     const isSelectAllPOsIndeterminate = selectedPOIds.length > 0 && selectedPOIds.length < currentPOs.length;
     const isSelectAllPOsChecked = selectedPOIds.length === currentPOs.length && currentPOs.length > 0;
 
     let selectAllPOsCheckedState: boolean | 'indeterminate' = false;
-    if (isClient && currentPOs.length > 0) { // Ensure client and currentPOs has items
+    if (isClient && currentPOs.length > 0) { 
       if (isSelectAllPOsIndeterminate) {
           selectAllPOsCheckedState = 'indeterminate';
       } else if (isSelectAllPOsChecked) {
@@ -311,6 +330,7 @@ export default function PurchaseOrdersPage() {
                                     <TableHead>Date</TableHead>
                                     <TableHead>Supplier</TableHead>
                                     <TableHead className="hidden md:table-cell">Items</TableHead>
+                                    <TableHead>Units</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                                 </TableRow>
@@ -324,6 +344,7 @@ export default function PurchaseOrdersPage() {
                                             <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
                                             <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>
                                             <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                                         </TableRow>
@@ -342,7 +363,10 @@ export default function PurchaseOrdersPage() {
                                             <TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell>
                                             <TableCell>{po.supplier ?? 'N/A'}</TableCell>
                                             <TableCell className="hidden md:table-cell">
-                                                {po.items.map(item => `${item.itemName} (${item.quantity} ${item.unit || 'units'})`).join(', ').substring(0,50) + (po.items.map(item => `${item.itemName} (${item.quantity} ${item.unit || 'units'})`).join(', ').length > 50 ? '...' : '')}
+                                                {po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').substring(0,50) + (po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').length > 50 ? '...' : '')}
+                                            </TableCell>
+                                             <TableCell>
+                                                {po.items.map(item => item.unit || 'N/A').join(', ').substring(0,30) + (po.items.map(item => item.unit || 'N/A').join(', ').length > 30 ? '...' : '')}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">
@@ -359,7 +383,7 @@ export default function PurchaseOrdersPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem>
+                                                        <DropdownMenuItem onClick={() => handleOpenViewPODialog(po.id)}>
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
                                                         {(po.status === 'Draft' || po.status === 'Pending Approval') && (
@@ -404,7 +428,7 @@ export default function PurchaseOrdersPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={7} className="h-24 text-center"> {/* Adjusted colSpan */}
+                                        <TableCell colSpan={8} className="h-24 text-center"> {/* Adjusted colSpan */}
                                             No purchase orders found matching your criteria.
                                         </TableCell>
                                     </TableRow>
@@ -486,7 +510,95 @@ export default function PurchaseOrdersPage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+             {/* Purchase Order Preview Dialog */}
+            <Dialog open={isViewPODialogOpen} onOpenChange={(isOpen) => { setIsViewPODialogOpen(isOpen); if (!isOpen) setViewingPOId(null); }}>
+                <DialogContent className="sm:max-w-3xl">
+                    <DialogHeader>
+                        <DialogTitle>Purchase Order Details: {poToView?.poNumber}</DialogTitle>
+                        <DialogDescription>
+                            Preview of Purchase Order {poToView?.poNumber}. Generated on <ClientOnlyDate date={poToView?.dateGenerated || new Date()} />.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {poToView ? (
+                        <div className="grid gap-6 py-4 max-h-[70vh] overflow-y-auto pr-4">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-lg">Supplier Information</CardTitle>
+                                </CardHeader>
+                                <CardContent className="text-sm space-y-1">
+                                    <p><span className="font-semibold">Supplier:</span> {poToView.supplier || 'N/A'}</p>
+                                    {/* Add more supplier details here if available in future */}
+                                </CardContent>
+                            </Card>
+
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-lg">Order Items</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    {poToView.items.length > 0 ? (
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Item Name</TableHead>
+                                                    <TableHead className="hidden sm:table-cell">Description</TableHead>
+                                                    <TableHead className="text-right">Quantity</TableHead>
+                                                    <TableHead className="text-right">Unit</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {poToView.items.map((item, index) => (
+                                                    <TableRow key={`${item.itemName}-${index}`}>
+                                                        <TableCell className="font-medium">{item.itemName}</TableCell>
+                                                        <TableCell className="hidden sm:table-cell text-muted-foreground">{item.description || '-'}</TableCell>
+                                                        <TableCell className="text-right">{item.quantity}</TableCell>
+                                                        <TableCell className="text-right">{item.unit || 'N/A'}</TableCell>
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    ) : (
+                                        <p className="text-muted-foreground text-center">No items in this purchase order.</p>
+                                    )}
+                                </CardContent>
+                            </Card>
+                            
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-lg">Order Summary & Notes</CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-2 text-sm">
+                                     <div className="flex justify-between">
+                                        <span className="font-semibold">Status:</span>
+                                        <Badge variant={getStatusBadgeVariant(poToView.status)}>{poToView.status}</Badge>
+                                    </div>
+                                     <div className="flex justify-between">
+                                        <span className="font-semibold">Generated By:</span>
+                                        <span>{poToView.createdBy}</span> {/* TODO: Fetch actual staff name if needed */}
+                                    </div>
+                                    <Separator className="my-2"/>
+                                    <p><span className="font-semibold">Notes:</span> {poToView.notes || 'No notes provided.'}</p>
+                                </CardContent>
+                            </Card>
+                        </div>
+                    ) : (
+                        <div className="py-10 text-center">
+                            <p className="text-muted-foreground">Loading purchase order details...</p>
+                        </div>
+                    )}
+                    <DialogFooter className="pt-4">
+                        <Button variant="outline" onClick={() => window.print()} className="w-full sm:w-auto">
+                            <Printer className="mr-2 h-4 w-4" /> Print PO
+                        </Button>
+                        <DialogClose asChild>
+                            <Button type="button" className="w-full sm:w-auto">Close</Button>
+                        </DialogClose>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
 
+    
