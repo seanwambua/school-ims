@@ -71,9 +71,9 @@ export const useRequisitionStore = create(
         }));
       },
       
-      getRequisitionById: (requisitionId: string) => {
-        // Returns direct reference; Date conversions handled by deserialize.
-        return get().requisitions.find(req => req.id === requisitionId);
+      getRequisitionById: (requisitionId: string): Requisition | undefined => {
+        const requisition = get().requisitions.find(req => req.id === requisitionId);
+        return requisition ? { ...requisition } : undefined; // Return a copy or undefined
       },
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
@@ -114,3 +114,4 @@ export const useRequisitionStore = create(
     }
   )
 );
+

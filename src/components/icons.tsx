@@ -10,6 +10,8 @@ import {
   BarChart,
   Settings,
   ShoppingCart, 
+  ListChecks, // Added
+  Zap,         // Added
 } from "lucide-react";
 
 // Placeholder Logo SVG - Replace with actual logo
@@ -41,9 +43,13 @@ export const Icons = {
   purchaseOrders: ShoppingCart, 
   reports: BarChart,
   settings: Settings,
+  listChecks: ListChecks, // Added
+  zap: Zap,             // Added
+  packageIcon: Package, // Explicitly named to avoid conflict if 'Package' is used differently
   // Add other icon mappings here
 };
 
 export type Icon = keyof typeof Icons;
+
 
 
