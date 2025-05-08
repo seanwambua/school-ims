@@ -42,6 +42,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter, // Added DialogFooter import
   DialogHeader,
   DialogTitle,
   DialogClose,
