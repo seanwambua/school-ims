@@ -1,6 +1,7 @@
 
 'use client';
 
+import * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { ItemFormValues } from '@/lib/schemas';
 
@@ -17,12 +18,24 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
+} from '@/components/ui/dialog';
 import type { StorageLocation } from '@/lib/types';
-
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 
 interface ItemFormProps {
   form: UseFormReturn<ItemFormValues>;
@@ -30,12 +43,57 @@ interface ItemFormProps {
   units: string[];
   locations: StorageLocation[];
   isEditing?: boolean;
+  addCategory: (category: string) => { success: boolean, message?: string };
+  addUnit: (unit: string) => { success: boolean, message?: string };
 }
 
-export function ItemForm({ form, categories, units, locations, isEditing = false }: ItemFormProps) {
+export function ItemForm({ form, categories, units, locations, isEditing = false, addCategory, addUnit }: ItemFormProps) {
+  const { toast } = useToast();
+  const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
+  const [newCategoryName, setNewCategoryName] = React.useState('');
+  const [categoryErrorMessage, setCategoryErrorMessage] = React.useState('');
+
+  const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState(false);
+  const [newUnitName, setNewUnitName] = React.useState('');
+  const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
+
+
+  const handleAddNewCategory = () => {
+    if (!newCategoryName.trim()) {
+      setCategoryErrorMessage("Category name cannot be empty.");
+      return;
+    }
+    const result = addCategory(newCategoryName.trim());
+    if (result.success) {
+      form.setValue('category', newCategoryName.trim());
+      toast({ title: "Category Added", description: `"${newCategoryName.trim()}" has been added.` });
+      setIsAddCategoryDialogOpen(false);
+      setNewCategoryName('');
+      setCategoryErrorMessage('');
+    } else {
+      setCategoryErrorMessage(result.message || 'Failed to add category.');
+    }
+  };
+
+  const handleAddNewUnit = () => {
+    if (!newUnitName.trim()) {
+      setUnitErrorMessage("Unit name cannot be empty.");
+      return;
+    }
+    const result = addUnit(newUnitName.trim());
+    if (result.success) {
+      form.setValue('unit', newUnitName.trim());
+      toast({ title: "Unit Added", description: `"${newUnitName.trim()}" has been added.` });
+      setIsAddUnitDialogOpen(false);
+      setNewUnitName('');
+      setUnitErrorMessage('');
+    } else {
+      setUnitErrorMessage(result.message || 'Failed to add unit.');
+    }
+  };
+
+
   return (
-    // The <Form> and <form> tags will be in the parent component (e.g., InventoryPage)
-    // This component now only renders the FormField elements.
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
       <FormField
         control={form.control}
@@ -57,16 +115,34 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Category *</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value || ""} >
+            <Select 
+              onValueChange={(value) => {
+                if (value === "__ADD_NEW_CATEGORY__") {
+                  setNewCategoryName('');
+                  setCategoryErrorMessage('');
+                  setIsAddCategoryDialogOpen(true);
+                } else {
+                  field.onChange(value);
+                }
+              }} 
+              value={field.value || ""}
+            >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select a category" />
                 </SelectTrigger>
               </FormControl>
-              <SelectContent>
-                {categories.map((cat) => (
-                  <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                ))}
+              <SelectContent position="popper">
+                <SelectGroup>
+                  {categories.map((cat) => (
+                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                  ))}
+                </SelectGroup>
+                <SelectGroup>
+                    <SelectItem value="__ADD_NEW_CATEGORY__" className="font-semibold text-primary">
+                        + Add New Category
+                    </SelectItem>
+                </SelectGroup>
               </SelectContent>
             </Select>
             <FormMessage />
@@ -94,16 +170,34 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Unit *</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value || ""} >
+            <Select 
+              onValueChange={(value) => {
+                if (value === "__ADD_NEW_UNIT__") {
+                  setNewUnitName('');
+                  setUnitErrorMessage('');
+                  setIsAddUnitDialogOpen(true);
+                } else {
+                  field.onChange(value);
+                }
+              }} 
+              value={field.value || ""}
+            >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select unit of measurement" />
                 </SelectTrigger>
               </FormControl>
-              <SelectContent>
-                {units.map((unit) => (
-                  <SelectItem key={unit} value={unit}>{unit}</SelectItem>
-                ))}
+              <SelectContent position="popper">
+                 <SelectGroup>
+                  {units.map((unit) => (
+                    <SelectItem key={unit} value={unit}>{unit}</SelectItem>
+                  ))}
+                </SelectGroup>
+                 <SelectGroup>
+                    <SelectItem value="__ADD_NEW_UNIT__" className="font-semibold text-primary">
+                        + Add New Unit
+                    </SelectItem>
+                </SelectGroup>
               </SelectContent>
             </Select>
             <FormMessage />
@@ -140,8 +234,8 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
                   <SelectValue placeholder="Select a location (optional)" />
                 </SelectTrigger>
               </FormControl>
-              <SelectContent>
-                {/* Removed <SelectItem value="">None</SelectItem> to fix error */}
+              <SelectContent position="popper">
+                <SelectItem value="">None</SelectItem>
                 {locations.map((loc) => (
                   <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                 ))}
@@ -184,6 +278,56 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
           </FormItem>
         )}
       />
+
+      {/* Dialog for Adding New Category */}
+      <Dialog open={isAddCategoryDialogOpen} onOpenChange={setIsAddCategoryDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                  <DialogTitle>Add New Category</DialogTitle>
+                  <DialogDescription>Enter the name for the new category.</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                  <Input 
+                    id="new-category-name" 
+                    value={newCategoryName} 
+                    onChange={(e) => {setNewCategoryName(e.target.value); setCategoryErrorMessage('');}} 
+                    placeholder="e.g., Lab Equipment" 
+                  />
+                   {categoryErrorMessage && <p className="text-sm text-destructive">{categoryErrorMessage}</p>}
+              </div>
+              <DialogFooter>
+                  <DialogClose asChild>
+                    <Button type="button" variant="outline" onClick={() => {setIsAddCategoryDialogOpen(false); setCategoryErrorMessage(''); setNewCategoryName('');}}>Cancel</Button>
+                  </DialogClose>
+                  <Button type="button" onClick={handleAddNewCategory}>Add Category</Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
+
+      {/* Dialog for Adding New Unit */}
+      <Dialog open={isAddUnitDialogOpen} onOpenChange={setIsAddUnitDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                  <DialogTitle>Add New Unit</DialogTitle>
+                  <DialogDescription>Enter the name for the new unit of measurement.</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                  <Input 
+                    id="new-unit-name" 
+                    value={newUnitName} 
+                    onChange={(e) => {setNewUnitName(e.target.value); setUnitErrorMessage('');}} 
+                    placeholder="e.g., Pieces, Box, Kilograms" 
+                  />
+                  {unitErrorMessage && <p className="text-sm text-destructive">{unitErrorMessage}</p>}
+              </div>
+              <DialogFooter>
+                  <DialogClose asChild>
+                    <Button type="button" variant="outline" onClick={() => {setIsAddUnitDialogOpen(false); setUnitErrorMessage(''); setNewUnitName('');}}>Cancel</Button>
+                  </DialogClose>
+                  <Button type="button" onClick={handleAddNewUnit}>Add Unit</Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
     </div>
   );
 }

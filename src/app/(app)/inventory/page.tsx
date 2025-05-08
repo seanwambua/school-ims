@@ -59,7 +59,7 @@ const ITEMS_PER_PAGE = 10;
 export default function InventoryPage() {
   const { toast } = useToast();
   const { items, locations, addItem, updateItem, deleteItem, deleteMultipleItems, addLocation, deleteLocation, updateLocation, getLocationById, getItemById, deleteMultipleLocations } = useInventoryStore();
-  const { categories, units } = useSettingsStore();
+ const { categories, units, addCategory, addUnit } = useSettingsStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isClient, setIsClient] = React.useState(false);
@@ -334,6 +334,8 @@ export default function InventoryPage() {
                               categories={categories}
                               units={units}
                               locations={locations}
+                              addCategory={addCategory}
+                              addUnit={addUnit}
                               isEditing={false}
                           />
                           <DialogFooter className="pt-6">
@@ -550,6 +552,8 @@ export default function InventoryPage() {
                             categories={categories}
                             units={units}
                             locations={locations}
+                            addCategory={addCategory}
+                            addUnit={addUnit}
                             isEditing={true}
                         />
                         <DialogFooter className="pt-6">
