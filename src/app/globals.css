@@ -105,3 +105,128 @@ body {
      @apply border-[hsl(var(--success))];
   }
 }
+
+@media print {
+  body {
+    font-size: 10pt;
+    margin: 0;
+    padding: 0;
+    background-color: white !important; /* Ensure white background for printing */
+    color: black !important; /* Ensure black text for printing */
+    -webkit-print-color-adjust: exact !important; /* Chrome, Safari */
+    print-color-adjust: exact !important; /* Standard */
+  }
+
+  /* Hide non-printable elements */
+  header, 
+  [data-sidebar="sidebar"], 
+  .no-print, 
+  .site-header, /* Assuming SiteHeader component has this class or use 'header' */
+  .vertical-nav, /* Assuming VerticalNav component has this class or use its data-attribute */
+  .mode-toggle, /* Class for ModeToggle button if any */
+  .user-nav /* Class for UserNav component if any */
+   {
+    display: none !important;
+  }
+
+  /* Styles for the PO dialog content when printing */
+  .po-print-dialog .print-content {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+    padding: 1cm !important; /* Add some padding for print margins */
+    background-color: white !important;
+  }
+  
+  .po-print-dialog .print-content [data-radix-dialog-overlay],
+  .po-print-dialog .print-content [data-radix-dialog-close],
+  .po-print-dialog .print-content .dialog-footer-print-hidden {
+    display: none !important;
+  }
+
+  /* Ensure main content area takes up space if needed */
+  main, .app-layout-main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  
+  /* Specific styles for cards and tables within the printable PO */
+  .po-print-dialog .print-content .card {
+    box-shadow: none !important;
+    border: 1px solid #ccc !important; /* Light border for cards */
+    margin-bottom: 0.5cm;
+  }
+  .po-print-dialog .print-content .card-header,
+  .po-print-dialog .print-content .card-content,
+  .po-print-dialog .print-content .card-footer {
+    padding: 0.25cm !important;
+  }
+  .po-print-dialog .print-content .table {
+    width: 100% !important;
+    border-collapse: collapse;
+  }
+  .po-print-dialog .print-content .table th,
+  .po-print-dialog .print-content .table td {
+    border: 1px solid #ddd !important; /* Borders for table cells */
+    padding: 0.15cm !important;
+    text-align: left;
+  }
+  .po-print-dialog .print-content .badge {
+    border: 1px solid #ccc !important;
+    background-color: #f0f0f0 !important;
+    color: black !important;
+    padding: 2px 4px;
+  }
+  .po-print-dialog .print-content h1, 
+  .po-print-dialog .print-content h2, 
+  .po-print-dialog .print-content h3, 
+  .po-print-dialog .print-content .card-title {
+    font-size: 12pt !important;
+    margin-bottom: 0.3cm;
+  }
+   .po-print-dialog .print-content .card-description,
+   .po-print-dialog .print-content p,
+   .po-print-dialog .print-content span,
+   .po-print-dialog .print-content div {
+    font-size: 10pt !important;
+    color: black !important;
+   }
+
+  /* Hide scrollbars during print */
+  ::-webkit-scrollbar {
+    display: none !important;
+  }
+  * {
+    scrollbar-width: none !important; /* Firefox */
+    -ms-overflow-style: none !important;  /* IE 10+ */
+  }
+
+  /* Ensure the print dialog takes over the body */
+  @page {
+    size: A4;
+    margin: 1cm;
+  }
+
+  body > *:not(.po-print-dialog) {
+    display: none !important;
+  }
+  
+  .po-print-dialog {
+    display: block !important;
+    position: absolute !important;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    height: 100% !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+}

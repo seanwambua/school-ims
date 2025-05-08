@@ -25,7 +25,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { usePurchaseOrderStore, useInventoryStore } from '@/lib/store';
+import { usePurchaseOrderStore, useInventoryStore, useUIDialogStore } from '@/lib/store';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -42,7 +42,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter, // Added DialogFooter import
+  // DialogFooter, // Not used directly from here anymore, used in dialog content itself
   DialogHeader,
   DialogTitle,
   DialogClose,
@@ -52,6 +52,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
 import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -59,6 +60,13 @@ export default function PurchaseOrdersPage() {
     const { toast } = useToast();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders } = usePurchaseOrderStore();
     const { updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem } = useInventoryStore(); 
+    const { 
+      isAddItemDialogOpen: isViewPODialogOpen, // Using generic dialog state for viewing PO
+      openAddItemDialog: openViewPODialog,     // Map to openAddItemDialog
+      closeAddItemDialog: closeViewPODialog,   // Map to closeAddItemDialog
+      editingItemId: viewingPOId,              // Use editingItemId to store PO ID for viewing
+      openEditItemDialog: setViewingPOId,        // Map to openEditItemDialog to set PO ID
+    } = useUIDialogStore();
     
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
@@ -71,8 +79,6 @@ export default function PurchaseOrdersPage() {
     const [selectedPOIds, setSelectedPOIds] = React.useState<string[]>([]);
     const [isBatchDeletePODialogOpen, setIsBatchDeletePODialogOpen] = React.useState(false);
 
-    const [isViewPODialogOpen, setIsViewPODialogOpen] = React.useState(false);
-    const [viewingPOId, setViewingPOId] = React.useState<string | null>(null);
     const poToView = viewingPOId ? getPurchaseOrderById(viewingPOId) : null;
 
 
@@ -159,8 +165,8 @@ export default function PurchaseOrdersPage() {
                 }
 
                 if (stockItem) {
-                    updateInventoryItem({
-                        ...stockItem,
+                    updateInventoryItem({ // Pass partial updates
+                        ...stockItem, // Pass existing item to ensure all fields are present
                         quantity: stockItem.quantity + orderItem.quantity,
                     });
                 } else {
@@ -246,9 +252,13 @@ export default function PurchaseOrdersPage() {
         }
     };
     
-    const handleOpenViewPODialog = (poId: string) => {
-        setViewingPOId(poId);
-        setIsViewPODialogOpen(true);
+    const handleOpenViewPODialogInternal = (poId: string) => {
+        setViewingPOId(poId); // This now sets the editingItemId in UIDialogStore
+        openViewPODialog();    // This sets isAddItemDialogOpen to true
+    };
+
+    const handleCloseViewPODialogInternal = () => {
+      closeViewPODialog(); // This sets isAddItemDialogOpen to false and editingItemId to null
     };
 
 
@@ -384,7 +394,7 @@ export default function PurchaseOrdersPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem onClick={() => handleOpenViewPODialog(po.id)}>
+                                                        <DropdownMenuItem onClick={() => handleOpenViewPODialogInternal(po.id)}>
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
                                                         {(po.status === 'Draft' || po.status === 'Pending Approval') && (
@@ -513,8 +523,9 @@ export default function PurchaseOrdersPage() {
             </AlertDialog>
 
              {/* Purchase Order Preview Dialog */}
-            <Dialog open={isViewPODialogOpen} onOpenChange={(isOpen) => { setIsViewPODialogOpen(isOpen); if (!isOpen) setViewingPOId(null); }}>
-                <DialogContent className="sm:max-w-3xl">
+            <Dialog open={isViewPODialogOpen} onOpenChange={(isOpen) => { if (!isOpen) handleCloseViewPODialogInternal(); }}>
+                <DialogContent className={cn("sm:max-w-3xl po-print-dialog")}> {/* Added po-print-dialog class */}
+                  <div className="print-content"> {/* Wrapper for printable content */}
                     <DialogHeader>
                         <DialogTitle>Purchase Order Details: {poToView?.poNumber}</DialogTitle>
                         <DialogDescription>
@@ -588,18 +599,17 @@ export default function PurchaseOrdersPage() {
                             <p className="text-muted-foreground">Loading purchase order details...</p>
                         </div>
                     )}
-                    <DialogFooter className="pt-4">
+                    <div className="pt-4 flex justify-end space-x-2 dialog-footer-print-hidden"> {/* Added dialog-footer-print-hidden class */}
                         <Button variant="outline" onClick={() => window.print()} className="w-full sm:w-auto">
                             <Printer className="mr-2 h-4 w-4" /> Print PO
                         </Button>
                         <DialogClose asChild>
-                            <Button type="button" className="w-full sm:w-auto">Close</Button>
+                            <Button type="button" className="w-full sm:w-auto" onClick={handleCloseViewPODialogInternal}>Close</Button>
                         </DialogClose>
-                    </DialogFooter>
+                    </div>
+                  </div>
                 </DialogContent>
             </Dialog>
         </div>
     );
 }
-
-    
