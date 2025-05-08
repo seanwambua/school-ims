@@ -176,43 +176,36 @@ export default function InventoryPage() {
     const currentItem = getItemById(itemId); // Fetch fresh item data
     if (currentItem) {
       setEditingItemId(itemId);
-      editItemForm.reset({ // Reset form with current item data
-        name: currentItem.name,
-        description: currentItem.description || "",
-        category: currentItem.category,
-        quantity: currentItem.quantity,
-        unit: currentItem.unit,
-        reorderPoint: currentItem.reorderPoint,
-        location: currentItem.location || "",
-        supplier: currentItem.supplier || "",
-      });
+      // Form population is handled by the useEffect hook dependent on `itemToEdit` and `isEditItemDialogOpen`
       setIsEditItemDialogOpen(true);
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
+      logAuditEvent('UPDATE_ITEM_FAILURE', `Attempted to edit non-existent item ID: ${itemId}`, 'failure');
     }
   };
 
   const handleEditItemSubmit = (values: ItemFormValues) => {
-    if (!itemToEdit) { // Use itemToEdit which is derived from editingItemId
+    if (!itemToEdit) { 
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
+      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item, itemToEdit not found. Form values: ${JSON.stringify(values)}`, 'failure');
       return;
     }
-    const oldValues = { ...itemToEdit };
+    const oldValues = { ...itemToEdit }; // Capture old state for logging
     try {
       updateItem({ 
-        ...itemToEdit, 
-        ...values, 
+        ...itemToEdit, // Ensures ID and any other non-form fields are preserved
+        ...values,    // Applies updated form values
       });
-      logAuditEvent('UPDATE_ITEM', `Updated item "${values.name}"`, 'success', undefined, itemToEdit.id, oldValues, values);
+      logAuditEvent('UPDATE_ITEM', `Updated item "${values.name}" (ID: ${itemToEdit.id})`, 'success', undefined, itemToEdit.id, oldValues, values);
       toast({
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
       setIsEditItemDialogOpen(false);
-      setEditingItemId(null);
+      setEditingItemId(null); // Reset editing state
     } catch (error: any) {
       console.error("Detailed error during item update:", error, "Item being edited:", itemToEdit, "Form values:", values);
-      logAuditEvent('UPDATE_ITEM', `Failed to update item "${values.name}": ${error.message}`, 'failure', undefined, itemToEdit.id, oldValues, values);
+      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item "${values.name}" (ID: ${itemToEdit.id}): ${error.message}`, 'failure', undefined, itemToEdit.id, oldValues, values);
       toast({
         title: "Error Updating Item",
         description: error.message || "Failed to update item. Please check console for details.",
@@ -233,7 +226,7 @@ export default function InventoryPage() {
       toast({ title: "Location Added", description: `"${values.name}" has been added.` });
       setIsAddLocationDialogOpen(false);
     } else {
-      logAuditEvent('ADD_LOCATION', `Failed to add location "${values.name}" (duplicate or invalid).`, 'failure', undefined, undefined, undefined, values);
+      logAuditEvent('ADD_LOCATION_FAILURE', `Failed to add location "${values.name}" (duplicate or invalid).`, 'failure', undefined, undefined, undefined, values);
       toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
     }
   };
@@ -258,9 +251,10 @@ export default function InventoryPage() {
           setLocationToDeleteId(null);
           return;
       }
+      const oldLocationValue = { ...locationAboutToBeDeleted };
       deleteLocation(locationAboutToBeDeleted.id);
-      logAuditEvent('DELETE_LOCATION', `Deleted location "${locationAboutToBeDeleted.name}"`, 'success', undefined, locationAboutToBeDeleted.id, locationAboutToBeDeleted);
-      toast({ title: "Location Deleted", description: `"${locationAboutToBeDeleted.name}" has been removed.` });
+      logAuditEvent('DELETE_LOCATION', `Deleted location "${oldLocationValue.name}"`, 'success', undefined, oldLocationValue.id, oldLocationValue);
+      toast({ title: "Location Deleted", description: `"${oldLocationValue.name}" has been removed.` });
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
     }
@@ -274,14 +268,18 @@ export default function InventoryPage() {
         setIsEditLocationDialogOpen(true);
      } else {
         toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
+        logAuditEvent('UPDATE_LOCATION_FAILURE', `Attempted to edit non-existent location ID: ${locationId}`, 'failure');
      }
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
-    if (!locationToEdit) return; 
+    if (!locationToEdit) {
+        logAuditEvent('UPDATE_LOCATION_FAILURE', `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, 'failure');
+        return;
+    }
     const oldValues = { ...locationToEdit };
     updateLocation({ ...locationToEdit, name: values.name, description: values.description });
-    logAuditEvent('UPDATE_LOCATION', `Updated location "${values.name}"`, 'success', undefined, locationToEdit.id, oldValues, values);
+    logAuditEvent('UPDATE_LOCATION', `Updated location "${values.name}" (ID: ${locationToEdit.id})`, 'success', undefined, locationToEdit.id, oldValues, values);
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     setIsEditLocationDialogOpen(false);
     setEditingLocationId(null);
@@ -302,8 +300,9 @@ export default function InventoryPage() {
   }
 
   const executeBatchDeleteItem = () => {
+    const itemsToDeleteDetails = selectedItemIds.map(id => getItemById(id)).filter(Boolean) as Item[];
     deleteMultipleItems(selectedItemIds);
-    logAuditEvent('BATCH_DELETE_ITEMS', `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, 'success');
+    logAuditEvent('BATCH_DELETE_ITEMS', `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, 'success', undefined, undefined, itemsToDeleteDetails.map(i => ({id: i.id, name: i.name })));
     toast({
       title: `${selectedItemIds.length} Item(s) Deleted`,
       description: "Selected items have been removed from inventory.",
@@ -328,9 +327,9 @@ export default function InventoryPage() {
         setIsBatchDeleteLocationDialogOpen(false);
         return;
     }
-
+    const oldLocationValues = locationsToDeleteDetails.map(loc => ({ ...loc }));
     deleteMultipleLocations(selectedLocationIds);
-    logAuditEvent('BATCH_DELETE_LOCATIONS', `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, 'success');
+    logAuditEvent('BATCH_DELETE_LOCATIONS', `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, 'success', undefined, undefined, oldLocationValues);
     toast({
       title: `${selectedLocationIds.length} Location(s) Deleted`,
       description: "Selected locations have been removed.",
@@ -359,7 +358,7 @@ export default function InventoryPage() {
   const isSelectAllLocationsChecked = selectedLocationIds.length === locations.length && locations.length > 0;
   
   let selectAllLocationsCheckedState: boolean | 'indeterminate' = false;
-  if (isClient) { // Only compute on client to avoid hydration issues if locations array changes rapidly
+  if (isClient) { 
     if (isSelectAllLocationsIndeterminate) {
       selectAllLocationsCheckedState = 'indeterminate';
     } else if (isSelectAllLocationsChecked) {
@@ -614,30 +613,34 @@ export default function InventoryPage() {
         <Dialog open={isEditItemDialogOpen} onOpenChange={(isOpen) => { setIsEditItemDialogOpen(isOpen); if (!isOpen) setEditingItemId(null); }}>
             <DialogContent className="sm:max-w-2xl">
                  <DialogHeader>
-                    <DialogTitle>Edit "{itemToEdit?.name}"</DialogTitle>
+                    <DialogTitle>Edit "{itemToEdit?.name || 'Item'}"</DialogTitle>
                     <DialogDescription>Modify the details for this inventory item.</DialogDescription>
                 </DialogHeader>
-                <Form {...editItemForm}>
-                    <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
-                        <ItemForm
-                            form={editItemForm}
-                            categories={categories}
-                            units={units}
-                            locations={locations}
-                            addCategory={addCategory}
-                            addUnit={addUnit}
-                            isEditing={true}
-                        />
-                        <DialogFooter className="pt-6">
-                             <DialogClose asChild>
-                                <Button type="button" variant="outline">Cancel</Button>
-                            </DialogClose>
-                            <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
-                                {editItemForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </Form>
+                {itemToEdit ? ( // Only render form if itemToEdit is available
+                    <Form {...editItemForm}>
+                        <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
+                            <ItemForm
+                                form={editItemForm}
+                                categories={categories}
+                                units={units}
+                                locations={locations}
+                                addCategory={addCategory}
+                                addUnit={addUnit}
+                                isEditing={true}
+                            />
+                            <DialogFooter className="pt-6">
+                                <DialogClose asChild>
+                                    <Button type="button" variant="outline">Cancel</Button>
+                                </DialogClose>
+                                <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
+                                    {editItemForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                ) : (
+                    <div className="py-10 text-center text-muted-foreground">Loading item details...</div>
+                )}
             </DialogContent>
         </Dialog>
 
@@ -646,47 +649,51 @@ export default function InventoryPage() {
                 <DialogHeader>
                 <DialogTitle>Edit Location</DialogTitle>
                 <DialogDescription>
-                    Update the details for "{locationToEdit?.name}".
+                    Update the details for "{locationToEdit?.name || 'Location'}".
                 </DialogDescription>
                 </DialogHeader>
-                <Form {...editLocationForm}>
-                  <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
-                    <FormField
-                      control={editLocationForm.control}
-                      name="name"
-                      render={({ field }) => (
-                        <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                          <FormLabel className="sm:text-right">Name *</FormLabel>
-                          <FormControl className="sm:col-span-3">
-                            <Input {...field} />
-                          </FormControl>
-                          <FormMessage className="sm:col-span-4 sm:text-right" />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={editLocationForm.control}
-                      name="description"
-                      render={({ field }) => (
-                        <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                          <FormLabel className="sm:text-right">Description</FormLabel>
-                          <FormControl className="sm:col-span-3">
-                            <Input {...field} />
-                          </FormControl>
-                          <FormMessage className="sm:col-span-4 sm:text-right" />
-                        </FormItem>
-                      )}
-                    />
-                    <DialogFooter>
-                      <DialogClose asChild>
-                        <Button type="button" variant="outline">Cancel</Button>
-                      </DialogClose>
-                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting}>
-                        {editLocationForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
-                      </Button>
-                    </DialogFooter>
-                  </form>
-                </Form>
+                {locationToEdit ? (
+                    <Form {...editLocationForm}>
+                    <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
+                        <FormField
+                        control={editLocationForm.control}
+                        name="name"
+                        render={({ field }) => (
+                            <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                            <FormLabel className="sm:text-right">Name *</FormLabel>
+                            <FormControl className="sm:col-span-3">
+                                <Input {...field} />
+                            </FormControl>
+                            <FormMessage className="sm:col-span-4 sm:text-right" />
+                            </FormItem>
+                        )}
+                        />
+                        <FormField
+                        control={editLocationForm.control}
+                        name="description"
+                        render={({ field }) => (
+                            <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                            <FormLabel className="sm:text-right">Description</FormLabel>
+                            <FormControl className="sm:col-span-3">
+                                <Input {...field} />
+                            </FormControl>
+                            <FormMessage className="sm:col-span-4 sm:text-right" />
+                            </FormItem>
+                        )}
+                        />
+                        <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">Cancel</Button>
+                        </DialogClose>
+                        <Button type="submit" disabled={editLocationForm.formState.isSubmitting}>
+                            {editLocationForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
+                        </Button>
+                        </DialogFooter>
+                    </form>
+                    </Form>
+                ) : (
+                     <div className="py-10 text-center text-muted-foreground">Loading location details...</div>
+                )}
             </DialogContent>
         </Dialog>
 
