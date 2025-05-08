@@ -28,16 +28,14 @@ import {
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore } from '@/lib/store';
+import { useSettingsStore, useUIDialogStore } from '@/lib/store'; // Updated store import
 import { simpleNameSchema } from '@/lib/schemas';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Skeleton } from '@/components/ui/skeleton';
 
-type DialogMode = 'add' | 'edit';
 type SettingType = 'category' | 'unit' | 'supplier';
-
 type SimpleNameFormValues = z.infer<ReturnType<typeof simpleNameSchema>>;
 
 
@@ -48,19 +46,23 @@ export default function SettingsPage() {
         units, addUnit, updateUnit, deleteUnit,
         suppliers, addSupplier, updateSupplier, deleteSupplier,
     } = useSettingsStore();
+    const { 
+        isAddItemDialogOpen: isGenericFormDialogOpen, // Using AddItemDialog for generic add/edit
+        openAddItemDialog: openGenericFormDialog,
+        closeAddItemDialog: closeGenericFormDialog,
+        editingItemId: editingName, // Use editingItemId for the name being edited
+        openEditItemDialog: openEditGenericDialog, // Use openEditItemDialog
+    } = useUIDialogStore();
 
     const [isClient, setIsClient] = React.useState(false);
-    const [dialogOpen, setDialogOpen] = React.useState(false);
-    const [dialogMode, setDialogMode] = React.useState<DialogMode>('add');
-    const [dialogType, setDialogType] = React.useState<SettingType | null>(null);
-    const [editingName, setEditingName] = React.useState<string | null>(null);
+    const [dialogType, setDialogType] = React.useState<SettingType | null>(null); // To know which setting we are editing
     
     const [alertOpen, setAlertOpen] = React.useState(false);
     const [nameToDelete, setNameToDelete] = React.useState<string | null>(null);
     const [typeToDelete, setTypeToDelete] = React.useState<SettingType | null>(null);
 
     const form = useForm<SimpleNameFormValues>({
-      resolver: zodResolver(simpleNameSchema(dialogType || 'item')), 
+      resolver: zodResolver(simpleNameSchema(dialogType || 'value')), 
       defaultValues: { name: "" },
     });
 
@@ -71,30 +73,31 @@ export default function SettingsPage() {
     React.useEffect(() => {
         if (dialogType) {
             form.reset(undefined, { keepValues: false }); 
-            // @ts-ignore 
-            form.resolver = zodResolver(simpleNameSchema(dialogType || 'item'));
-            if (dialogMode === 'edit' && editingName) {
+            // @ts-ignore - Zod schema is dynamically created
+            form.resolver = zodResolver(simpleNameSchema(dialogType || 'value'));
+            if (editingName && isGenericFormDialogOpen) { // Check if dialog is for editing
               form.setValue('name', editingName);
             } else {
               form.setValue('name', '');
             }
-            form.trigger().then(() => form.clearErrors());
+            form.trigger().then(() => form.clearErrors()); // Clear previous errors
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dialogType, dialogMode, editingName]); 
+    }, [dialogType, editingName, isGenericFormDialogOpen]); 
 
-    const openDialog = (mode: DialogMode, type: SettingType, currentName?: string) => {
-        setDialogMode(mode);
+    const handleOpenDialogInternal = (type: SettingType, currentName?: string) => {
         setDialogType(type);
-        setEditingName(currentName || null);
-        form.reset({ name: currentName || "" });
-        setDialogOpen(true);
+        if (currentName) {
+            openEditGenericDialog(currentName); // Pass currentName as editingItemId
+        } else {
+            form.reset({ name: "" }); // Clear form for add
+            openGenericFormDialog();
+        }
     };
 
-    const closeDialog = () => {
-        setDialogOpen(false);
-        setEditingName(null);
-        form.reset({ name: "" });
+    const handleCloseDialogInternal = () => {
+        closeGenericFormDialog(); // This also resets editingItemId in the store
+        setDialogType(null); // Reset dialogType as well
     };
 
     const handleSubmit = (values: SimpleNameFormValues) => {
@@ -107,15 +110,15 @@ export default function SettingsPage() {
             supplier: { add: addSupplier, update: updateSupplier },
         };
 
-        if (dialogMode === 'add') {
-            result = actionMap[dialogType].add(values.name);
-        } else if (editingName) {
+        if (editingName) { // If editingName is set, it's an update
             result = actionMap[dialogType].update(editingName, values.name);
+        } else { // Otherwise, it's an add
+            result = actionMap[dialogType].add(values.name);
         }
 
         if (result?.success) {
-            toast({ title: `${dialogType.charAt(0).toUpperCase() + dialogType.slice(1)} ${dialogMode === 'add' ? 'Added' : 'Updated'}`, description: result.message || `"${values.name.trim()}" processed.` });
-            closeDialog();
+            toast({ title: `${dialogType.charAt(0).toUpperCase() + dialogType.slice(1)} ${editingName ? 'Updated' : 'Added'}`, description: result.message || `"${values.name.trim()}" processed.` });
+            handleCloseDialogInternal();
         } else {
             toast({ title: "Error", description: result?.message || "An unknown error occurred.", variant: "destructive" });
         }
@@ -151,7 +154,7 @@ export default function SettingsPage() {
             <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                 <span>{item}</span>
                 <div className="space-x-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDialog('edit', type, item)} aria-label={`Edit ${item}`}>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialogInternal(type, item)} aria-label={`Edit ${item}`}>
                         <Edit className="h-4 w-4" />
                     </Button>
                     <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteAlert(item, type)} aria-label={`Delete ${item}`}>
@@ -193,33 +196,33 @@ export default function SettingsPage() {
                 </Card>
                 
                 <Card>
-                    <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Item Categories</CardTitle><CardDescription>Manage categories for inventory items.</CardDescription></div><Button onClick={() => openDialog('add', 'category')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
+                    <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Item Categories</CardTitle><CardDescription>Manage categories for inventory items.</CardDescription></div><Button onClick={() => handleOpenDialogInternal('category')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
                         {isClient ? renderListItems(categories, 'category') : renderListSkeletons('category')}
                     </CardContent>
                 </Card>
 
                 <Card>
-                     <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Item Units</CardTitle><CardDescription>Manage units of measurement for items.</CardDescription></div><Button onClick={() => openDialog('add', 'unit')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
+                     <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Item Units</CardTitle><CardDescription>Manage units of measurement for items.</CardDescription></div><Button onClick={() => handleOpenDialogInternal('unit')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
                         {isClient ? renderListItems(units, 'unit') : renderListSkeletons('unit')}
                     </CardContent>
                 </Card>
                 
                 <Card className="mb-6 md:mb-8 lg:col-span-2">
-                     <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Suppliers</CardTitle><CardDescription>Manage list of suppliers.</CardDescription></div><Button onClick={() => openDialog('add', 'supplier')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
+                     <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Suppliers</CardTitle><CardDescription>Manage list of suppliers.</CardDescription></div><Button onClick={() => handleOpenDialogInternal('supplier')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
                     <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
                         {isClient ? renderListItems(suppliers, 'supplier') : renderListSkeletons('supplier')}
                     </CardContent>
                 </Card>
             </div>
 
-            <Dialog open={dialogOpen} onOpenChange={(isOpen) => {if (!isOpen) closeDialog(); else setDialogOpen(true);}}>
+            <Dialog open={isGenericFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseDialogInternal(); }}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{dialogMode === 'add' ? 'Add New' : 'Edit'} {dialogType?.charAt(0).toUpperCase() + (dialogType?.slice(1) ?? '')}</DialogTitle>
+                        <DialogTitle>{editingName ? 'Edit' : 'Add New'} {dialogType?.charAt(0).toUpperCase() + (dialogType?.slice(1) ?? '')}</DialogTitle>
                         <DialogDescription>
-                            {dialogMode === 'add' ? `Enter the name for the new ${dialogType}.` : `Update the name for "${editingName}".`}
+                            {editingName ? `Update the name for "${editingName}".` : `Enter the name for the new ${dialogType}.`}
                         </DialogDescription>
                     </DialogHeader>
                      <Form {...form}>
@@ -238,9 +241,9 @@ export default function SettingsPage() {
                                 )}
                             />
                             <DialogFooter>
-                                <DialogClose asChild><Button type="button" variant="outline" onClick={closeDialog}>Cancel</Button></DialogClose>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseDialogInternal}>Cancel</Button></DialogClose>
                                 <Button type="submit" disabled={form.formState.isSubmitting}>
-                                  {form.formState.isSubmitting ? (dialogMode === 'add' ? `Adding ${dialogType}...` : 'Saving...') : (dialogMode === 'add' ? `Add ${dialogType}` : 'Save Changes')}
+                                  {form.formState.isSubmitting ? (editingName ? 'Saving...' : `Adding ${dialogType}...`) : (editingName ? 'Save Changes' : `Add ${dialogType}`)}
                                 </Button>
                             </DialogFooter>
                         </form>

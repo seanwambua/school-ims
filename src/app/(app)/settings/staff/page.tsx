@@ -36,24 +36,28 @@ import {
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore } from '@/lib/store';
+import { useSettingsStore, useUIDialogStore } from '@/lib/store'; // Updated store import
 import type { StaffMember } from '@/lib/types';
 import { staffFormSchema, type StaffFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from "react-hook-form";
 import { Skeleton } from '@/components/ui/skeleton';
 
-
-type DialogMode = 'add' | 'edit';
+// Removed DialogMode type, it's implicitly handled by UIDialogStore
 
 export default function StaffSettingsPage() {
     const { toast } = useToast();
-    const { staffMembers, addStaffMember, updateStaffMember, deleteStaffMember, getStaffMemberById } = useSettingsStore();
+    const { staffMembers, addStaffMember: addStaffMemberToStore, updateStaffMember: updateStaffMemberInStore, deleteStaffMember: deleteStaffMemberFromStore, getStaffMemberById } = useSettingsStore();
+    const { 
+        isAddItemDialogOpen: isStaffFormDialogOpen, // Re-map for clarity if preferred, or use isAddItemDialogOpen directly
+        openAddItemDialog: openStaffFormDialog,     // if these dialogs are specific to staff
+        closeAddItemDialog: closeStaffFormDialog,
+        editingItemId: editingStaffId, // Re-map or use editingItemId
+        openEditItemDialog: openEditStaffDialog, // if edit dialogs are specific
+        closeEditItemDialog: closeEditStaffDialog,
+    } = useUIDialogStore(); // Using generic dialog states from UIDialogStore
     
     const [isClient, setIsClient] = React.useState(false);
-    const [isStaffFormDialogOpen, setIsStaffFormDialogOpen] = React.useState(false);
-    const [editingStaffId, setEditingStaffId] = React.useState<string | null>(null);
-    const [staffFormDialogMode, setStaffFormDialogMode] = React.useState<DialogMode>('add');
     
     const [isDeleteStaffAlertDialogOpen, setIsDeleteStaffAlertDialogOpen] = React.useState(false);
     const [staffToDeleteId, setStaffToDeleteId] = React.useState<string | null>(null);
@@ -72,36 +76,37 @@ export default function StaffSettingsPage() {
 
 
     React.useEffect(() => {
-        if (staffToEdit && staffFormDialogMode === 'edit') {
+        if (staffToEdit && isStaffFormDialogOpen) { // Assuming isStaffFormDialogOpen maps to isEditItemDialogOpen
             form.reset({ name: staffToEdit.name, role: staffToEdit.role });
-        } else {
+        } else if (!isStaffFormDialogOpen) { // Reset form when any dialog closes
             form.reset({ name: "", role: "" });
         }
-    }, [staffToEdit, staffFormDialogMode, form]);
+    }, [staffToEdit, isStaffFormDialogOpen, form]);
 
-    const openStaffFormDialog = (mode: DialogMode, currentStaffId?: string) => {
-        setStaffFormDialogMode(mode);
-        setEditingStaffId(currentStaffId || null);
-        const staff = currentStaffId ? getStaffMemberById(currentStaffId) : null;
-        form.reset(staff ? { name: staff.name, role: staff.role } : { name: "", role: ""});
-        setIsStaffFormDialogOpen(true);
+    const handleOpenStaffFormDialogInternal = (staffId?: string) => {
+        if (staffId) {
+            openEditStaffDialog(staffId); // For editing existing staff
+        } else {
+            form.reset({ name: "", role: "" }); // Ensure form is clear for new staff
+            openStaffFormDialog(); // For adding new staff
+        }
     };
+    
+    const handleCloseStaffFormDialogInternal = () => {
+        if(editingStaffId) closeEditStaffDialog();
+        else closeStaffFormDialog();
+    }
 
-    const closeStaffFormDialog = () => {
-        setIsStaffFormDialogOpen(false);
-        setEditingStaffId(null);
-        form.reset({ name: "", role: ""});
-    };
 
     const handleStaffDialogSubmit = (values: StaffFormValues) => {
-        if (staffFormDialogMode === 'edit' && staffToEdit) {
-            updateStaffMember({ ...staffToEdit, name: values.name.trim(), role: values.role.trim() });
+        if (editingStaffId && staffToEdit) { // Check if we are in edit mode
+            updateStaffMemberInStore(editingStaffId, { name: values.name.trim(), role: values.role.trim() });
             toast({ title: "Staff Updated", description: `"${values.name.trim()}" updated.` });
         } else {
-            addStaffMember({ name: values.name.trim(), role: values.role.trim() });
+            addStaffMemberToStore({ name: values.name.trim(), role: values.role.trim() });
             toast({ title: "Staff Added", description: `"${values.name.trim()}" added.` });
         }
-        closeStaffFormDialog();
+        handleCloseStaffFormDialogInternal();
     };
 
     const handleDeleteStaffConfirmation = (currentStaffId: string) => {
@@ -111,7 +116,7 @@ export default function StaffSettingsPage() {
 
     const executeDeleteStaff = () => {
         if (staffAboutToBeDeleted) {
-            deleteStaffMember(staffAboutToBeDeleted.id);
+            deleteStaffMemberFromStore(staffAboutToBeDeleted.id);
             toast({ title: "Staff Member Deleted", description: `"${staffAboutToBeDeleted.name}" removed.`, variant: "destructive" });
             setIsDeleteStaffAlertDialogOpen(false);
             setStaffToDeleteId(null);
@@ -136,7 +141,7 @@ export default function StaffSettingsPage() {
                         <CardTitle>Staff List</CardTitle>
                         <CardDescription>Add, edit, or remove staff members.</CardDescription>
                     </div>
-                    <Button onClick={() => openStaffFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
+                    <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
                 </CardHeader>
                 <CardContent>
                      <div className="max-h-[60vh] overflow-y-auto">
@@ -166,7 +171,7 @@ export default function StaffSettingsPage() {
                                             <TableCell className="font-medium">{s.name}</TableCell>
                                             <TableCell>{s.role}</TableCell>
                                             <TableCell className="text-right space-x-1">
-                                                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openStaffFormDialog('edit', s.id)} aria-label={`Edit ${s.name}`}>
+                                                 <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenStaffFormDialogInternal(s.id)} aria-label={`Edit ${s.name}`}>
                                                     <Edit className="h-4 w-4" />
                                                  </Button>
                                                  <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s.id)} aria-label={`Delete ${s.name}`}>
@@ -184,12 +189,12 @@ export default function StaffSettingsPage() {
                 </CardContent>
             </Card>
 
-            <Dialog open={isStaffFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) closeStaffFormDialog(); else setIsStaffFormDialogOpen(true);}}>
+            <Dialog open={isStaffFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseStaffFormDialogInternal();}}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{staffFormDialogMode === 'edit' ? 'Edit Staff Member' : 'Add New Staff Member'}</DialogTitle>
+                        <DialogTitle>{editingStaffId ? 'Edit Staff Member' : 'Add New Staff Member'}</DialogTitle>
                         <DialogDescription>
-                            {staffFormDialogMode === 'edit' && staffToEdit ? `Update details for ${staffToEdit.name}.` : 'Enter the details for the new staff member.'}
+                            {editingStaffId && staffToEdit ? `Update details for ${staffToEdit.name}.` : 'Enter the details for the new staff member.'}
                         </DialogDescription>
                     </DialogHeader>
                     <Form {...form}>
@@ -221,9 +226,9 @@ export default function StaffSettingsPage() {
                                 )}
                             />
                             <DialogFooter>
-                                <DialogClose asChild><Button type="button" variant="outline" onClick={closeStaffFormDialog}>Cancel</Button></DialogClose>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseStaffFormDialogInternal}>Cancel</Button></DialogClose>
                                  <Button type="submit" disabled={form.formState.isSubmitting}>
-                                  {form.formState.isSubmitting ? (staffFormDialogMode === 'edit' ? 'Saving...' : 'Adding...') : (staffFormDialogMode === 'edit' ? 'Save Changes' : 'Add Staff')}
+                                  {form.formState.isSubmitting ? (editingStaffId ? 'Saving...' : 'Adding...') : (editingStaffId ? 'Save Changes' : 'Add Staff')}
                                 </Button>
                             </DialogFooter>
                         </form>
@@ -252,3 +257,4 @@ export default function StaffSettingsPage() {
         </>
     );
 }
+

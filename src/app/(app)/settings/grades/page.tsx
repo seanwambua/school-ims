@@ -36,24 +36,28 @@ import {
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore } from '@/lib/store';
+import { useSettingsStore, useUIDialogStore } from '@/lib/store'; // Updated store import
 import type { Grade } from '@/lib/types';
 import { gradeFormSchema, type GradeFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from "react-hook-form";
 import { Skeleton } from '@/components/ui/skeleton';
 
-type DialogMode = 'add' | 'edit';
 
 export default function GradesSettingsPage() {
     const { toast } = useToast();
-    const { grades, addGrade, updateGrade, deleteGrade, getGradeById } = useSettingsStore();
+    const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, getGradeById } = useSettingsStore();
+    const {
+        isAddLocationDialogOpen: isGradeFormDialogOpen, // Map specific names if preferred
+        openAddLocationDialog: openGradeFormDialog,
+        closeAddLocationDialog: closeGradeFormDialog,
+        editingLocationId: editingGradeId, // Map specific names if preferred
+        openEditLocationDialog: openEditGradeDialog,
+        closeEditLocationDialog: closeEditGradeDialog
+    } = useUIDialogStore(); // Using location dialog states as a proxy for grade dialogs
 
     const [isClient, setIsClient] = React.useState(false);
-    const [isGradeFormDialogOpen, setIsGradeFormDialogOpen] = React.useState(false);
-    const [editingGradeId, setEditingGradeId] = React.useState<string | null>(null);
-    const [gradeFormDialogMode, setGradeFormDialogMode] = React.useState<DialogMode>('add');
-
+    
     const [isDeleteGradeAlertDialogOpen, setIsDeleteGradeAlertDialogOpen] = React.useState(false);
     const [gradeToDeleteId, setGradeToDeleteId] = React.useState<string | null>(null);
     
@@ -70,36 +74,36 @@ export default function GradesSettingsPage() {
     }, []);
 
     React.useEffect(() => {
-        if (gradeToEdit && gradeFormDialogMode === 'edit') {
+        if (gradeToEdit && isGradeFormDialogOpen) {
             form.reset({ name: gradeToEdit.name });
-        } else {
-            form.reset({ name: "" });
+        } else if (!isGradeFormDialogOpen) {
+             form.reset({ name: "" });
         }
-    }, [gradeToEdit, gradeFormDialogMode, form]);
+    }, [gradeToEdit, isGradeFormDialogOpen, form]);
 
-    const openGradeFormDialog = (mode: DialogMode, currentGradeId?: string) => {
-        setGradeFormDialogMode(mode);
-        setEditingGradeId(currentGradeId || null);
-        const grade = currentGradeId ? getGradeById(currentGradeId) : null;
-        form.reset(grade ? { name: grade.name } : { name: "" });
-        setIsGradeFormDialogOpen(true);
+    const handleOpenGradeFormDialogInternal = (gradeId?: string) => {
+        if (gradeId) {
+            openEditGradeDialog(gradeId); // For editing existing grade
+        } else {
+            form.reset({ name: "" }); // Ensure form is clear for new grade
+            openGradeFormDialog(); // For adding new grade
+        }
     };
 
-    const closeGradeFormDialog = () => {
-        setIsGradeFormDialogOpen(false);
-        setEditingGradeId(null);
-        form.reset({name: ""});
-    };
+    const handleCloseGradeFormDialogInternal = () => {
+        if(editingGradeId) closeEditGradeDialog();
+        else closeGradeFormDialog();
+    }
 
     const handleGradeDialogSubmit = (values: GradeFormValues) => {
-        if (gradeFormDialogMode === 'edit' && gradeToEdit) {
-            updateGrade({ ...gradeToEdit, name: values.name.trim() });
+        if (editingGradeId && gradeToEdit) {
+            updateGradeInStore(editingGradeId, { name: values.name.trim() });
             toast({ title: "Grade Updated", description: `"${values.name.trim()}" updated.` });
         } else {
-            addGrade({ name: values.name.trim() });
+            addGradeToStore({ name: values.name.trim() });
             toast({ title: "Grade Added", description: `"${values.name.trim()}" added.` });
         }
-        closeGradeFormDialog();
+        handleCloseGradeFormDialogInternal();
     };
 
     const handleDeleteGradeConfirmation = (currentGradeId: string) => {
@@ -109,7 +113,7 @@ export default function GradesSettingsPage() {
 
     const executeDeleteGrade = () => {
         if (gradeAboutToBeDeleted) {
-            deleteGrade(gradeAboutToBeDeleted.id);
+            deleteGradeFromStore(gradeAboutToBeDeleted.id);
             toast({ title: "Grade/Class Deleted", description: `"${gradeAboutToBeDeleted.name}" removed.`, variant: "destructive" });
             setIsDeleteGradeAlertDialogOpen(false);
             setGradeToDeleteId(null);
@@ -134,7 +138,7 @@ export default function GradesSettingsPage() {
                         <CardTitle>Grade/Class List</CardTitle>
                         <CardDescription>Add, edit, or remove grades or classes.</CardDescription>
                     </div>
-                     <Button onClick={() => openGradeFormDialog('add')} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
+                     <Button onClick={() => handleOpenGradeFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
                 </CardHeader>
                 <CardContent>
                     <div className="max-h-[60vh] overflow-y-auto">
@@ -161,7 +165,7 @@ export default function GradesSettingsPage() {
                                         <TableRow key={g.id}>
                                             <TableCell className="font-medium">{g.name}</TableCell>
                                             <TableCell className="text-right space-x-1">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openGradeFormDialog('edit', g.id)} aria-label={`Edit ${g.name}`}>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenGradeFormDialogInternal(g.id)} aria-label={`Edit ${g.name}`}>
                                                     <Edit className="h-4 w-4" />
                                                 </Button>
                                                 <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}>
@@ -179,12 +183,12 @@ export default function GradesSettingsPage() {
                 </CardContent>
             </Card>
 
-            <Dialog open={isGradeFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) closeGradeFormDialog(); else setIsGradeFormDialogOpen(true);}}>
+            <Dialog open={isGradeFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseGradeFormDialogInternal(); }}>
                 <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                        <DialogTitle>{gradeFormDialogMode === 'edit' ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle>
+                        <DialogTitle>{editingGradeId ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle>
                         <DialogDescription>
-                             {gradeFormDialogMode === 'edit' && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}
+                             {editingGradeId && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}
                         </DialogDescription>
                     </DialogHeader>
                     <Form {...form}>
@@ -203,9 +207,9 @@ export default function GradesSettingsPage() {
                                 )}
                             />
                             <DialogFooter>
-                                <DialogClose asChild><Button type="button" variant="outline" onClick={closeGradeFormDialog}>Cancel</Button></DialogClose>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseGradeFormDialogInternal}>Cancel</Button></DialogClose>
                                 <Button type="submit" disabled={form.formState.isSubmitting}>
-                                  {form.formState.isSubmitting ? (gradeFormDialogMode === 'edit' ? 'Saving...' : 'Adding...') : (gradeFormDialogMode === 'edit' ? 'Save Changes' : 'Add Grade')}
+                                  {form.formState.isSubmitting ? (editingGradeId ? 'Saving...' : 'Adding...') : (editingGradeId ? 'Save Changes' : 'Add Grade')}
                                 </Button>
                             </DialogFooter>
                         </form>

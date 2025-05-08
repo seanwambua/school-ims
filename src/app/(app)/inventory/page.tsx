@@ -47,7 +47,7 @@ import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues } from '@/lib/schemas';
-import { useInventoryStore, useSettingsStore } from '@/lib/store';
+import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
 import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -59,25 +59,21 @@ const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addItem, updateItem, deleteItem, deleteMultipleItems, addLocation, deleteLocation, updateLocation, getLocationById, getItemById, deleteMultipleLocations } = useInventoryStore();
- const { categories, units, addCategory, addUnit } = useSettingsStore();
+  const { items, locations, addItem: addItemToStore, updateItem: updateItemInStore, deleteItem: deleteItemFromStore, deleteMultipleItems, addLocation: addLocationToStore, deleteLocation: deleteLocationFromStore, updateLocation: updateLocationInStore, getLocationById, getItemById, deleteMultipleLocations } = useInventoryStore();
+  const { categories, units, addCategory, addUnit } = useSettingsStore();
+  const { 
+    isAddItemDialogOpen, openAddItemDialog, closeAddItemDialog,
+    isEditItemDialogOpen, editingItemId, openEditItemDialog, closeEditItemDialog,
+    isAddLocationDialogOpen, openAddLocationDialog, closeAddLocationDialog,
+    isEditLocationDialogOpen, editingLocationId, openEditLocationDialog, closeEditLocationDialog
+  } = useUIDialogStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isClient, setIsClient] = React.useState(false);
-
-  // Local state for dialogs and alerts
-  const [isAddItemDialogOpen, setIsAddItemDialogOpen] = React.useState(false);
-  const [isEditItemDialogOpen, setIsEditItemDialogOpen] = React.useState(false);
-  const [editingItemId, setEditingItemId] = React.useState<string | null>(null);
-  
-  const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
-  const [isEditLocationDialogOpen, setIsEditLocationDialogOpen] = React.useState(false);
-  const [editingLocationId, setEditingLocationId] = React.useState<string | null>(null);
   
   const [isDeleteLocationAlertDialogOpen, setIsDeleteLocationAlertDialogOpen] = React.useState(false);
   const [locationToDeleteId, setLocationToDeleteId] = React.useState<string | null>(null);
 
-  // State for batch delete
   const [selectedItemIds, setSelectedItemIds] = React.useState<string[]>([]);
   const [selectedLocationIds, setSelectedLocationIds] = React.useState<string[]>([]);
   const [isBatchDeleteItemDialogOpen, setIsBatchDeleteItemDialogOpen] = React.useState(false);
@@ -92,14 +88,8 @@ export default function InventoryPage() {
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
-      name: "",
-      description: "",
-      category: "",
-      quantity: 0,
-      unit: "",
-      reorderPoint: 10,
-      location: "",
-      supplier: "",
+      name: "", description: "", category: "", quantity: 0, unit: "",
+      reorderPoint: 10, location: "", supplier: "",
     },
   });
 
@@ -144,23 +134,23 @@ export default function InventoryPage() {
     }
   }, [locationToEdit, isEditLocationDialogOpen, editLocationForm]);
 
-  const handleOpenAddItemDialog = () => {
+  const handleOpenAddItemDialogInternal = () => {
     addItemForm.reset({
         name: "", description: "", category: "", quantity: 0, unit: "",
         reorderPoint: 10, location: "", supplier: ""
     });
-    setIsAddItemDialogOpen(true);
+    openAddItemDialog();
   };
 
   const handleAddItemSubmit = (values: ItemFormValues) => {
     try {
-      const newItem = addItem(values);
+      const newItem = addItemToStore(values);
       logAuditEvent('ADD_ITEM', `Added item "${values.name}"`, 'success', undefined, newItem.id, undefined, values);
       toast({
         title: "Item Added",
         description: `Successfully added "${values.name}" to inventory.`,
       });
-      setIsAddItemDialogOpen(false);
+      closeAddItemDialog();
     } catch (error: any) {
       logAuditEvent('ADD_ITEM', `Failed to add item "${values.name}": ${error.message}`, 'failure', undefined, undefined, undefined, values);
       toast({
@@ -168,16 +158,13 @@ export default function InventoryPage() {
         description: error.message || "Failed to add item. Please try again.",
         variant: "destructive",
       });
-      console.error("Failed to add item:", error, "Values:", values);
     }
   };
   
-  const handleOpenEditItemDialog = (itemId: string) => {
-    const currentItem = getItemById(itemId); // Fetch fresh item data
+  const handleOpenEditItemDialogInternal = (itemId: string) => {
+    const currentItem = getItemById(itemId);
     if (currentItem) {
-      setEditingItemId(itemId);
-      // Form population is handled by the useEffect hook dependent on `itemToEdit` and `isEditItemDialogOpen`
-      setIsEditItemDialogOpen(true);
+      openEditItemDialog(itemId); // Form population is handled by the useEffect
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
       logAuditEvent('UPDATE_ITEM_FAILURE', `Attempted to edit non-existent item ID: ${itemId}`, 'failure');
@@ -185,46 +172,41 @@ export default function InventoryPage() {
   };
 
   const handleEditItemSubmit = (values: ItemFormValues) => {
-    if (!itemToEdit) { 
+    if (!itemToEdit || !editingItemId) { 
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item, itemToEdit not found. Form values: ${JSON.stringify(values)}`, 'failure');
       return;
     }
-    const oldValues = { ...itemToEdit }; // Capture old state for logging
+    const oldValues = { ...itemToEdit };
     try {
-      updateItem({ 
-        ...itemToEdit, // Ensures ID and any other non-form fields are preserved
-        ...values,    // Applies updated form values
-      });
-      logAuditEvent('UPDATE_ITEM', `Updated item "${values.name}" (ID: ${itemToEdit.id})`, 'success', undefined, itemToEdit.id, oldValues, values);
+      updateItemInStore(editingItemId, values);
+      logAuditEvent('UPDATE_ITEM', `Updated item "${values.name}" (ID: ${editingItemId})`, 'success', undefined, editingItemId, oldValues, values);
       toast({
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
-      setIsEditItemDialogOpen(false);
-      setEditingItemId(null); // Reset editing state
+      closeEditItemDialog();
     } catch (error: any) {
-      console.error("Detailed error during item update:", error, "Item being edited:", itemToEdit, "Form values:", values);
-      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item "${values.name}" (ID: ${itemToEdit.id}): ${error.message}`, 'failure', undefined, itemToEdit.id, oldValues, values);
+      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item "${values.name}" (ID: ${editingItemId}): ${error.message}`, 'failure', undefined, editingItemId, oldValues, values);
       toast({
         title: "Error Updating Item",
-        description: error.message || "Failed to update item. Please check console for details.",
+        description: error.message || "Failed to update item. Please try again.",
         variant: "destructive",
       });
     }
   };
 
-  const handleOpenAddLocationDialog = () => {
+  const handleOpenAddLocationDialogInternal = () => {
     addLocationForm.reset({ name: "", description: ""});
-    setIsAddLocationDialogOpen(true);
+    openAddLocationDialog();
   };
 
   const handleAddLocationSubmit = (values: LocationFormValues) => {
-    const newLocation = addLocation({ name: values.name, description: values.description });
+    const newLocation = addLocationToStore(values);
     if (newLocation) {
       logAuditEvent('ADD_LOCATION', `Added location "${values.name}"`, 'success', undefined, newLocation.id, undefined, values);
       toast({ title: "Location Added", description: `"${values.name}" has been added.` });
-      setIsAddLocationDialogOpen(false);
+      closeAddLocationDialog();
     } else {
       logAuditEvent('ADD_LOCATION_FAILURE', `Failed to add location "${values.name}" (duplicate or invalid).`, 'failure', undefined, undefined, undefined, values);
       toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
@@ -252,7 +234,7 @@ export default function InventoryPage() {
           return;
       }
       const oldLocationValue = { ...locationAboutToBeDeleted };
-      deleteLocation(locationAboutToBeDeleted.id);
+      deleteLocationFromStore(locationAboutToBeDeleted.id);
       logAuditEvent('DELETE_LOCATION', `Deleted location "${oldLocationValue.name}"`, 'success', undefined, oldLocationValue.id, oldLocationValue);
       toast({ title: "Location Deleted", description: `"${oldLocationValue.name}" has been removed.` });
       setIsDeleteLocationAlertDialogOpen(false);
@@ -260,12 +242,10 @@ export default function InventoryPage() {
     }
   };
 
-  const handleOpenEditLocationDialog = (locationId: string) => {
+  const handleOpenEditLocationDialogInternal = (locationId: string) => {
      const currentLoc = getLocationById(locationId);
      if (currentLoc) {
-        editLocationForm.reset(currentLoc); 
-        setEditingLocationId(locationId);
-        setIsEditLocationDialogOpen(true);
+        openEditLocationDialog(locationId); 
      } else {
         toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
         logAuditEvent('UPDATE_LOCATION_FAILURE', `Attempted to edit non-existent location ID: ${locationId}`, 'failure');
@@ -273,16 +253,15 @@ export default function InventoryPage() {
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
-    if (!locationToEdit) {
+    if (!locationToEdit || !editingLocationId) {
         logAuditEvent('UPDATE_LOCATION_FAILURE', `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, 'failure');
         return;
     }
     const oldValues = { ...locationToEdit };
-    updateLocation({ ...locationToEdit, name: values.name, description: values.description });
-    logAuditEvent('UPDATE_LOCATION', `Updated location "${values.name}" (ID: ${locationToEdit.id})`, 'success', undefined, locationToEdit.id, oldValues, values);
+    updateLocationInStore(editingLocationId, values);
+    logAuditEvent('UPDATE_LOCATION', `Updated location "${values.name}" (ID: ${editingLocationId})`, 'success', undefined, editingLocationId, oldValues, values);
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
-    setIsEditLocationDialogOpen(false);
-    setEditingLocationId(null);
+    closeEditLocationDialog();
   };
 
   const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
@@ -377,9 +356,9 @@ export default function InventoryPage() {
               <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
             </Button>
           )}
-          <Dialog open={isAddItemDialogOpen} onOpenChange={setIsAddItemDialogOpen}>
+          <Dialog open={isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddItemDialog() : closeAddItemDialog()}>
               <DialogTrigger asChild>
-                  <Button onClick={handleOpenAddItemDialog} className="w-full sm:w-auto">
+                  <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
                       <PlusCircle className="mr-2 h-4 w-4" /> Add Item
                   </Button>
               </DialogTrigger>
@@ -422,7 +401,7 @@ export default function InventoryPage() {
         <CardContent>
             <InventoryItemsTable 
               items={currentItems} 
-              onEditItem={handleOpenEditItemDialog} 
+              onEditItem={handleOpenEditItemDialogInternal} 
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
             />
@@ -478,9 +457,9 @@ export default function InventoryPage() {
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length})
                         </Button>
                     )}
-                    <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
+                    <Dialog open={isAddLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddLocationDialog() : closeAddLocationDialog()}>
                         <DialogTrigger asChild>
-                            <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialog}>
+                            <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal}>
                                 <PlusCircle className="mr-2 h-4 w-4" /> Add Location
                             </Button>
                         </DialogTrigger>
@@ -573,7 +552,7 @@ export default function InventoryPage() {
                                              </DropdownMenuTrigger>
                                              <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                 <DropdownMenuItem onClick={() => handleOpenEditLocationDialog(location.id)}>
+                                                 <DropdownMenuItem onClick={() => handleOpenEditLocationDialogInternal(location.id)}>
                                                     <FileEdit className="mr-2 h-4 w-4" />
                                                     Edit
                                                  </DropdownMenuItem>
@@ -610,13 +589,13 @@ export default function InventoryPage() {
             </CardContent>
        </Card>
 
-        <Dialog open={isEditItemDialogOpen} onOpenChange={(isOpen) => { setIsEditItemDialogOpen(isOpen); if (!isOpen) setEditingItemId(null); }}>
+        <Dialog open={isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditItemDialog(); }}>
             <DialogContent className="sm:max-w-2xl">
                  <DialogHeader>
                     <DialogTitle>Edit "{itemToEdit?.name || 'Item'}"</DialogTitle>
                     <DialogDescription>Modify the details for this inventory item.</DialogDescription>
                 </DialogHeader>
-                {itemToEdit ? ( // Only render form if itemToEdit is available
+                {itemToEdit ? (
                     <Form {...editItemForm}>
                         <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
                             <ItemForm
@@ -644,7 +623,7 @@ export default function InventoryPage() {
             </DialogContent>
         </Dialog>
 
-        <Dialog open={isEditLocationDialogOpen} onOpenChange={(isOpen) => { setIsEditLocationDialogOpen(isOpen); if (!isOpen) setEditingLocationId(null);}}>
+        <Dialog open={isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditLocationDialog(); }}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
                 <DialogTitle>Edit Location</DialogTitle>

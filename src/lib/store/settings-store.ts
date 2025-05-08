@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
 import { generateId } from '@/lib/utils';
+import type { StaffFormValues, GradeFormValues } from '@/lib/schemas'; // Import Zod-defined form values
 
 const initialCategories: string[] = [];
 const initialUnits: string[] = [];
@@ -26,14 +27,14 @@ interface SettingsState {
   updateUnit: (oldUnit: string, newUnit: string) => { success: boolean, message?: string };
   deleteUnit: (unit: string) => void;
 
-  addStaffMember: (staffData: Omit<StaffMember, 'id'>) => StaffMember;
-  updateStaffMember: (updatedStaffMember: StaffMember) => void;
+  addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => StaffMember; // Use StaffFormValues
+  updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => void; // Use StaffFormValues
   deleteStaffMember: (staffId: string) => void;
   getStaffMemberById: (staffId: string) => StaffMember | undefined;
 
 
-  addGrade: (gradeData: Omit<Grade, 'id'>) => Grade;
-  updateGrade: (updatedGrade: Grade) => void;
+  addGrade: (gradeData: Omit<GradeFormValues, 'id'>) => Grade; // Use GradeFormValues
+  updateGrade: (gradeId: string, gradeData: Omit<GradeFormValues, 'id'>) => void; // Use GradeFormValues
   deleteGrade: (gradeId: string) => void;
   getGradeById: (gradeId: string) => Grade | undefined;
 
@@ -125,10 +126,10 @@ export const useSettingsStore = create(
         set((state) => ({ staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)) }));
         return newStaffMember;
       },
-      updateStaffMember: (updatedStaffMember) => {
+      updateStaffMember: (staffId, staffData) => {
         set((state) => ({
           staffMembers: state.staffMembers.map((s) =>
-            s.id === updatedStaffMember.id ? updatedStaffMember : s
+            s.id === staffId ? { ...s, ...staffData } : s
           ).sort((a,b) => a.name.localeCompare(b.name)),
         }));
       },
@@ -149,9 +150,9 @@ export const useSettingsStore = create(
         set((state) => ({ grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)) }));
         return newGrade;
       },
-      updateGrade: (updatedGrade) => {
+      updateGrade: (gradeId, gradeData) => {
         set((state) => ({
-          grades: state.grades.map((g) => (g.id === updatedGrade.id ? updatedGrade : g)).sort((a,b) => a.name.localeCompare(b.name)),
+          grades: state.grades.map((g) => (g.id === gradeId ? { ...g, ...gradeData } : g)).sort((a,b) => a.name.localeCompare(b.name)),
         }));
       },
       deleteGrade: (gradeId) => {

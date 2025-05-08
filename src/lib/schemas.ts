@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const itemFormSchema = z.object({
+  id: z.string().optional(), // Optional for new items, required for updates
   name: z.string().min(2, {
     message: "Item name must be at least 2 characters.",
   }),
@@ -11,11 +12,13 @@ export const itemFormSchema = z.object({
   reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).default(0),
   location: z.string().optional().default(""),
   supplier: z.string().optional().default(""),
+  lastUpdated: z.date().optional(), // Optional as it's set by the store
 });
 export type ItemFormValues = z.infer<typeof itemFormSchema>;
 
 
 export const locationFormSchema = z.object({
+  id: z.string().optional(), // Optional for new locations
   name: z.string().min(1, { message: "Location name is required." }),
   description: z.string().optional().default(""),
 });
@@ -32,16 +35,16 @@ export const issuanceFormSchema = z.object({
   recipientId: z.string().min(1, { message: "Please select the specific recipient." }),
   notes: z.string().optional().default(""),
   items: z.array(issuedItemSchema).min(1, { message: "Please add at least one item to issue." }),
-  requisitionId: z.string().optional(), // This can be undefined if not from a requisition
+  requisitionId: z.string().optional(),
 });
 export type IssuanceFormValues = z.infer<typeof issuanceFormSchema>;
 
 
 export const purchaseOrderItemSchema = z.object({
-  itemId: z.string().optional(), // Optional: used if selecting an existing inventory item
-  itemName: z.string().min(1, { message: "Item name is required." }), // Always required, can be typed
+  itemId: z.string().optional(), 
+  itemName: z.string().min(1, { message: "Item name is required." }),
   description: z.string().optional(), 
-  unit: z.string().optional(), // Unit for the purchase order item
+  unit: z.string().optional(), 
   quantity: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
 });
 
@@ -67,21 +70,23 @@ export const requisitionFormSchema = z.object({
 export type RequisitionFormValues = z.infer<typeof requisitionFormSchema>;
 
 
-export const simpleNameSchema = (noun: string = "Value") => z.object({ // Provide a default for noun
+export const simpleNameSchema = (noun: string = "Value") => z.object({
   name: z.string().min(1, { message: `${noun.charAt(0).toUpperCase() + noun.slice(1)} name is required.` }),
 });
 
-export const newSupplierFormSchema = simpleNameSchema("Supplier"); // Specific schema for adding supplier
+export const newSupplierFormSchema = simpleNameSchema("Supplier");
 export type NewSupplierFormValues = z.infer<typeof newSupplierFormSchema>;
 
 
 export const staffFormSchema = z.object({
+  id: z.string().optional(), // Optional for new staff
   name: z.string().min(1, { message: "Staff name is required." }),
   role: z.string().min(1, { message: "Staff role is required." }),
 });
 export type StaffFormValues = z.infer<typeof staffFormSchema>;
 
 export const gradeFormSchema = z.object({
+    id: z.string().optional(), // Optional for new grades
     name: z.string().min(1, {message: "Grade/Class name is required."}),
 });
 export type GradeFormValues = z.infer<typeof gradeFormSchema>;
