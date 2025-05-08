@@ -3,13 +3,21 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
 import { generateId } from '@/lib/utils';
-import type { StaffFormValues, GradeFormValues } from '@/lib/schemas'; // Import Zod-defined form values
+import type { StaffFormValues, GradeFormValues } from '@/lib/schemas'; 
 
-const initialCategories: string[] = [];
-const initialUnits: string[] = [];
-const initialStaff: StaffMember[] = [];
-const initialGrades: Grade[] = [];
-const initialSuppliers: string[] = [];
+const initialCategories: string[] = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "Lab Equipment", "Sports Gear", "Art Supplies"];
+const initialUnits: string[] = ["Pieces", "Boxes", "Reams", "Litres", "Packets", "Set", "Each", "Roll", "Gallon"];
+const initialStaff: StaffMember[] = [
+    { id: generateId('staff'), name: "Alice Wonderland", role: "Head Teacher" },
+    { id: generateId('staff'), name: "Bob The Builder", role: "Maintenance Lead" },
+    { id: generateId('staff'), name: "Charlie Brown", role: "Librarian" },
+];
+const initialGrades: Grade[] = [
+    { id: generateId('grade'), name: "Grade 1A" },
+    { id: generateId('grade'), name: "Grade 5B" },
+    { id: generateId('grade'), name: "Form 3 East" },
+];
+const initialSuppliers: string[] = ["School Supplies Inc.", "Office Depot", "EduMax Solutions", "TechPro Ltd."];
 
 
 interface SettingsState {
@@ -27,14 +35,14 @@ interface SettingsState {
   updateUnit: (oldUnit: string, newUnit: string) => { success: boolean, message?: string };
   deleteUnit: (unit: string) => void;
 
-  addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => StaffMember; // Use StaffFormValues
-  updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => void; // Use StaffFormValues
+  addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => StaffMember; 
+  updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => void; 
   deleteStaffMember: (staffId: string) => void;
   getStaffMemberById: (staffId: string) => StaffMember | undefined;
 
 
-  addGrade: (gradeData: Omit<GradeFormValues, 'id'>) => Grade; // Use GradeFormValues
-  updateGrade: (gradeId: string, gradeData: Omit<GradeFormValues, 'id'>) => void; // Use GradeFormValues
+  addGrade: (gradeData: Omit<GradeFormValues, 'id'>) => Grade; 
+  updateGrade: (gradeId: string, gradeData: Omit<GradeFormValues, 'id'>) => void; 
   deleteGrade: (gradeId: string) => void;
   getGradeById: (gradeId: string) => Grade | undefined;
 
@@ -42,6 +50,52 @@ interface SettingsState {
   updateSupplier: (oldSupplier: string, newSupplier: string) => { success: boolean, message?: string };
   deleteSupplier: (supplier: string) => void;
 }
+
+const createNamedItemOperations = <T extends string>(
+  itemName: 'categories' | 'units' | 'suppliers',
+  set: (fn: (state: SettingsState) => Partial<SettingsState>) => void,
+  get: () => SettingsState
+) => {
+  const capitalizedItemName = itemName.charAt(0).toUpperCase() + itemName.slice(1, -1); // Category, Unit, Supplier
+  return {
+    add: (name: string): { success: boolean, message?: string } => {
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        return { success: false, message: `${capitalizedItemName} name cannot be empty.` };
+      }
+      const currentItems = get()[itemName] as T[];
+      if (currentItems.find(item => item.toLowerCase() === trimmedName.toLowerCase())) {
+        return { success: false, message: `This ${capitalizedItemName.toLowerCase()} already exists.` };
+      }
+      set((state) => ({ [itemName]: [...currentItems, trimmedName].sort() } as Partial<SettingsState>));
+      return { success: true, message: `"${trimmedName}" added successfully.` };
+    },
+    update: (oldName: string, newName: string): { success: boolean, message?: string } => {
+      const trimmedNewName = newName.trim();
+      if (!trimmedNewName) {
+        return { success: false, message: `${capitalizedItemName} name cannot be empty.` };
+      }
+      const currentItems = get()[itemName] as T[];
+      if (oldName.toLowerCase() === trimmedNewName.toLowerCase() && oldName !== trimmedNewName) {
+        // Allow case change
+      } else if (oldName === trimmedNewName) {
+          return { success: true, message: "No changes made."};
+      } else if (currentItems.find(item => item.toLowerCase() === trimmedNewName.toLowerCase() && item !== oldName)) {
+        return { success: false, message: `This ${capitalizedItemName.toLowerCase()} already exists.` };
+      }
+      set((state) => ({
+        [itemName]: [...currentItems.filter((item) => item !== oldName), trimmedNewName].sort(),
+      } as Partial<SettingsState>));
+      return { success: true, message: `"${trimmedNewName}" updated successfully.` };
+    },
+    delete: (name: string): void => {
+      set((state) => ({
+        [itemName]: (get()[itemName] as T[]).filter((item) => item !== name),
+      } as Partial<SettingsState>));
+    },
+  };
+};
+
 
 export const useSettingsStore = create(
   persist<SettingsState>(
@@ -52,71 +106,9 @@ export const useSettingsStore = create(
       grades: initialGrades.filter((grade, index, self) => index === self.findIndex(g => g.id === grade.id)).sort((a,b) => a.name.localeCompare(b.name)), 
       suppliers: [...new Set(initialSuppliers)].sort(),
 
-      addCategory: (category) => {
-        const trimmedCategory = category.trim();
-        if (!trimmedCategory) {
-          return { success: false, message: "Category name cannot be empty." };
-        }
-        if (get().categories.find(c => c.toLowerCase() === trimmedCategory.toLowerCase())) {
-          return { success: false, message: "This category already exists." };
-        }
-        set((state) => ({ categories: [...state.categories, trimmedCategory].sort() }));
-        return { success: true };
-      },
-      updateCategory: (oldCategory, newCategory) => {
-        const trimmedNewCategory = newCategory.trim();
-        if (!trimmedNewCategory) {
-          return { success: false, message: "Category name cannot be empty." };
-        }
-        if (oldCategory.toLowerCase() === trimmedNewCategory.toLowerCase() && oldCategory !== trimmedNewCategory) {
-             // Allow case change
-        } else if (oldCategory === trimmedNewCategory) {
-            return { success: true, message: "No changes made."}; 
-        }
-        if (get().categories.find(c => c.toLowerCase() === trimmedNewCategory.toLowerCase() && c !== oldCategory )) {
-          return { success: false, message: "This category already exists." };
-        }
-        set((state) => ({
-          categories: [...state.categories.filter((c) => c !== oldCategory), trimmedNewCategory].sort(),
-        }));
-        return { success: true };
-      },
-      deleteCategory: (category) => {
-        set((state) => ({ categories: state.categories.filter((c) => c !== category) }));
-      },
-
-      addUnit: (unit) => {
-        const trimmedUnit = unit.trim();
-        if (!trimmedUnit) {
-          return { success: false, message: "Unit name cannot be empty." };
-        }
-        if (get().units.find(u => u.toLowerCase() === trimmedUnit.toLowerCase())) {
-          return { success: false, message: "This unit already exists." };
-        }
-        set((state) => ({ units: [...state.units, trimmedUnit].sort() }));
-        return { success: true };
-      },
-      updateUnit: (oldUnit, newUnit) => {
-        const trimmedNewUnit = newUnit.trim();
-        if (!trimmedNewUnit) {
-          return { success: false, message: "Unit name cannot be empty." };
-        }
-        if (oldUnit.toLowerCase() === trimmedNewUnit.toLowerCase() && oldUnit !== newUnit) {
-            // Allow case change
-        } else if (oldUnit === trimmedNewUnit) {
-           return { success: true, message: "No changes made."};
-        }
-        if (get().units.find(u => u.toLowerCase() === trimmedNewUnit.toLowerCase() && u !== oldUnit)) {
-          return { success: false, message: "This unit already exists." };
-        }
-        set((state) => ({
-          units: [...state.units.filter((u) => u !== oldUnit), trimmedNewUnit].sort(),
-        }));
-        return { success: true };
-      },
-      deleteUnit: (unit) => {
-        set((state) => ({ units: state.units.filter((u) => u !== unit) }));
-      },
+      ...createNamedItemOperations('categories', set, get),
+      ...createNamedItemOperations('units', set, get),
+      ...createNamedItemOperations('suppliers', set, get),
 
       addStaffMember: (staffData) => {
         const newStaffMember: StaffMember = {
@@ -163,39 +155,6 @@ export const useSettingsStore = create(
       getGradeById: (gradeId: string) => {
         return get().grades.find(g => g.id === gradeId);
       },
-
-      addSupplier: (supplier) => {
-        const trimmedSupplier = supplier.trim();
-        if (!trimmedSupplier) {
-          return { success: false, message: "Supplier name cannot be empty." };
-        }
-        if (get().suppliers.find(s => s.toLowerCase() === trimmedSupplier.toLowerCase())) {
-          return { success: false, message: "This supplier already exists." };
-        }
-        set((state) => ({ suppliers: [...state.suppliers, trimmedSupplier].sort() }));
-        return { success: true };
-      },
-      updateSupplier: (oldSupplier, newSupplier) => {
-        const trimmedNewSupplier = newSupplier.trim();
-        if (!trimmedNewSupplier) {
-          return { success: false, message: "Supplier name cannot be empty." };
-        }
-        if (oldSupplier.toLowerCase() === trimmedNewSupplier.toLowerCase() && oldSupplier !== newSupplier) {
-            // Allow case change
-        } else if (oldSupplier === trimmedNewSupplier) {
-           return { success: true, message: "No changes made."};
-        }
-        if (get().suppliers.find(s => s.toLowerCase() === trimmedNewSupplier.toLowerCase() && s !== oldSupplier )) {
-          return { success: false, message: "This supplier already exists." };
-        }
-        set((state) => ({
-          suppliers: [...state.suppliers.filter((s) => s !== oldSupplier), trimmedNewSupplier].sort(),
-        }));
-        return { success: true };
-      },
-      deleteSupplier: (supplier) => {
-        set((state) => ({ suppliers: state.suppliers.filter((s) => s !== supplier) }));
-      },
     }),
     {
       name: 'settings-storage',
@@ -203,4 +162,3 @@ export const useSettingsStore = create(
     }
   )
 );
-

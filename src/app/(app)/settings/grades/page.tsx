@@ -36,25 +36,25 @@ import {
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore, useUIDialogStore } from '@/lib/store'; // Updated store import
+import { useSettingsStore, useUIDialogStore } from '@/lib/store';
 import type { Grade } from '@/lib/types';
 import { gradeFormSchema, type GradeFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from "react-hook-form";
 import { Skeleton } from '@/components/ui/skeleton';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 export default function GradesSettingsPage() {
     const { toast } = useToast();
     const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, getGradeById } = useSettingsStore();
     const {
-        isAddLocationDialogOpen: isGradeFormDialogOpen, // Map specific names if preferred
+        isAddLocationDialogOpen: isGradeFormDialogOpen, 
         openAddLocationDialog: openGradeFormDialog,
         closeAddLocationDialog: closeGradeFormDialog,
-        editingLocationId: editingGradeId, // Map specific names if preferred
+        editingLocationId: editingGradeId, 
         openEditLocationDialog: openEditGradeDialog,
-        closeEditLocationDialog: closeEditGradeDialog
-    } = useUIDialogStore(); // Using location dialog states as a proxy for grade dialogs
+    } = useUIDialogStore(); 
 
     const [isClient, setIsClient] = React.useState(false);
     
@@ -71,36 +71,39 @@ export default function GradesSettingsPage() {
 
     React.useEffect(() => {
         setIsClient(true);
+        logAuditEvent('VIEW_GRADE_SETTINGS_PAGE', 'User viewed grade/class management page.');
     }, []);
 
     React.useEffect(() => {
-        if (gradeToEdit && isGradeFormDialogOpen) {
+        if (gradeToEdit && isGradeFormDialogOpen && editingGradeId === gradeToEdit.id) {
             form.reset({ name: gradeToEdit.name });
         } else if (!isGradeFormDialogOpen) {
              form.reset({ name: "" });
         }
-    }, [gradeToEdit, isGradeFormDialogOpen, form]);
+    }, [gradeToEdit, isGradeFormDialogOpen, editingGradeId, form]);
 
     const handleOpenGradeFormDialogInternal = (gradeId?: string) => {
         if (gradeId) {
-            openEditGradeDialog(gradeId); // For editing existing grade
+            openEditGradeDialog(gradeId); 
         } else {
-            form.reset({ name: "" }); // Ensure form is clear for new grade
-            openGradeFormDialog(); // For adding new grade
+            form.reset({ name: "" }); 
+            openGradeFormDialog(); 
         }
     };
 
     const handleCloseGradeFormDialogInternal = () => {
-        if(editingGradeId) closeEditGradeDialog();
-        else closeGradeFormDialog();
+        closeGradeFormDialog(); // This resets both isAddLocationDialogOpen and editingLocationId
     }
 
     const handleGradeDialogSubmit = (values: GradeFormValues) => {
         if (editingGradeId && gradeToEdit) {
+            const oldValues = { ...gradeToEdit };
             updateGradeInStore(editingGradeId, { name: values.name.trim() });
+            logAuditEvent('UPDATE_GRADE', `Updated grade/class from "${oldValues.name}" to "${values.name.trim()}" (ID: ${editingGradeId})`, 'success', undefined, editingGradeId, oldValues, values);
             toast({ title: "Grade Updated", description: `"${values.name.trim()}" updated.` });
         } else {
-            addGradeToStore({ name: values.name.trim() });
+            const newGrade = addGradeToStore({ name: values.name.trim() });
+            logAuditEvent('ADD_GRADE', `Added grade/class "${values.name.trim()}"`, 'success', undefined, newGrade.id, undefined, values);
             toast({ title: "Grade Added", description: `"${values.name.trim()}" added.` });
         }
         handleCloseGradeFormDialogInternal();
@@ -113,8 +116,10 @@ export default function GradesSettingsPage() {
 
     const executeDeleteGrade = () => {
         if (gradeAboutToBeDeleted) {
+            const oldGradeValue = { ...gradeAboutToBeDeleted };
             deleteGradeFromStore(gradeAboutToBeDeleted.id);
-            toast({ title: "Grade/Class Deleted", description: `"${gradeAboutToBeDeleted.name}" removed.`, variant: "destructive" });
+            logAuditEvent('DELETE_GRADE', `Deleted grade/class "${oldGradeValue.name}"`, 'success', undefined, oldGradeValue.id, oldGradeValue);
+            toast({ title: "Grade/Class Deleted", description: `"${oldGradeValue.name}" removed.`, variant: "destructive" });
             setIsDeleteGradeAlertDialogOpen(false);
             setGradeToDeleteId(null);
         }
@@ -138,10 +143,10 @@ export default function GradesSettingsPage() {
                         <CardTitle>Grade/Class List</CardTitle>
                         <CardDescription>Add, edit, or remove grades or classes.</CardDescription>
                     </div>
-                     <Button onClick={() => handleOpenGradeFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
+                     <Button onClick={() => handleOpenGradeFormDialogInternal()} size="sm" className="w-full sm:w-auto mt-2 sm:mt-0"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
                 </CardHeader>
                 <CardContent>
-                    <div className="max-h-[60vh] overflow-y-auto">
+                    <div className="max-h-[calc(100vh-20rem)] overflow-y-auto"> {/* Adjusted max height */}
                          <Table>
                             <TableHeader>
                                 <TableRow>
@@ -197,12 +202,12 @@ export default function GradesSettingsPage() {
                                 control={form.control}
                                 name="name"
                                 render={({ field }) => (
-                                    <FormItem className="grid grid-cols-4 items-center gap-4">
-                                        <FormLabel className="text-right">Name *</FormLabel>
-                                        <FormControl className="col-span-3">
+                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                                        <FormLabel className="sm:text-right">Name *</FormLabel>
+                                        <FormControl className="sm:col-span-3">
                                             <Input placeholder="e.g., Grade 6B, Art Class" {...field} />
                                         </FormControl>
-                                        <FormMessage className="col-span-4 text-right" />
+                                        <FormMessage className="sm:col-span-4 sm:text-right" />
                                     </FormItem>
                                 )}
                             />
@@ -223,7 +228,7 @@ export default function GradesSettingsPage() {
                         <AlertDialogHeader>
                             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                             <AlertDialogDescription>
-                                Deleting grade/class "{gradeAboutToBeDeleted.name}" cannot be undone. This may affect historical records.
+                                Deleting grade/class "{gradeAboutToBeDeleted.name}" cannot be undone. This may affect historical records and current requisitions/issues.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>

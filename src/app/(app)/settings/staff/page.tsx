@@ -36,26 +36,25 @@ import {
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { useSettingsStore, useUIDialogStore } from '@/lib/store'; // Updated store import
+import { useSettingsStore, useUIDialogStore } from '@/lib/store';
 import type { StaffMember } from '@/lib/types';
 import { staffFormSchema, type StaffFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from "react-hook-form";
 import { Skeleton } from '@/components/ui/skeleton';
+import { logAuditEvent } from '@/lib/audit-logger';
 
-// Removed DialogMode type, it's implicitly handled by UIDialogStore
 
 export default function StaffSettingsPage() {
     const { toast } = useToast();
     const { staffMembers, addStaffMember: addStaffMemberToStore, updateStaffMember: updateStaffMemberInStore, deleteStaffMember: deleteStaffMemberFromStore, getStaffMemberById } = useSettingsStore();
     const { 
-        isAddItemDialogOpen: isStaffFormDialogOpen, // Re-map for clarity if preferred, or use isAddItemDialogOpen directly
-        openAddItemDialog: openStaffFormDialog,     // if these dialogs are specific to staff
+        isAddItemDialogOpen: isStaffFormDialogOpen,
+        openAddItemDialog: openStaffFormDialog,    
         closeAddItemDialog: closeStaffFormDialog,
-        editingItemId: editingStaffId, // Re-map or use editingItemId
-        openEditItemDialog: openEditStaffDialog, // if edit dialogs are specific
-        closeEditItemDialog: closeEditStaffDialog,
-    } = useUIDialogStore(); // Using generic dialog states from UIDialogStore
+        editingItemId: editingStaffId, 
+        openEditItemDialog: openEditStaffDialog, 
+    } = useUIDialogStore();
     
     const [isClient, setIsClient] = React.useState(false);
     
@@ -72,38 +71,41 @@ export default function StaffSettingsPage() {
 
     React.useEffect(() => {
         setIsClient(true);
+        logAuditEvent('VIEW_STAFF_SETTINGS_PAGE', 'User viewed staff management page.');
     }, []);
 
 
     React.useEffect(() => {
-        if (staffToEdit && isStaffFormDialogOpen) { // Assuming isStaffFormDialogOpen maps to isEditItemDialogOpen
+        if (staffToEdit && isStaffFormDialogOpen && editingStaffId === staffToEdit.id) { 
             form.reset({ name: staffToEdit.name, role: staffToEdit.role });
-        } else if (!isStaffFormDialogOpen) { // Reset form when any dialog closes
+        } else if (!isStaffFormDialogOpen) { 
             form.reset({ name: "", role: "" });
         }
-    }, [staffToEdit, isStaffFormDialogOpen, form]);
+    }, [staffToEdit, isStaffFormDialogOpen, editingStaffId, form]);
 
     const handleOpenStaffFormDialogInternal = (staffId?: string) => {
         if (staffId) {
-            openEditStaffDialog(staffId); // For editing existing staff
+            openEditStaffDialog(staffId); 
         } else {
-            form.reset({ name: "", role: "" }); // Ensure form is clear for new staff
-            openStaffFormDialog(); // For adding new staff
+            form.reset({ name: "", role: "" }); 
+            openStaffFormDialog(); 
         }
     };
     
     const handleCloseStaffFormDialogInternal = () => {
-        if(editingStaffId) closeEditStaffDialog();
-        else closeStaffFormDialog();
+        closeStaffFormDialog(); // This resets both isAddItemDialogOpen and editingItemId in the store
     }
 
 
     const handleStaffDialogSubmit = (values: StaffFormValues) => {
-        if (editingStaffId && staffToEdit) { // Check if we are in edit mode
+        if (editingStaffId && staffToEdit) { 
+            const oldValues = { ...staffToEdit };
             updateStaffMemberInStore(editingStaffId, { name: values.name.trim(), role: values.role.trim() });
+            logAuditEvent('UPDATE_STAFF', `Updated staff member "${values.name.trim()}" (ID: ${editingStaffId})`, 'success', undefined, editingStaffId, oldValues, values);
             toast({ title: "Staff Updated", description: `"${values.name.trim()}" updated.` });
         } else {
-            addStaffMemberToStore({ name: values.name.trim(), role: values.role.trim() });
+            const newStaff = addStaffMemberToStore({ name: values.name.trim(), role: values.role.trim() });
+            logAuditEvent('ADD_STAFF', `Added staff member "${values.name.trim()}"`, 'success', undefined, newStaff.id, undefined, values);
             toast({ title: "Staff Added", description: `"${values.name.trim()}" added.` });
         }
         handleCloseStaffFormDialogInternal();
@@ -116,8 +118,10 @@ export default function StaffSettingsPage() {
 
     const executeDeleteStaff = () => {
         if (staffAboutToBeDeleted) {
+            const oldStaffValue = { ...staffAboutToBeDeleted };
             deleteStaffMemberFromStore(staffAboutToBeDeleted.id);
-            toast({ title: "Staff Member Deleted", description: `"${staffAboutToBeDeleted.name}" removed.`, variant: "destructive" });
+            logAuditEvent('DELETE_STAFF', `Deleted staff member "${oldStaffValue.name}"`, 'success', undefined, oldStaffValue.id, oldStaffValue);
+            toast({ title: "Staff Member Deleted", description: `"${oldStaffValue.name}" removed.`, variant: "destructive" });
             setIsDeleteStaffAlertDialogOpen(false);
             setStaffToDeleteId(null);
         }
@@ -141,10 +145,10 @@ export default function StaffSettingsPage() {
                         <CardTitle>Staff List</CardTitle>
                         <CardDescription>Add, edit, or remove staff members.</CardDescription>
                     </div>
-                    <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
+                    <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm" className="w-full sm:w-auto mt-2 sm:mt-0"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
                 </CardHeader>
                 <CardContent>
-                     <div className="max-h-[60vh] overflow-y-auto">
+                     <div className="max-h-[calc(100vh-20rem)] overflow-y-auto"> {/* Adjusted max height */}
                          <Table>
                             <TableHeader>
                                 <TableRow>
@@ -203,12 +207,12 @@ export default function StaffSettingsPage() {
                                 control={form.control}
                                 name="name"
                                 render={({ field }) => (
-                                    <FormItem className="grid grid-cols-4 items-center gap-4">
-                                        <FormLabel className="text-right">Name *</FormLabel>
-                                        <FormControl className="col-span-3">
+                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                                        <FormLabel className="sm:text-right">Name *</FormLabel>
+                                        <FormControl className="sm:col-span-3">
                                             <Input placeholder="e.g., John Doe" {...field} />
                                         </FormControl>
-                                        <FormMessage className="col-span-4 text-right"/>
+                                        <FormMessage className="sm:col-span-4 sm:text-right"/>
                                     </FormItem>
                                 )}
                             />
@@ -216,12 +220,12 @@ export default function StaffSettingsPage() {
                                 control={form.control}
                                 name="role"
                                 render={({ field }) => (
-                                    <FormItem className="grid grid-cols-4 items-center gap-4">
-                                        <FormLabel className="text-right">Role *</FormLabel>
-                                        <FormControl className="col-span-3">
+                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                                        <FormLabel className="sm:text-right">Role *</FormLabel>
+                                        <FormControl className="sm:col-span-3">
                                             <Input placeholder="e.g., Teacher, Administrator" {...field} />
                                         </FormControl>
-                                        <FormMessage className="col-span-4 text-right"/>
+                                        <FormMessage className="sm:col-span-4 sm:text-right"/>
                                     </FormItem>
                                 )}
                             />
@@ -242,7 +246,7 @@ export default function StaffSettingsPage() {
                             <AlertDialogHeader>
                             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                             <AlertDialogDescription>
-                                Deleting staff member "{staffAboutToBeDeleted.name}" cannot be undone. This may affect historical records.
+                                Deleting staff member "{staffAboutToBeDeleted.name}" cannot be undone. This may affect historical records and current requisitions/issues.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
@@ -257,4 +261,3 @@ export default function StaffSettingsPage() {
         </>
     );
 }
-
