@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -172,7 +171,7 @@ export default function InventoryPage() {
     setEditingItemId(itemId);
     const currentItem = getItemById(itemId);
     if (currentItem) {
-      editItemForm.reset(currentItem);
+      editItemForm.reset(currentItem); // This now resets the entire form state for the edit dialog
     }
     setIsEditItemDialogOpen(true);
   };
@@ -183,9 +182,9 @@ export default function InventoryPage() {
       return;
     }
     try {
-      updateItem({
-        ...itemToEdit,
-        ...values,
+      updateItem({ // Pass the id from itemToEdit along with new values
+        ...itemToEdit, // Keep existing properties like ID
+        ...values, // Apply new values from the form
       });
       toast({
         title: "Item Updated",
@@ -231,14 +230,14 @@ export default function InventoryPage() {
   const handleOpenEditLocationDialog = (locationId: string) => {
      const currentLoc = getLocationById(locationId);
      if (currentLoc) {
-        editLocationForm.reset(currentLoc);
+        editLocationForm.reset(currentLoc); // Reset the form with current location data
      }
      setEditingLocationId(locationId);
      setIsEditLocationDialogOpen(true);
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
-    if (!locationToEdit) return;
+    if (!locationToEdit) return; // Should not happen if dialog is open for editing
     updateLocation({ ...locationToEdit, name: values.name, description: values.description });
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     setIsEditLocationDialogOpen(false);

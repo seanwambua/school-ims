@@ -1,4 +1,3 @@
-
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
@@ -6,7 +5,7 @@ import { generateId } from '@/lib/utils';
 import type { ItemFormValues } from '@/lib/schemas'; // Use ItemFormValues for adding
 
 const initialMockItems: Item[] = [];
-const initialMockStorageLocations: StorageLocation[] = [];
+const initialMockStorageLocations: StorageLocation[] = []; // Initialize as empty
 
 interface InventoryState {
   items: Item[];
@@ -15,7 +14,7 @@ interface InventoryState {
   updateItem: (updatedItem: Item) => void;
   deleteItem: (itemId: string) => void;
   deleteMultipleItems: (itemIds: string[]) => void; 
-  addLocation: (locationData: Omit<StorageLocation, 'id'>) => StorageLocation;
+  addLocation: (locationData: Omit<StorageLocation, 'id'>) => StorageLocation | null; // Can return null if not added
   updateLocation: (updatedLocation: StorageLocation) => void;
   deleteLocation: (locationId: string) => void;
   deleteMultipleLocations: (locationIds: string[]) => void; 
@@ -61,8 +60,21 @@ export const useInventoryStore = create(
       },
 
       addLocation: (locationData) => {
+        const trimmedName = locationData.name.trim();
+        if (!trimmedName) {
+          console.error("Location name cannot be empty."); // Or throw an error
+          return null;
+        }
+        const existingLocation = get().locations.find(
+          (loc) => loc.name.toLowerCase() === trimmedName.toLowerCase()
+        );
+        if (existingLocation) {
+          console.error(`Location with name "${trimmedName}" already exists.`); // Or throw
+          return null;
+        }
         const newLocation: StorageLocation = {
           ...locationData,
+          name: trimmedName, // Use trimmed name
           id: generateId('loc'), 
         };
         set((state) => ({ locations: [...state.locations, newLocation].sort((a,b) => a.name.localeCompare(b.name)) }));
@@ -135,4 +147,3 @@ export const useInventoryStore = create(
     }
   )
 );
-

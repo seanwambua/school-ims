@@ -1,11 +1,14 @@
-
 'use client';
 
 import * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import type { ItemFormValues } from '@/lib/schemas';
+import type { ItemFormValues, LocationFormValues } from '@/lib/schemas'; // Added LocationFormValues
+import { locationFormSchema } from '@/lib/schemas'; // Added locationFormSchema
+import { zodResolver } from '@hookform/resolvers/zod'; // Added zodResolver
+import { useForm as useReactHookForm } from "react-hook-form"; // Added useReactHookForm
 
 import {
+  Form, // Import Form from react-hook-form
   FormControl,
   FormDescription,
   FormField,
@@ -20,7 +23,6 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -36,6 +38,7 @@ import {
 import type { StorageLocation } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { useInventoryStore } from '@/lib/store'; // Import useInventoryStore for adding locations
 
 interface ItemFormProps {
   form: UseFormReturn<ItemFormValues>;
@@ -45,10 +48,13 @@ interface ItemFormProps {
   isEditing?: boolean;
   addCategory: (category: string) => { success: boolean, message?: string };
   addUnit: (unit: string) => { success: boolean, message?: string };
+  // No need for addLocation prop here, we'll use the store directly
 }
 
 export function ItemForm({ form, categories, units, locations, isEditing = false, addCategory, addUnit }: ItemFormProps) {
   const { toast } = useToast();
+  const { addLocation: addLocationToStore } = useInventoryStore(); // Get addLocation from inventory store
+
   const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
   const [newCategoryName, setNewCategoryName] = React.useState('');
   const [categoryErrorMessage, setCategoryErrorMessage] = React.useState('');
@@ -56,6 +62,13 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
   const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState(false);
   const [newUnitName, setNewUnitName] = React.useState('');
   const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
+
+  const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
+  
+  const newLocationForm = useReactHookForm<LocationFormValues>({
+    resolver: zodResolver(locationFormSchema),
+    defaultValues: { name: "", description: "" },
+  });
 
 
   const handleAddNewCategory = () => {
@@ -89,6 +102,22 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
       setUnitErrorMessage('');
     } else {
       setUnitErrorMessage(result.message || 'Failed to add unit.');
+    }
+  };
+
+  const handleAddNewLocationSubmit = (values: LocationFormValues) => {
+    try {
+      const newLocation = addLocationToStore({ name: values.name, description: values.description });
+      if (newLocation) {
+        form.setValue('location', newLocation.name); // Use newLocation.name as it's the value stored in ItemForm
+        toast({ title: "Location Added", description: `"${newLocation.name}" has been added.` });
+        setIsAddLocationDialogOpen(false);
+        newLocationForm.reset({ name: "", description: "" });
+      } else {
+         toast({ title: "Error", description: "Failed to add location (possibly a duplicate or invalid).", variant: "destructive" });
+      }
+    } catch (error: any) {
+      toast({ title: "Error Adding Location", description: error.message || "An unexpected error occurred.", variant: "destructive"});
     }
   };
 
@@ -228,17 +257,33 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Storage Location</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value ?? ''} >
+            <Select 
+              onValueChange={(value) => {
+                if (value === "__ADD_NEW_LOCATION__") {
+                  newLocationForm.reset({ name: "", description: "" });
+                  setIsAddLocationDialogOpen(true);
+                } else {
+                  field.onChange(value);
+                }
+              }} 
+              value={field.value ?? ''} 
+            >
               <FormControl>
                 <SelectTrigger>
                   <SelectValue placeholder="Select a location (optional)" />
                 </SelectTrigger>
               </FormControl>
               <SelectContent position="popper">
-                {/* Removed <SelectItem value="">None</SelectItem> to fix Radix error */}
-                {locations.map((loc) => (
-                  <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
-                ))}
+                <SelectGroup>
+                  {locations.map((loc) => (
+                    <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
+                  ))}
+                </SelectGroup>
+                <SelectGroup>
+                    <SelectItem value="__ADD_NEW_LOCATION__" className="font-semibold text-primary">
+                        + Add New Location
+                    </SelectItem>
+                </SelectGroup>
               </SelectContent>
             </Select>
             <FormMessage />
@@ -328,7 +373,54 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </DialogFooter>
           </DialogContent>
       </Dialog>
+
+      {/* Dialog for Adding New Location */}
+      <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                  <DialogTitle>Add New Storage Location</DialogTitle>
+                  <DialogDescription>Enter the details for the new storage location.</DialogDescription>
+              </DialogHeader>
+              <Form {...newLocationForm}>
+                <form onSubmit={newLocationForm.handleSubmit(handleAddNewLocationSubmit)} className="space-y-4 py-4">
+                  <FormField
+                    control={newLocationForm.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem className="grid grid-cols-4 items-center gap-4">
+                        <FormLabel className="text-right">Name *</FormLabel>
+                        <FormControl className="col-span-3">
+                          <Input placeholder="e.g., Main Store - Shelf A1" {...field} />
+                        </FormControl>
+                        <FormMessage className="col-span-4 text-right" />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={newLocationForm.control}
+                    name="description"
+                    render={({ field }) => (
+                      <FormItem className="grid grid-cols-4 items-center gap-4">
+                        <FormLabel className="text-right">Description</FormLabel>
+                        <FormControl className="col-span-3">
+                          <Input placeholder="Optional details" {...field} />
+                        </FormControl>
+                         <FormMessage className="col-span-4 text-right" />
+                      </FormItem>
+                    )}
+                  />
+                  <DialogFooter>
+                      <DialogClose asChild>
+                          <Button type="button" variant="outline" onClick={() => { setIsAddLocationDialogOpen(false); newLocationForm.reset(); }}>Cancel</Button>
+                      </DialogClose>
+                      <Button type="submit" disabled={newLocationForm.formState.isSubmitting}>
+                        {newLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
+                      </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+          </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
