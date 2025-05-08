@@ -22,7 +22,7 @@ import { siteConfig } from '@/config/site';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react'; 
-import { ChevronDown, ChevronRight } from 'lucide-react'; // Import chevrons
+import { ChevronDown, ChevronRight } from 'lucide-react'; 
 
 // Import specific icons used in the navigation
 import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings as SettingsIcon, Users, BookOpen } from 'lucide-react';
@@ -32,11 +32,10 @@ const iconMap: Record<string, LucideIcon> = {
   '/': LayoutDashboard,
   '/inventory': Package,
   '/requisitions': FileText,
-  '/issuance': Truck,
+  '/fulfillment': Truck,
   '/purchase-orders': ShoppingCart,
   '/reports': BarChart,
   '/settings': SettingsIcon,
-  // Sub-page icons are no longer needed here as they are not separate nav items
 };
 
 
@@ -53,10 +52,7 @@ export function VerticalNav() {
     if (sidebarState === 'collapsed' && !isMobile) {
       setOpenSubMenus({});
     }
-     // Close submenus if a main settings link is clicked and it's not the one being opened/closed
      if (pathname === '/settings' && !openSubMenus['/settings']) {
-        // If we are on /settings and its submenu isn't explicitly open (or doesn't exist anymore), close others.
-        // This might need more nuanced logic if /settings itself becomes a parent of other *direct* sub-pages again.
         const currentlyOpen = Object.keys(openSubMenus).find(key => openSubMenus[key]);
         if (currentlyOpen && currentlyOpen !== '/settings') {
           setOpenSubMenus({});
@@ -68,10 +64,10 @@ export function VerticalNav() {
 
   return (
     <Sidebar collapsible="icon" variant="sidebar" className="border-r">
-      <SidebarHeader className="p-0"> {/* Removed default padding */}
+      <SidebarHeader className="p-0"> 
         <div className={cn(
             "flex items-center justify-between gap-2",
-            sidebarState === 'collapsed' && !isMobile ? "px-1 py-2 h-[55px]" : "p-2 h-[57px]" // Adjusted padding for collapsed state
+            sidebarState === 'collapsed' && !isMobile ? "px-1 py-2 h-[55px]" : "p-2 h-[57px]" 
           )}
         >
            <Link href="/" className="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
@@ -87,14 +83,9 @@ export function VerticalNav() {
         <SidebarMenu>
           {siteConfig.mainNav.map((item) => {
             const IconComponent = item.href ? iconMap[item.href] : null;
-            // For top-level items, isActive is true if the current path starts with the item's href.
-            // For the settings page, it's active if pathname is exactly /settings.
             const isActive = item.href === '/' ? pathname === '/' : (item.href && pathname.startsWith(item.href));
             
-            // Sub-menus are no longer directly navigable for staff/grades as they are popovers.
-            // The 'Settings' item itself might or might not have subItems depending on future design.
-            // For now, we treat it as a direct link.
-            const hasSubItems = item.subItems && item.subItems.length > 0 && item.href !== '/settings'; // Exclude /settings from having collapsible subnav in sidebar
+            const hasSubItems = item.subItems && item.subItems.length > 0 && item.href !== '/settings'; 
             const isSubMenuOpen = item.href ? openSubMenus[item.href] || false : false;
             
             return (
@@ -119,7 +110,7 @@ export function VerticalNav() {
                   </SidebarMenuButton>
                   {hasSubItems && (sidebarState === 'expanded' || isMobile) && isSubMenuOpen && (
                     <SidebarMenuSub>
-                      {item.subItems!.map(subItem => { // Added non-null assertion as hasSubItems checks this
+                      {item.subItems!.map(subItem => { 
                         const SubIconComponent = subItem.href ? iconMap[subItem.href] : null;
                         const isSubActive = pathname === subItem.href;
                         return (
@@ -149,4 +140,5 @@ export function VerticalNav() {
     </Sidebar>
   );
 }
+
 

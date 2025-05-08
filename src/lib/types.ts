@@ -62,9 +62,9 @@ export interface Grade {
   teacherInCharge?: string; // Staff ID
 }
 
-export type IssueType = 'Requisition' | 'Impromptu';
+export type FulfillmentType = 'Requisition' | 'Impromptu';
 
-export interface Issue {
+export interface Fulfillment {
   id: string;
   itemId: string;
   itemName: string; // For display
@@ -76,7 +76,7 @@ export interface Issue {
   };
   dateIssued: Date;
   issuedBy: string; // Staff ID of issuer
-  type: IssueType;
+  type: FulfillmentType;
   requisitionId?: string; // Link to requisition if applicable
   notes?: string;
 }
@@ -112,12 +112,19 @@ export type AuditLogActionType =
   | 'ADD_UNIT' | 'UPDATE_UNIT' | 'DELETE_UNIT'
   | 'ADD_SUPPLIER' | 'UPDATE_SUPPLIER' | 'DELETE_SUPPLIER'
   | 'CREATE_REQUISITION' | 'UPDATE_REQUISITION' | 'APPROVE_REQUISITION' | 'REJECT_REQUISITION' | 'DELETE_REQUISITION' | 'BATCH_DELETE_REQUISITIONS'
-  | 'CREATE_ISSUANCE' | 'DELETE_ISSUANCE' | 'BATCH_DELETE_ISSUANCES'
+  | 'CREATE_FULFILLMENT' | 'DELETE_FULFILLMENT' | 'BATCH_DELETE_FULFILLMENTS'
+  | 'PROCESS_REQUISITION_FULFILLMENT' | 'CREATE_IMPROMPTU_FULFILLMENT'
   | 'CREATE_PO' | 'UPDATE_PO' | 'APPROVE_PO' | 'ORDER_PO' | 'RECEIVE_PO' | 'CANCEL_PO' | 'DELETE_PO' | 'BATCH_DELETE_POS'
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
   | 'SETTINGS_UPDATE' // Generic for other settings changes
   | 'UNKNOWN_ACTION'
-  | 'API_ERROR'; // For generic API errors
+  | 'API_ERROR'
+  | 'VIEW_INVENTORY_PAGE' | 'VIEW_REQUISITION_LIST' | 'VIEW_FULFILLMENT_LOG' | 'VIEW_PO_LIST' | 'VIEW_REPORTS_PAGE' | 'VIEW_SETTINGS_PAGE' | 'VIEW_DASHBOARD'
+  | 'ADD_ITEM_FAILURE' | 'UPDATE_ITEM_FAILURE' | 'ADD_LOCATION_FAILURE' | 'DELETE_LOCATION_FAILURE' | 'UPDATE_LOCATION_FAILURE'
+  | 'BATCH_DELETE_LOCATIONS_FAILURE' | 'EDIT_PO_NOT_ALLOWED' | 'RECEIVE_PO_ITEM_ADDED' | 'CREATE_PO_FAILURE' | 'UPDATE_PO_FAILURE' | 'BATCH_DELETE_POS_NO_ACTION'
+  | 'EDIT_REQUISITION_NOT_ALLOWED' | 'CREATE_REQUISITION_FAILURE' | 'UPDATE_REQUISITION_FAILURE'
+  | 'CREATE_FULFILLMENT_FAILURE' | 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' | 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE'
+  | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE';
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
@@ -129,7 +136,8 @@ export interface AuditLogEntry {
   user: string; // For now, can be a mocked user like "Admin User" or "System"
   status: AuditLogStatus;
   targetId?: string; // Optional ID of the entity being acted upon (e.g., item.id, requisition.id)
-  previousState?: Record<string, any>; // Optional: for update actions, store relevant old values
-  newState?: Record<string, any>; // Optional: for update actions, store relevant new values
+  previousState?: Record<string, any> | any[]; 
+  newState?: Record<string, any> | any[];
 }
+
 

@@ -2,14 +2,14 @@
 
 import {
   LucideProps,
-  Package, // Example inventory icon
-  PanelLeft, // Icon for sidebar trigger
+  Package, 
+  PanelLeft, 
   LayoutDashboard,
   FileText,
   Truck,
   BarChart,
   Settings,
-  ShoppingCart, // Added ShoppingCart
+  ShoppingCart, 
 } from "lucide-react";
 
 // Placeholder Logo SVG - Replace with actual logo
@@ -37,7 +37,7 @@ export const Icons = {
   panelLeft: PanelLeft,
   dashboard: LayoutDashboard,
   requisitions: FileText,
-  issuance: Truck,
+  fulfillment: Truck,
   purchaseOrders: ShoppingCart, 
   reports: BarChart,
   settings: Settings,
@@ -45,3 +45,5 @@ export const Icons = {
 };
 
 export type Icon = keyof typeof Icons;
+
+

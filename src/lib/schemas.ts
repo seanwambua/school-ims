@@ -25,19 +25,19 @@ export const locationFormSchema = z.object({
 export type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 
-export const issuedItemSchema = z.object({
+export const fulfilledItemSchema = z.object({
   itemId: z.string().min(1, { message: "Please select an item." }),
   quantityIssued: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
 });
 
-export const issuanceFormSchema = z.object({
+export const fulfillmentFormSchema = z.object({
   recipientType: z.string().min(1, { message: "Please select recipient type." }),
   recipientId: z.string().min(1, { message: "Please select the specific recipient." }),
   notes: z.string().optional().default(""),
-  items: z.array(issuedItemSchema).min(1, { message: "Please add at least one item to issue." }),
+  items: z.array(fulfilledItemSchema).min(1, { message: "Please add at least one item to fulfill." }),
   requisitionId: z.string().optional(),
 });
-export type IssuanceFormValues = z.infer<typeof issuanceFormSchema>;
+export type FulfillmentFormValues = z.infer<typeof fulfillmentFormSchema>;
 
 
 export const purchaseOrderItemSchema = z.object({
@@ -90,4 +90,5 @@ export const gradeFormSchema = z.object({
     name: z.string().min(1, {message: "Grade/Class name is required."}),
 });
 export type GradeFormValues = z.infer<typeof gradeFormSchema>;
+
 

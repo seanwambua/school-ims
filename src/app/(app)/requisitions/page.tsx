@@ -67,7 +67,8 @@ export default function RequisitionsPage() {
     const { staffMembers, grades } = useSettingsStore();
     const { 
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
-        isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog
+        isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
+        openAddFulfillmentDialog 
     } = useUIDialogStore();
     
     const [currentPage, setCurrentPage] = React.useState(1);
@@ -164,8 +165,8 @@ export default function RequisitionsPage() {
     const getStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline'; // Or 'default' if you want it more prominent
-            case 'Issued': return 'default'; // Success-like, maybe a green if you add success variant
+            case 'Approved': return 'outline'; 
+            case 'Issued': return 'default'; 
             case 'Partially Issued': return 'outline';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
@@ -229,7 +230,7 @@ export default function RequisitionsPage() {
                 });
                 return;
             }
-            openEditRequisitionDialog(requisitionId); // Form population handled by useEffect
+            openEditRequisitionDialog(requisitionId); 
         } else {
             toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
         }
@@ -266,9 +267,9 @@ export default function RequisitionsPage() {
                 items: requisitionItems,
                 reason: values.reason,
                 status: 'Pending', 
-                dateApproved: undefined, // Reset approval details on edit
+                dateApproved: undefined, 
                 approvedBy: undefined,
-                dateIssued: undefined, // Reset issuance details
+                dateIssued: undefined, 
             });
             logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToEdit.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Updated", description: `Requisition ${requisitionToEdit.requisitionNumber} has been updated and reset to Pending.` });
@@ -297,17 +298,19 @@ export default function RequisitionsPage() {
 
     const executeDeleteRequisition = () => {
         if (requisitionAboutToBeDeleted) {
+            const oldReqValue = { ...requisitionAboutToBeDeleted };
             deleteRequisition(requisitionAboutToBeDeleted.id);
-             logAuditEvent('DELETE_REQUISITION', `Deleted requisition ${requisitionAboutToBeDeleted.requisitionNumber}`, 'success', undefined, requisitionAboutToBeDeleted.id, requisitionAboutToBeDeleted);
-            toast({ title: "Requisition Deleted", description: `Requisition ${requisitionAboutToBeDeleted.requisitionNumber} has been deleted.` });
+            logAuditEvent('DELETE_REQUISITION', `Deleted requisition ${oldReqValue.requisitionNumber}`, 'success', undefined, oldReqValue.id, oldReqValue);
+            toast({ title: "Requisition Deleted", description: `Requisition ${oldReqValue.requisitionNumber} has been deleted.` });
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
         }
     };
 
     const executeBatchDeleteRequisition = () => {
+        const requisitionsToDeleteDetails = selectedRequisitionIds.map(id => getRequisitionById(id)).filter(Boolean) as Requisition[];
         deleteMultipleRequisitions(selectedRequisitionIds);
-        logAuditEvent('BATCH_DELETE_REQUISITIONS', `Deleted ${selectedRequisitionIds.length} requisitions.`, 'success', undefined, selectedRequisitionIds.join(', '));
+        logAuditEvent('BATCH_DELETE_REQUISITIONS', `Deleted ${selectedRequisitionIds.length} requisitions. IDs: ${selectedRequisitionIds.join(', ')}`, 'success', undefined, undefined, requisitionsToDeleteDetails.map(r => ({id: r.id, requisitionNumber: r.requisitionNumber })));
         toast({
         title: `${selectedRequisitionIds.length} Requisition(s) Deleted`,
         description: "Selected requisitions have been removed.",
@@ -344,7 +347,7 @@ export default function RequisitionsPage() {
     const isSelectAllRequisitionsChecked = selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0;
 
     let selectAllRequisitionsCheckedState: boolean | 'indeterminate' = false;
-    if (isClient) {
+    if (isClient && currentRequisitions.length > 0) { 
         if (isSelectAllRequisitionsIndeterminate) {
             selectAllRequisitionsCheckedState = 'indeterminate';
         } else if (isSelectAllRequisitionsChecked) {
@@ -403,7 +406,7 @@ export default function RequisitionsPage() {
                                 <TableRow>
                                     <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                     <Checkbox
-                                        checked={isClient ? selectAllRequisitionsCheckedState : false}
+                                        checked={selectAllRequisitionsCheckedState}
                                         onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
                                         aria-label="Select all requisitions on this page"
                                         disabled={!isClient || currentRequisitions.length === 0}
@@ -418,7 +421,7 @@ export default function RequisitionsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {!isClient && currentRequisitions.length === 0 && requisitions.length > 0 ? ( // Show skeletons if not client but data might exist
+                                {!isClient && requisitions.length === 0 ? ( 
                                     Array(5).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
@@ -430,7 +433,19 @@ export default function RequisitionsPage() {
                                             <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                                         </TableRow>
                                     ))
-                                ) : currentRequisitions.length > 0 ? (
+                                ) : isClient && currentRequisitions.length === 0 && requisitions.length > 0 ? ( 
+                                     <TableRow>
+                                        <TableCell colSpan={7} className="h-24 text-center">
+                                            No requisitions found matching your criteria.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : isClient && currentRequisitions.length === 0 && requisitions.length === 0 ? ( 
+                                    <TableRow>
+                                        <TableCell colSpan={7} className="h-24 text-center">
+                                            No requisitions defined. Create one to get started.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : ( 
                                     currentRequisitions.map((req) => (
                                         <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}>
                                              <TableCell padding="checkbox">
@@ -484,8 +499,8 @@ export default function RequisitionsPage() {
                                                             <>
                                                                <DropdownMenuSeparator />
                                                                 <DropdownMenuItem asChild>
-                                                                    <Link href={`/issuance/new?requisitionId=${req.id}`}>
-                                                                        <Truck className="mr-2 h-4 w-4" /> Issue Items
+                                                                    <Link href={`/fulfillment?requisitionId=${req.id}`} onClick={() => openAddFulfillmentDialog(req.id)}>
+                                                                        <Truck className="mr-2 h-4 w-4" /> Fulfill Items
                                                                     </Link>
                                                                 </DropdownMenuItem>
                                                             </>
@@ -506,12 +521,6 @@ export default function RequisitionsPage() {
                                             </TableCell>
                                         </TableRow>
                                     ))
-                                ) : (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="h-24 text-center">
-                                            No requisitions found matching your criteria.
-                                        </TableCell>
-                                    </TableRow>
                                 )}
                             </TableBody>
                         </Table>
@@ -636,7 +645,7 @@ export default function RequisitionsPage() {
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
                                 {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
                                 {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
-                                {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Issued:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
+                                {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
                             </div>
                             <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
                             {viewingRequisition.items.length > 0 ? (
@@ -700,3 +709,4 @@ export default function RequisitionsPage() {
         </div>
     );
 }
+

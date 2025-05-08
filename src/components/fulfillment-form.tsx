@@ -25,31 +25,30 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import type { Item, StaffMember, Grade, Requisition } from '@/lib/types';
-import type { IssuanceFormValues } from '@/lib/schemas';
-import { useInventoryStore } from '@/lib/store'; // To get item details and stock levels
+import type { FulfillmentFormValues } from '@/lib/schemas';
+import { useInventoryStore } from '@/lib/store'; 
 
 const recipientTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-interface IssuanceFormProps {
-  form: UseFormReturn<IssuanceFormValues>;
-  // inventoryItems: Item[]; // Will be fetched from store inside
+interface FulfillmentFormProps {
+  form: UseFormReturn<FulfillmentFormValues>;
   staffMembers: StaffMember[];
   grades: Grade[];
-  linkedRequisition?: Requisition | null; // Optional linked requisition for pre-filling
-  isEditing?: boolean; // Not typically used for issuance, but good for consistency
+  linkedRequisition?: Requisition | null; 
+  isEditing?: boolean;
 }
 
-export function IssuanceForm({
+export function FulfillmentForm({
   form,
   staffMembers,
   grades,
   linkedRequisition,
-  isEditing = false, // Issuances are usually new, not edited, but kept for pattern
-}: IssuanceFormProps) {
-  const { items: inventoryItems } = useInventoryStore(); // Fetch inventory items from store
+  isEditing = false, 
+}: FulfillmentFormProps) {
+  const { items: inventoryItems } = useInventoryStore(); 
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -71,7 +70,7 @@ export function IssuanceForm({
             })),
             requisitionId: linkedRequisition.id,
         });
-    } else if (!isEditing) { // Reset for new impromptu if no requisition and not editing
+    } else if (!isEditing) { 
         form.reset({
             recipientType: "",
             recipientId: "",
@@ -81,7 +80,7 @@ export function IssuanceForm({
         });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedRequisition, inventoryItems, isEditing]); // form removed due to form.reset
+  }, [linkedRequisition, inventoryItems, isEditing]); 
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -94,7 +93,7 @@ export function IssuanceForm({
             name="recipientType"
             render={({ field }) => (
                 <FormItem>
-                <FormLabel>Issued To (Type) *</FormLabel>
+                <FormLabel>Fulfill To (Type) *</FormLabel>
                 <Select 
                     onValueChange={(value) => {
                         field.onChange(value);
@@ -105,7 +104,7 @@ export function IssuanceForm({
                 >
                     <FormControl>
                     <SelectTrigger>
-                        <SelectValue placeholder="Select who is receiving the items" />
+                        <SelectValue placeholder="Select who is receiving items" />
                     </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -143,7 +142,7 @@ export function IssuanceForm({
                             <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                         ))}
                         {(!selectedRecipientType || (selectedRecipientType === 'Staff' && staffMembers.length === 0) || (selectedRecipientType === 'Grade' && grades.length === 0)) && (
-                            <SelectItem value="NO_OPTIONS_PLACEHOLDER_ISSUE_FORM" disabled>No {selectedRecipientType?.toLowerCase() || 'recipient'}s available</SelectItem>
+                            <SelectItem value="NO_OPTIONS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No {selectedRecipientType?.toLowerCase() || 'recipient'}s available</SelectItem>
                         )}
                     </SelectContent>
                 </Select>
@@ -161,7 +160,7 @@ export function IssuanceForm({
                 <FormLabel>Notes / Reason</FormLabel>
                 <FormControl>
                 <Textarea
-                    placeholder="Add any relevant notes about this issuance (optional)"
+                    placeholder="Add any relevant notes about this fulfillment (optional)"
                     className="resize-y min-h-[80px]"
                     {...field}
                     value={field.value ?? ''}
@@ -173,7 +172,7 @@ export function IssuanceForm({
         />
 
         <div className="space-y-4">
-            <FormLabel className="text-base font-semibold">Items Issued *</FormLabel>
+            <FormLabel className="text-base font-semibold">Items Fulfilled *</FormLabel>
             {form.formState.errors.items?.root && (
                 <p className="text-sm font-medium text-destructive">
                     {form.formState.errors.items.root.message}
@@ -192,7 +191,7 @@ export function IssuanceForm({
                         <Select 
                             onValueChange={itemField.onChange} 
                             value={itemField.value ?? ''} 
-                            disabled={!!linkedRequisition && !!itemField.value} // Disable if from requisition and item already set
+                            disabled={!!linkedRequisition && !!itemField.value} 
                         >
                         <FormControl>
                             <SelectTrigger>
@@ -204,7 +203,7 @@ export function IssuanceForm({
                             <SelectItem key={item.id} value={item.id}>
                                 {item.name} ({item.unit}) - Stock: {item.quantity}
                             </SelectItem>
-                            )) : <SelectItem value="NO_ITEMS_PLACEHOLDER_ISSUE_FORM" disabled>No items in inventory</SelectItem>}
+                            )) : <SelectItem value="NO_ITEMS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No items in inventory</SelectItem>}
                         </SelectContent>
                         </Select>
                         <FormMessage />
@@ -235,7 +234,7 @@ export function IssuanceForm({
                     variant="ghost"
                     size="icon"
                     onClick={() => remove(index)}
-                    disabled={fields.length <= 1 || (!!linkedRequisition && fields.length === 1)} // Prevent removing all items if fulfilling requisition
+                    disabled={fields.length <= 1 || (!!linkedRequisition && fields.length === 1)} 
                     className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                     aria-label="Remove item"
                 >
@@ -244,7 +243,7 @@ export function IssuanceForm({
                 </div>
             );
             })}
-            {(!linkedRequisition || fields.length === 0 ) && ( // Allow adding more items if impromptu or if requisition has no items (edge case)
+            {(!linkedRequisition || fields.length === 0 ) && ( 
                 <Button
                 type="button"
                 variant="outline"

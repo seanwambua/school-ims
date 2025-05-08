@@ -15,7 +15,7 @@ export const siteConfig = {
     {
       title: 'Dashboard',
       href: '/',
-      // icon: LayoutDashboard, // Optional: reference icon component directly
+      // icon: LayoutDashboard, 
     },
     {
       title: 'Inventory',
@@ -28,14 +28,14 @@ export const siteConfig = {
       // icon: FileText,
     },
     {
-      title: 'Issuance',
-      href: '/issuance',
-      // icon: Truck,
+      title: 'Fulfillment',
+      href: '/fulfillment',
+      // icon: Truck, 
     },
     {
         title: 'Purchase Orders',
         href: '/purchase-orders',
-        // icon: ShoppingCart, // Updated icon reference
+        // icon: ShoppingCart, 
     },
     {
       title: 'Reports',
@@ -44,9 +44,8 @@ export const siteConfig = {
     },
     {
       title: 'Settings',
-      href: '/settings', // For managing items, staff, grades etc.
+      href: '/settings', 
       // icon: Settings,
-      // Sub-items removed as staff/grade management is now in popovers on the main /settings page
     },
   ] satisfies NavItem[],
   links: {
@@ -65,3 +64,5 @@ export interface NavItem {
   description?: string;
   subItems?: NavItem[]; // Add subItems for nested navigation
 }
+
+

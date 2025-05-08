@@ -11,17 +11,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format, addDays, isValid, parseISO } from "date-fns"; 
 import type { DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
-import { Skeleton } from '@/components/ui/skeleton'; // Import Skeleton
+import { Skeleton } from '@/components/ui/skeleton'; 
+import { logAuditEvent } from '@/lib/audit-logger';
 
-// Define report types
+
 const reportTypes = [
   { value: "stock_level", label: "Current Stock Levels", icon: Package },
   { value: "low_stock", label: "Low Stock Report", icon: Package },
-  { value: "issuance_summary", label: "Issuance Summary", icon: Truck },
+  { value: "fulfillment_summary", label: "Fulfillment Summary", icon: Truck },
   { value: "requisition_status", label: "Requisition Status Overview", icon: FileText },
   { value: "po_status", label: "Purchase Order Status", icon: ShoppingCart },
   { value: "inventory_movement", label: "Inventory Movement History", icon: BarChart2 },
-  // Add more report types as needed
 ];
 
 export default function ReportsPage() {
@@ -32,23 +32,21 @@ export default function ReportsPage() {
       return { from, to };
     });
     const [categoryFilter, setCategoryFilter] = React.useState<string>('all');
-    const [statusFilter, setStatusFilter] = React.useState<string>('all'); // For Requisition/PO reports
+    const [statusFilter, setStatusFilter] = React.useState<string>('all'); 
     const [isGenerating, setIsGenerating] = React.useState<boolean>(false);
     const [isClient, setIsClient] = React.useState(false);
 
     React.useEffect(() => {
         setIsClient(true);
+        logAuditEvent('VIEW_REPORTS_PAGE', 'User viewed reports page.');
     }, []);
 
-    // Mock data for filters (replace with actual data)
     const categories = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "All"];
     const reqStatuses = ["Pending", "Approved", "Issued", "Rejected", "All"];
     const poStatuses = ["Draft", "Pending Approval", "Approved", "Ordered", "Received", "Cancelled", "All"];
 
-    // TODO: Implement report generation logic
     const handleGenerateReport = () => {
         if (!selectedReport) {
-            // Add user feedback (e.g., toast notification)
             console.error("Please select a report type.");
             return;
         }
@@ -59,18 +57,13 @@ export default function ReportsPage() {
             status: statusFilter,
         });
         setIsGenerating(true);
-        // Simulate report generation
         setTimeout(() => {
             setIsGenerating(false);
-            // Trigger download or display report logic here
             console.log("Report generated (simulated).");
-            // Example: Trigger download
-            // window.location.href = '/api/reports/generate?type=...&params=...';
         }, 1500);
     };
 
-    // Determine which filters are relevant based on selected report
-    const showDateFilter = ["issuance_summary", "inventory_movement"].includes(selectedReport);
+    const showDateFilter = ["fulfillment_summary", "inventory_movement"].includes(selectedReport);
     const showCategoryFilter = ["stock_level", "low_stock", "inventory_movement"].includes(selectedReport);
     const showReqStatusFilter = ["requisition_status"].includes(selectedReport);
     const showPOStatusFilter = ["po_status"].includes(selectedReport);
@@ -86,13 +79,12 @@ export default function ReportsPage() {
         <>
             <h1 className="text-3xl font-bold mb-6">Analysis & Reports</h1>
 
-            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+            <Card className="mb-6 md:mb-8"> 
                 <CardHeader>
                     <CardTitle>Generate Report</CardTitle>
                     <CardDescription>Select report type and filters to generate insights.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                    {/* Report Type Selection */}
                     <div className="space-y-2">
                         <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                             Report Type *
@@ -115,9 +107,7 @@ export default function ReportsPage() {
                          {!selectedReport && <p className="text-sm text-destructive">Please select a report type.</p>}
                     </div>
 
-                    {/* Conditional Filters */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {/* Date Range Picker */}
                          {showDateFilter && isClient && ( 
                             <div className="space-y-2">
                                 <label className="text-sm font-medium">Date Range</label>
@@ -167,7 +157,6 @@ export default function ReportsPage() {
                          )}
 
 
-                         {/* Category Filter */}
                          {showCategoryFilter && (
                              <div className="space-y-2">
                                 <label className="text-sm font-medium">Category</label>
@@ -184,7 +173,6 @@ export default function ReportsPage() {
                              </div>
                          )}
 
-                         {/* Requisition Status Filter */}
                          {showReqStatusFilter && (
                              <div className="space-y-2">
                                 <label className="text-sm font-medium">Requisition Status</label>
@@ -201,7 +189,6 @@ export default function ReportsPage() {
                              </div>
                          )}
 
-                         {/* PO Status Filter */}
                          {showPOStatusFilter && (
                              <div className="space-y-2">
                                 <label className="text-sm font-medium">PO Status</label>
@@ -220,7 +207,6 @@ export default function ReportsPage() {
                     </div>
 
 
-                    {/* Generate Button */}
                     <div className="flex justify-end pt-4">
                         <Button
                             onClick={handleGenerateReport}
@@ -231,17 +217,8 @@ export default function ReportsPage() {
                         </Button>
                     </div>
 
-                     {/* Placeholder for displaying report results or download link */}
-                     {/* <div className="mt-6 border-t pt-6">
-                         <h3 className="text-lg font-semibold mb-4">Report Results</h3>
-                         <p className="text-muted-foreground">Generated report will appear here...</p>
-                         {/* Or display a table/chart based on generated data */}
-                     {/* </div> */}
-
                 </CardContent>
             </Card>
-
-            {/* Maybe add a section for saved/scheduled reports later */}
         </>
     );
 }
