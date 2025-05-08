@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -148,7 +149,7 @@ export default function StaffSettingsPage() {
                     <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm" className="w-full sm:w-auto mt-2 sm:mt-0"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff Member</Button>
                 </CardHeader>
                 <CardContent>
-                     <div className="max-h-[calc(100vh-20rem)] overflow-y-auto"> {/* Adjusted max height */}
+                     <div className="max-h-[calc(100vh-20rem)] overflow-y-auto pr-1"> {/* Adjusted max height, added pr-1 for scrollbar space */}
                          <Table>
                             <TableHeader>
                                 <TableRow>
@@ -172,8 +173,8 @@ export default function StaffSettingsPage() {
                                 ) : staffMembers.length > 0 ? (
                                     staffMembers.map((s) => (
                                         <TableRow key={s.id}>
-                                            <TableCell className="font-medium">{s.name}</TableCell>
-                                            <TableCell>{s.role}</TableCell>
+                                            <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs md:max-w-sm">{s.name}</TableCell>
+                                            <TableCell className="truncate max-w-[150px] sm:max-w-xs md:max-w-sm">{s.role}</TableCell>
                                             <TableCell className="text-right space-x-1">
                                                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenStaffFormDialogInternal(s.id)} aria-label={`Edit ${s.name}`}>
                                                     <Edit className="h-4 w-4" />
@@ -261,3 +262,4 @@ export default function StaffSettingsPage() {
         </>
     );
 }
+

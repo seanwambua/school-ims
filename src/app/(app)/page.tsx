@@ -12,7 +12,7 @@ import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
 import { isSameDay, isValid, parseISO } from "date-fns";
 import { cn } from "@/lib/utils"; 
 import { Skeleton } from "@/components/ui/skeleton"; 
-import { logAuditEvent } from "@/lib/audit-logger"; 
+import { logAuditEvent } from '@/lib/audit-logger'; 
 import { useToast } from "@/hooks/use-toast";
 
 
@@ -117,7 +117,7 @@ export default function DashboardPage() {
   }, [isClient, issues, toast]);
 
 
-  const recentActivities = React.useMemo(() => {
+const recentActivities = React.useMemo(() => {
     if (!isClient) return [];
     try {
       const allActivities = [
@@ -186,7 +186,7 @@ const ClientOnlyRecentActivity = () => {
               <span className={cn(activity.iconBg, activity.iconColor, 'p-1 rounded-full', activity.darkIconBg, activity.darkIconColor)}>
                  <activity.icon className="h-4 w-4"/> 
               </span>
-              <span>{activity.text} <span className="text-xs">({activity.time})</span></span>
+              <span className="truncate">{activity.text} <span className="text-xs">({activity.time})</span></span>
            </li>
         ))}
          {recentActivities.length === 0 && <p className="text-sm text-muted-foreground">No recent activity to display.</p>}
@@ -206,7 +206,7 @@ const ClientOnlyRecentActivity = () => {
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
             <AlertTriangle className="h-4 w-4 text-destructive" />
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-2"> {/* Adjusted padding */}
             <div className="text-2xl font-bold text-destructive">
                 {isClient ? summaryData.lowStockItems : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
@@ -221,7 +221,7 @@ const ClientOnlyRecentActivity = () => {
             <CardTitle className="text-sm font-medium">Pending Requisitions</CardTitle>
             <FilePlus className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-2"> {/* Adjusted padding */}
             <div className="text-2xl font-bold">
                 {isClient ? summaryData.pendingRequisitions : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
@@ -236,7 +236,7 @@ const ClientOnlyRecentActivity = () => {
             <CardTitle className="text-sm font-medium">Pending Purchase Orders</CardTitle>
             <ShoppingCart className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-2"> {/* Adjusted padding */}
             <div className="text-2xl font-bold">
                 {isClient ? summaryData.pendingPOs : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
@@ -251,7 +251,7 @@ const ClientOnlyRecentActivity = () => {
             <CardTitle className="text-sm font-medium">Impromptu Issues (Today)</CardTitle>
             <PackageOpen className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-2"> {/* Adjusted padding */}
             <div className="text-2xl font-bold">
                 {isClient ? summaryData.impromptuIssuesToday : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
@@ -270,7 +270,7 @@ const ClientOnlyRecentActivity = () => {
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col space-y-2">
+            <CardContent className="flex flex-col space-y-2 pt-2"> {/* Adjusted padding */}
               <Link href="/requisitions/new" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition
               </Link>
@@ -287,7 +287,7 @@ const ClientOnlyRecentActivity = () => {
                <CardTitle>Recent Activity</CardTitle>
                  <CardDescription>Latest inventory movements and updates.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-2"> {/* Adjusted padding */}
               <ClientOnlyRecentActivity />
             </CardContent>
          </Card>
@@ -299,7 +299,7 @@ const ClientOnlyRecentActivity = () => {
              <CardTitle>Issuance History</CardTitle>
              <CardDescription>Overview of item issuance over selected periods.</CardDescription>
           </CardHeader>
-          <CardContent className="pl-2 pr-2 sm:pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
+          <CardContent className="pl-2 pr-2 sm:pr-4 md:pr-6 pt-2"> {/* Adjusted padding */}
             {isClient ? (
               Object.values(issuanceData).some(arr => arr.length > 0) || issues.length > 0 ? ( // Check if any data or if issues exist
                  <IssuanceHistoryChart data={issuanceData} />
@@ -314,4 +314,5 @@ const ClientOnlyRecentActivity = () => {
     </div>
   );
 }
+
 

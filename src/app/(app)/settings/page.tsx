@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -159,7 +160,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           <PlusCircle className="mr-2 h-4 w-4" />Add
         </Button>
       </CardHeader>
-      <CardContent className="space-y-2 flex-grow overflow-y-auto pr-2 max-h-[250px] sm:max-h-[300px]"> {/* Content area grows and scrolls */}
+      <CardContent className="space-y-2 flex-grow overflow-y-auto pr-1 max-h-[200px] sm:max-h-[250px] md:max-h-[300px]"> {/* Content area grows and scrolls, adjusted max-height */}
         {isLoading ? (
           Array(3).fill(null).map((_, index) => (
             <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
@@ -172,7 +173,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           ))
         ) : items.length > 0 ? items.map((item) => (
           <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-            <span className="truncate pr-2">{item}</span>
+            <span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span> {/* Ensure text truncates */}
             <div className="space-x-1 shrink-0">
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}>
                 <Edit className="h-4 w-4" />
@@ -319,3 +320,4 @@ export default function SettingsPage() {
     </div>
   );
 }
+
