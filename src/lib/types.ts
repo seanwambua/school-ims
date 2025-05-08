@@ -84,10 +84,11 @@ export interface Issue {
 export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
 
 export interface PurchaseOrderItem {
-  itemId: string;
-  itemName: string; // For display
+  itemId?: string; // Optional if it's a newly typed item not yet in inventory
+  itemName: string; // Name of the item, either from inventory or typed
+  description?: string; // New field
   quantity: number;
-  unitPrice?: number; // Optional
+  // unitPrice is removed
 }
 
 export interface PurchaseOrder {
@@ -97,7 +98,7 @@ export interface PurchaseOrder {
   supplier?: string;
   items: PurchaseOrderItem[];
   status: PurchaseOrderStatus;
-  totalAmount?: number; // Optional, calculated
+  // totalAmount is removed as unitPrice is removed
   notes?: string;
   createdBy: string; // Staff ID
 }

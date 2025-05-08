@@ -48,7 +48,7 @@ const ITEMS_PER_PAGE = 10;
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders } = usePurchaseOrderStore();
-    const { updateItem: updateInventoryItem, getItemById: getInventoryItemById } = useInventoryStore(); 
+    const { updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem } = useInventoryStore(); 
     
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
@@ -58,7 +58,6 @@ export default function PurchaseOrdersPage() {
     const [isDeletePurchaseOrderAlertDialogOpen, setIsDeletePurchaseOrderAlertDialogOpen] = React.useState(false);
     const [purchaseOrderToDeleteId, setPurchaseOrderToDeleteId] = React.useState<string | null>(null);
 
-    // State for batch delete
     const [selectedPOIds, setSelectedPOIds] = React.useState<string[]>([]);
     const [isBatchDeletePODialogOpen, setIsBatchDeletePODialogOpen] = React.useState(false);
 
@@ -137,20 +136,39 @@ export default function PurchaseOrdersPage() {
         const po = purchaseOrders.find(p => p.id === poId);
         if (po) {
             po.items.forEach(orderItem => {
-                const stockItem = getInventoryItemById(orderItem.itemId);
+                let stockItem = getInventoryItemById(orderItem.itemId || ''); // Use itemId if present
+                if (!stockItem) { // If not found by ID (e.g. custom item), try by name
+                    stockItem = purchaseOrders.flatMap(p => p.items)
+                                              .filter(i => i.itemName === orderItem.itemName && i.itemId)
+                                              .map(i => getInventoryItemById(i.itemId!))
+                                              .find(Boolean); // Find first existing item with this name that has an ID
+                }
+
                 if (stockItem) {
                     updateInventoryItem({
                         ...stockItem,
                         quantity: stockItem.quantity + orderItem.quantity,
                     });
                 } else {
-                     logAuditEvent('RECEIVE_PO_ITEM_NOT_FOUND', `Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in inventory for PO ${po.poNumber}`, 'failure', undefined, po.id);
-                     console.warn(`Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in inventory during PO receiving.`);
+                    // Item doesn't exist, so add it to inventory
+                    // You'll need to decide on default category, unit, reorderPoint or prompt user
+                    const newItemForInventory = {
+                        name: orderItem.itemName,
+                        description: orderItem.description || "",
+                        category: "Default", // Consider prompting or having a default
+                        quantity: orderItem.quantity,
+                        unit: "Units", // Consider prompting or having a default
+                        reorderPoint: 10, // Default reorder point
+                        location: "", // Default location
+                        supplier: po.supplier || "",
+                    };
+                    const added = addInventoryItem(newItemForInventory);
+                    logAuditEvent('RECEIVE_PO_ITEM_ADDED', `Item "${orderItem.itemName}" (ID: ${added.id}) added to inventory from PO ${po.poNumber}`, 'success', undefined, po.id);
                 }
             });
             updatePurchaseOrderStatus(poId, 'Received');
             logAuditEvent('RECEIVE_PO', `Received items for PO ${po.poNumber}`, 'success', undefined, po.id);
-            toast({title: "PO Received", description: `Items for PO ${po.poNumber} received and stock updated.`});
+            toast({title: "PO Received", description: `Items for PO ${po.poNumber} received and stock updated/added.`});
         }
     };
 
@@ -286,12 +304,13 @@ export default function PurchaseOrdersPage() {
                                             checked={selectAllPOsCheckedState}
                                             onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))}
                                             aria-label="Select all purchase orders on this page"
+                                            disabled={!isClient || currentPOs.length === 0}
                                         />
                                     </TableHead>
                                     <TableHead>PO No</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Supplier</TableHead>
-                                    <TableHead className="hidden md:table-cell text-right">Total Amount</TableHead>
+                                    {/* Total Amount column removed */}
                                     <TableHead>Status</TableHead>
                                     <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                                 </TableRow>
@@ -304,7 +323,7 @@ export default function PurchaseOrdersPage() {
                                             <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
-                                            <TableCell className="hidden md:table-cell text-right"><Skeleton className="h-5 w-16 rounded ml-auto" /></TableCell>
+                                            {/* Skeleton for Total Amount removed */}
                                             <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>
                                             <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                                         </TableRow>
@@ -322,9 +341,7 @@ export default function PurchaseOrdersPage() {
                                             <TableCell className="font-medium">{po.poNumber}</TableCell>
                                             <TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell>
                                             <TableCell>{po.supplier ?? 'N/A'}</TableCell>
-                                            <TableCell className="hidden md:table-cell text-right">
-                                                {po.totalAmount ? `$${po.totalAmount.toFixed(2)}` : '-'}
-                                            </TableCell>
+                                            {/* Total Amount cell removed */}
                                             <TableCell>
                                                 <Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">
                                                     {po.status}
@@ -335,7 +352,7 @@ export default function PurchaseOrdersPage() {
                                                     <DropdownMenuTrigger asChild>
                                                         <Button aria-haspopup="true" size="icon" variant="ghost">
                                                             <MoreHorizontal className="h-4 w-4" />
-                                                            <span className="sr-only">Toggle menu</span>
+                                                            <span className="sr-only">Toggle menu for PO {po.poNumber}</span>
                                                         </Button>
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
@@ -385,7 +402,7 @@ export default function PurchaseOrdersPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={7} className="h-24 text-center">
+                                        <TableCell colSpan={6} className="h-24 text-center"> {/* Adjusted colSpan */}
                                             No purchase orders found matching your criteria.
                                         </TableCell>
                                     </TableRow>

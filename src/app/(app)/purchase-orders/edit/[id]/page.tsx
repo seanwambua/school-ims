@@ -5,7 +5,7 @@ import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm } from "react-hook-form";
 import Link from "next/link";
-import { ArrowLeft, PlusCircle, Trash2, DollarSign, Save } from "lucide-react";
+import { ArrowLeft, PlusCircle, Trash2, Save, Check, ChevronsUpDown } from "lucide-react";
 import { useRouter, useParams } from 'next/navigation';
 
 import { Button } from "@/components/ui/button";
@@ -33,12 +33,35 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    SelectGroup,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
+} from "@/components/ui/dialog";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, usePurchaseOrderStore } from '@/lib/store';
 import type { Item, PurchaseOrderItem, PurchaseOrder } from '@/lib/types';
-import { purchaseOrderFormSchema, type PurchaseOrderFormValues } from '@/lib/schemas';
-import { calculatePurchaseOrderTotal } from '@/lib/utils';
+import { purchaseOrderFormSchema, type PurchaseOrderFormValues, newSupplierFormSchema, type NewSupplierFormValues } from '@/lib/schemas';
+import { cn } from '@/lib/utils';
 import { logAuditEvent } from '@/lib/audit-logger';
 
 
@@ -49,8 +72,11 @@ export default function EditPurchaseOrderPage() {
     const poId = params.id as string;
 
     const { items: inventoryItems } = useInventoryStore();
-    const { suppliers } = useSettingsStore();
+    const { suppliers, addSupplier: addSupplierToStore } = useSettingsStore();
     const { getPurchaseOrderById, updatePurchaseOrder } = usePurchaseOrderStore();
+
+    const [isAddSupplierDialogOpen, setIsAddSupplierDialogOpen] = React.useState(false);
+    const [openComboboxIndex, setOpenComboboxIndex] = React.useState<number | null>(null);
 
     const poToEdit = React.useMemo(() => getPurchaseOrderById(poId), [poId, getPurchaseOrderById]);
 
@@ -59,8 +85,13 @@ export default function EditPurchaseOrderPage() {
         defaultValues: {
           supplier: "",
           notes: "",
-          items: [{ itemId: "", quantity: 1, unitPrice: 0 }], 
+          items: [{ itemName: "", quantity: 1, description: "" }], 
         },
+    });
+
+     const newSupplierForm = useForm<NewSupplierFormValues>({
+        resolver: zodResolver(newSupplierFormSchema),
+        defaultValues: { name: "" },
     });
 
     const { fields, append, remove } = useFieldArray({
@@ -84,9 +115,10 @@ export default function EditPurchaseOrderPage() {
                 supplier: poToEdit.supplier || "",
                 notes: poToEdit.notes || "",
                 items: poToEdit.items.map(item => ({
-                    itemId: item.itemId,
+                    itemId: item.itemId, // This might be undefined if it was a custom item
+                    itemName: item.itemName,
                     quantity: item.quantity,
-                    unitPrice: item.unitPrice || 0, 
+                    description: item.description || "",
                 })),
             });
              logAuditEvent('LOAD_EDIT_PO_FORM', `Loaded edit form for PO ${poToEdit.poNumber}`, 'info', undefined, poId);
@@ -101,27 +133,18 @@ export default function EditPurchaseOrderPage() {
         }
     }, [poToEdit, form, poId, router, toast]);
 
-
-     const watchedItems = form.watch('items');
-     const totalAmount = React.useMemo(() => {
-         return calculatePurchaseOrderTotal(watchedItems);
-     }, [watchedItems]);
-
     function onSubmit(values: PurchaseOrderFormValues) {
         if (!poToEdit) {
              toast({ title: "Error", description: "Cannot update PO, original not found.", variant: "destructive" });
             return;
         }
         const oldValues = { ...poToEdit };
-        const orderItems: PurchaseOrderItem[] = values.items.map(item => {
-            const invItem = inventoryItems.find(i => i.id === item.itemId);
-            return {
-                itemId: item.itemId,
-                itemName: invItem?.name || "Unknown Item",
-                quantity: item.quantity,
-                unitPrice: item.unitPrice || 0, 
-            };
-        });
+        const orderItems: PurchaseOrderItem[] = values.items.map(item => ({
+            itemId: item.itemId,
+            itemName: item.itemName,
+            quantity: item.quantity,
+            description: item.description,
+        }));
         
         try {
             updatePurchaseOrder({
@@ -147,6 +170,19 @@ export default function EditPurchaseOrderPage() {
             console.error("Failed to update PO:", error);
         }
     }
+
+     const handleAddNewSupplierSubmit = (values: NewSupplierFormValues) => {
+        const result = addSupplierToStore(values.name.trim());
+        if (result.success) {
+            form.setValue('supplier', values.name.trim());
+            toast({ title: "Supplier Added", description: `"${values.name.trim()}" has been added.` });
+            setIsAddSupplierDialogOpen(false);
+            newSupplierForm.reset({ name: "" });
+        } else {
+             newSupplierForm.setError("name", { type: "manual", message: result.message || "Failed to add supplier."});
+        }
+    };
+
 
     if (!poToEdit && poId) {
         return <div className="flex justify-center items-center h-64"><p className="text-muted-foreground">Loading PO details...</p></div>;
@@ -178,18 +214,35 @@ export default function EditPurchaseOrderPage() {
                     render={({ field }) => (
                         <FormItem>
                         <FormLabel>Supplier</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value ?? ''} >
+                         <Select 
+                            onValueChange={(value) => {
+                                if (value === "__ADD_NEW_SUPPLIER__") {
+                                    newSupplierForm.reset({name: ""});
+                                    setIsAddSupplierDialogOpen(true);
+                                } else {
+                                field.onChange(value);
+                                }
+                            }} 
+                            value={field.value ?? ''} 
+                        >
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select a supplier (optional)" />
                             </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                            {suppliers.map((supplier) => (
-                                <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
-                            ))}
+                                <SelectGroup>
+                                {suppliers.map((supplier) => (
+                                    <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                                ))}
+                                </SelectGroup>
+                                <SelectGroup>
+                                    <SelectItem value="__ADD_NEW_SUPPLIER__" className="font-semibold text-primary">
+                                        + Add New Supplier
+                                    </SelectItem>
+                                </SelectGroup>
                              {suppliers.length === 0 && (
-                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER" disabled>No suppliers available</SelectItem>
+                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER" disabled>No suppliers available - add one</SelectItem>
                             )}
                             </SelectContent>
                         </Select>
@@ -225,39 +278,106 @@ export default function EditPurchaseOrderPage() {
                         </p>
                  )}
                 {fields.map((field, index) => (
-                  <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 items-end gap-4 p-4 border rounded-md bg-muted/30">
+                  <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 items-start gap-4 p-4 border rounded-md bg-muted/30">
+                     {/* Item Name / Combobox */}
                     <FormField
                       control={form.control}
-                      name={`items.${index}.itemId`}
-                      render={({ field: itemField }) => (
-                        <FormItem className="sm:col-span-12 md:col-span-5">
-                          {index === 0 && <FormLabel className="sm:hidden md:block">Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value ?? ''} >
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select an item" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {inventoryItems.map((item) => (
-                                <SelectItem key={item.id} value={item.id}>
-                                  {item.name} ({item.unit})
-                                </SelectItem>
-                              ))}
-                               {inventoryItems.length === 0 && (
-                                <SelectItem value="NO_ITEMS_PLACEHOLDER" disabled>No items in inventory</SelectItem>
-                              )}
-                            </SelectContent>
-                          </Select>
+                      name={`items.${index}.itemName`}
+                      render={({ field: itemNameField }) => (
+                        <FormItem className="sm:col-span-12 md:col-span-4">
+                           {index === 0 && <FormLabel className="sm:hidden md:block">Item</FormLabel>}
+                            <Popover open={openComboboxIndex === index} onOpenChange={(isOpen) => setOpenComboboxIndex(isOpen ? index : null)}>
+                              <PopoverTrigger asChild>
+                                <FormControl>
+                                  <Button
+                                    variant="outline"
+                                    role="combobox"
+                                    className={cn(
+                                      "w-full justify-between",
+                                      !itemNameField.value && "text-muted-foreground"
+                                    )}
+                                  >
+                                    {itemNameField.value
+                                      ? inventoryItems.find(
+                                          (item) => item.name === itemNameField.value
+                                        )?.name || itemNameField.value 
+                                      : "Select or type item name"}
+                                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                  </Button>
+                                </FormControl>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                                <Command
+                                 filter={(value, search) => {
+                                    const itemInInventory = inventoryItems.find(i => i.name.toLowerCase() === value.toLowerCase());
+                                    if (itemInInventory?.name.toLowerCase().includes(search.toLowerCase())) return 1;
+                                    if (value.toLowerCase().includes(search.toLowerCase())) return 1;
+                                    return 0;
+                                  }}
+                                >
+                                  <CommandInput 
+                                    placeholder="Search item or type new..."
+                                     onValueChange={(currentValue) => {
+                                      itemNameField.onChange(currentValue);
+                                      const existingItem = inventoryItems.find(i => i.name.toLowerCase() === currentValue.toLowerCase());
+                                      if (!existingItem) {
+                                        form.setValue(`items.${index}.itemId`, undefined);
+                                      }
+                                    }}
+                                  />
+                                  <CommandList>
+                                    <CommandEmpty>No item found. Type to add as new.</CommandEmpty>
+                                    <CommandGroup>
+                                      {inventoryItems.map((item) => (
+                                        <CommandItem
+                                          value={item.name}
+                                          key={item.id}
+                                          onSelect={() => {
+                                            form.setValue(`items.${index}.itemName`, item.name);
+                                            form.setValue(`items.${index}.itemId`, item.id);
+                                            setOpenComboboxIndex(null);
+                                          }}
+                                        >
+                                          <Check
+                                            className={cn(
+                                              "mr-2 h-4 w-4",
+                                              (form.getValues(`items.${index}.itemId`) === item.id || form.getValues(`items.${index}.itemName`) === item.name)
+                                                ? "opacity-100"
+                                                : "opacity-0"
+                                            )}
+                                          />
+                                          {item.name} ({item.unit}) - Stock: {item.quantity}
+                                        </CommandItem>
+                                      ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
+                    {/* Description */}
+                    <FormField
+                        control={form.control}
+                        name={`items.${index}.description`}
+                        render={({ field: descField }) => (
+                            <FormItem className="sm:col-span-6 md:col-span-4">
+                                {index === 0 && <FormLabel className="sm:hidden md:block">Description</FormLabel>}
+                                <FormControl>
+                                    <Input placeholder="Optional item description" {...descField} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                    {/* Quantity */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.quantity`}
                       render={({ field: quantityField }) => (
-                        <FormItem className="sm:col-span-6 md:col-span-2">
+                        <FormItem className="sm:col-span-4 md:col-span-2">
                          {index === 0 && <FormLabel className="sm:hidden md:block">Quantity</FormLabel>}
                           <FormControl>
                             <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
@@ -266,39 +386,15 @@ export default function EditPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                    <FormField
-                      control={form.control}
-                      name={`items.${index}.unitPrice`}
-                      render={({ field: priceField }) => (
-                        <FormItem className="sm:col-span-6 md:col-span-3">
-                          {index === 0 && <FormLabel className="sm:hidden md:block">Unit Price</FormLabel>}
-                           <div className="relative">
-                             <DollarSign className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                             <FormControl>
-                                <Input
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  placeholder="0.00"
-                                  className="pl-8"
-                                  {...priceField}
-                                  value={priceField.value ?? ''} 
-                                  onChange={e => priceField.onChange(parseFloat(e.target.value) || 0)}
-                                  />
-                              </FormControl>
-                           </div>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <div className="sm:col-span-12 md:col-span-2 flex justify-end sm:justify-center md:justify-end">
+                     {/* Remove Button */}
+                    <div className="sm:col-span-2 md:col-span-2 flex items-end justify-end sm:justify-start md:justify-end">
                         <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             onClick={() => remove(index)}
                             disabled={fields.length <= 1}
-                            className="text-destructive hover:bg-destructive/10"
+                            className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 self-end"
                             aria-label="Remove item"
                             >
                             <Trash2 className="h-4 w-4" />
@@ -310,7 +406,7 @@ export default function EditPurchaseOrderPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => append({ itemId: "", quantity: 1, unitPrice: 0 })}
+                  onClick={() => append({ itemName: "", quantity: 1, description: "" })}
                   className="mt-2"
                 >
                   <PlusCircle className="mr-2 h-4 w-4" />
@@ -318,14 +414,7 @@ export default function EditPurchaseOrderPage() {
                 </Button>
               </div>
 
-              <div className="flex justify-end items-center pt-4 border-t">
-                    <span className="text-sm text-muted-foreground mr-2">Estimated Total:</span>
-                    <span className="text-lg font-semibold">
-                        ${totalAmount.toFixed(2)}
-                    </span>
-              </div>
-
-                <div className="flex justify-end space-x-2 pt-4">
+                <div className="flex justify-end space-x-2 pt-4 border-t mt-4">
                     <Button type="button" variant="outline" asChild>
                         <Link href="/purchase-orders">Cancel</Link>
                     </Button>
@@ -337,6 +426,40 @@ export default function EditPurchaseOrderPage() {
           </Form>
         </CardContent>
       </Card>
+
+      {/* Dialog for Adding New Supplier */}
+        <Dialog open={isAddSupplierDialogOpen} onOpenChange={setIsAddSupplierDialogOpen}>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                    <DialogTitle>Add New Supplier</DialogTitle>
+                    <DialogDescription>Enter the name for the new supplier.</DialogDescription>
+                </DialogHeader>
+                <Form {...newSupplierForm}>
+                    <form onSubmit={newSupplierForm.handleSubmit(handleAddNewSupplierSubmit)} className="grid gap-4 py-4">
+                        <FormField
+                            control={newSupplierForm.control}
+                            name="name"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel htmlFor="new-supplier-name-edit" className="sr-only">Supplier Name</FormLabel>
+                                    <FormControl>
+                                        <Input id="new-supplier-name-edit" placeholder="e.g., Stationery World Inc." {...field} />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <DialogFooter>
+                            <DialogClose asChild><Button type="button" variant="outline" onClick={() => setIsAddSupplierDialogOpen(false)}>Cancel</Button></DialogClose>
+                            <Button type="submit" disabled={newSupplierForm.formState.isSubmitting}>
+                                {newSupplierForm.formState.isSubmitting ? "Adding..." : "Add Supplier"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
     </div>
   );
 }
+

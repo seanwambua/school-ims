@@ -38,9 +38,11 @@ export type IssuanceFormValues = z.infer<typeof issuanceFormSchema>;
 
 
 export const purchaseOrderItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
+  itemId: z.string().optional(), // Optional: used if selecting an existing inventory item
+  itemName: z.string().min(1, { message: "Item name is required." }), // Always required, can be typed
+  description: z.string().optional(), // New field
   quantity: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
-  unitPrice: z.coerce.number().min(0, { message: "Price cannot be negative." }).optional().default(0),
+  // unitPrice is removed
 });
 
 export const purchaseOrderFormSchema = z.object({
@@ -68,6 +70,10 @@ export type RequisitionFormValues = z.infer<typeof requisitionFormSchema>;
 export const simpleNameSchema = (noun: string = "Value") => z.object({ // Provide a default for noun
   name: z.string().min(1, { message: `${noun.charAt(0).toUpperCase() + noun.slice(1)} name is required.` }),
 });
+
+export const newSupplierFormSchema = simpleNameSchema("Supplier"); // Specific schema for adding supplier
+export type NewSupplierFormValues = z.infer<typeof newSupplierFormSchema>;
+
 
 export const staffFormSchema = z.object({
   name: z.string().min(1, { message: "Staff name is required." }),

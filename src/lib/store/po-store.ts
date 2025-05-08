@@ -2,15 +2,15 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
-import { generateId, calculatePurchaseOrderTotal } from '@/lib/utils';
+import { generateId } from '@/lib/utils'; // calculatePurchaseOrderTotal removed
 
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
 
 
 interface PurchaseOrderState {
   purchaseOrders: PurchaseOrder[];
-  addPurchaseOrder: (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'dateGenerated' | 'status' | 'totalAmount'>) => PurchaseOrder;
-  updatePurchaseOrder: (updatedPO: PurchaseOrder) => void;
+  addPurchaseOrder: (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'dateGenerated' | 'status'>) => PurchaseOrder; // totalAmount removed
+  updatePurchaseOrder: (updatedPO: Omit<PurchaseOrder, 'totalAmount'>) => void; // totalAmount removed
   updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus) => void;
   deletePurchaseOrder: (poId: string) => void;
   deleteMultiplePurchaseOrders: (poIds: string[]) => void; 
@@ -24,24 +24,34 @@ export const usePurchaseOrderStore = create(
       purchaseOrders: initialMockPurchaseOrders,
 
       addPurchaseOrder: (poData) => {
-        const totalAmount = calculatePurchaseOrderTotal(poData.items);
+        // const totalAmount = calculatePurchaseOrderTotal(poData.items); // Removed
         const newPurchaseOrder: PurchaseOrder = {
           ...poData,
           id: generateId('po'),
-          poNumber: `PO-${generateId('').split('-')[1]}`, // Use part of generated ID for user-facing number
+          poNumber: `PO-${generateId('').split('-')[1]}`, 
           dateGenerated: new Date(),
           status: 'Draft',
-          totalAmount,
+          // totalAmount, // Removed
         };
         set((state) => ({ purchaseOrders: [newPurchaseOrder, ...state.purchaseOrders].sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) }));
         return newPurchaseOrder;
       },
 
-      updatePurchaseOrder: (updatedPO) => {
-        const totalAmount = calculatePurchaseOrderTotal(updatedPO.items);
+      updatePurchaseOrder: (updatedPOData) => {
+        // const totalAmount = calculatePurchaseOrderTotal(updatedPOData.items); // Removed
+        const poToUpdate = get().purchaseOrders.find(po => po.id === updatedPOData.id);
+        if (!poToUpdate) return;
+
+        const updatedPO: PurchaseOrder = {
+            ...poToUpdate, // Spread existing PO to keep all fields
+            ...updatedPOData, // Spread updates
+            dateGenerated: new Date(updatedPOData.dateGenerated), // Ensure date is a Date object
+            // totalAmount, // Removed
+        };
+
         set((state) => ({
           purchaseOrders: state.purchaseOrders.map((po) =>
-            po.id === updatedPO.id ? { ...updatedPO, totalAmount, dateGenerated: new Date(updatedPO.dateGenerated) } : po
+            po.id === updatedPO.id ? updatedPO : po
           ).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
         }));
       },
