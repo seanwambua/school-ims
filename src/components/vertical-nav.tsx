@@ -22,6 +22,7 @@ import { siteConfig } from '@/config/site';
 import { Icons } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react'; 
+import { ChevronDown, ChevronRight } from 'lucide-react'; // Import chevrons
 
 // Import specific icons used in the navigation
 import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings as SettingsIcon, Users, BookOpen } from 'lucide-react';
@@ -57,11 +58,15 @@ export function VerticalNav() {
 
 
   return (
-    <Sidebar collapsible="icon" variant="sidebar">
-      <SidebarHeader>
-        <div className="flex items-center justify-between gap-2 p-2">
+    <Sidebar collapsible="icon" variant="sidebar" className="border-r">
+      <SidebarHeader className="p-0"> {/* Removed default padding */}
+        <div className={cn(
+            "flex items-center justify-between gap-2",
+            sidebarState === 'collapsed' && !isMobile ? "px-1 py-2 h-[55px]" : "p-2 h-[57px]" // Adjusted padding for collapsed state
+          )}
+        >
            <Link href="/" className="flex items-center gap-2 overflow-hidden flex-1 min-w-0">
-             <Icons.logo className="size-6 shrink-0" />
+             <Icons.logo className={cn("shrink-0", sidebarState === 'collapsed' && !isMobile ? "size-5" : "size-6")} />
              <span className={cn("truncate font-semibold", sidebarState === 'collapsed' && !isMobile && 'hidden', isMobile && 'inline-block')}>
                 {siteConfig.name}
             </span>
@@ -75,26 +80,29 @@ export function VerticalNav() {
             const IconComponent = item.href ? iconMap[item.href] : null;
             const isActive = item.href === pathname || (item.subItems && item.subItems.some(sub => sub.href === pathname));
             const isSubMenuOpen = item.href ? openSubMenus[item.href] || false : false;
+            const hasSubItems = item.subItems && item.subItems.length > 0;
 
             return (
               item.href && IconComponent && (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
-                    isActive={isActive && !item.subItems} 
-                    onClick={item.subItems ? () => toggleSubMenu(item.href as string) : undefined}
+                    isActive={isActive && !hasSubItems} 
+                    onClick={hasSubItems ? () => toggleSubMenu(item.href as string) : undefined}
                     className="justify-start w-full"
                     tooltip={item.title} 
-                    data-state={item.subItems && isSubMenuOpen ? "open" : "closed"}
+                    data-state={hasSubItems && isSubMenuOpen ? "open" : "closed"}
                   >
-                    <Link href={item.href} className="flex items-center gap-2 w-full">
+                     <Link href={item.href} className={cn("flex items-center gap-2 flex-1", !hasSubItems && "w-full")}>
                       <IconComponent className="shrink-0" />
-                      <span className={cn("truncate", sidebarState === 'collapsed' && !isMobile && 'hidden', isMobile && 'inline-block')}>
+                       <span className={cn("truncate", sidebarState === 'collapsed' && !isMobile && 'hidden', isMobile && 'inline-block')}>
                         {item.title}
                       </span>
                     </Link>
-                    {/* TODO: Add Chevron for sub-menu items if sidebar is expanded and not mobile */}
+                    {hasSubItems && (sidebarState === 'expanded' || isMobile) && (
+                      isSubMenuOpen ? <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200" /> : <ChevronRight className="h-4 w-4 shrink-0 transition-transform duration-200" />
+                    )}
                   </SidebarMenuButton>
-                  {item.subItems && (sidebarState === 'expanded' || isMobile) && isSubMenuOpen && (
+                  {hasSubItems && (sidebarState === 'expanded' || isMobile) && isSubMenuOpen && (
                     <SidebarMenuSub>
                       {item.subItems.map(subItem => {
                         const SubIconComponent = subItem.href ? iconMap[subItem.href] : null;

@@ -40,12 +40,13 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from '@/hooks/use-toast';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 const ITEMS_PER_PAGE = 10;
 
 export default function IssuancePage() {
-    const { issues, deleteIssue, deleteMultipleIssues } = useIssuanceStore(); // Added deleteIssue, deleteMultipleIssues
+    const { issues, deleteIssue, deleteMultipleIssues } = useIssuanceStore(); 
     const { toast } = useToast();
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
@@ -59,6 +60,7 @@ export default function IssuancePage() {
 
     React.useEffect(() => {
       setIsClient(true);
+      logAuditEvent('VIEW_ISSUANCE_LOG', 'User viewed issuance log page.');
     }, []);
 
     const filteredIssues = React.useMemo(() => {
@@ -102,6 +104,7 @@ export default function IssuancePage() {
 
     const executeBatchDeleteIssue = () => {
         deleteMultipleIssues(selectedIssueIds);
+        logAuditEvent('BATCH_DELETE_ISSUANCES', `Deleted ${selectedIssueIds.length} issuance records.`, 'success', undefined, selectedIssueIds.join(', '));
         toast({
         title: `${selectedIssueIds.length} Issuance Record(s) Deleted`,
         description: "Selected issuance records have been removed.",
@@ -138,16 +141,16 @@ export default function IssuancePage() {
 
 
     return (
-        <>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-                <h1 className="text-3xl font-bold">Inventory Issuance Log</h1>
-                <div className="flex gap-2">
+        <div className="flex flex-col gap-6 md:gap-8">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <h1 className="text-2xl sm:text-3xl font-bold">Inventory Issuance Log</h1>
+                <div className="flex gap-2 w-full sm:w-auto">
                     {selectedIssueIds.length > 0 && (
-                         <Button variant="destructive" onClick={() => setIsBatchDeleteIssueDialogOpen(true)}>
+                         <Button variant="destructive" onClick={() => setIsBatchDeleteIssueDialogOpen(true)} className="w-full sm:w-auto">
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedIssueIds.length})
                         </Button>
                     )}
-                    <Button asChild>
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/issuance/new">
                             <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Issue
                         </Link>
@@ -155,12 +158,12 @@ export default function IssuancePage() {
                 </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
                 <Input
                     placeholder="Search by Item, Issued To, Notes..."
                     value={searchTerm}
                     onChange={handleSearchChange}
-                    className="max-w-sm"
+                    className="w-full sm:max-w-xs md:max-w-sm"
                 />
                  <Select value={typeFilter} onValueChange={handleTypeChange}>
                     <SelectTrigger className="w-full sm:w-[180px]">
@@ -177,7 +180,7 @@ export default function IssuancePage() {
                  </Button>
             </div>
 
-            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+            <Card>
                 <CardHeader>
                     <CardTitle>Issuance History</CardTitle>
                     <CardDescription>Record of all items issued from inventory.</CardDescription>
@@ -187,7 +190,7 @@ export default function IssuancePage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead padding="checkbox" className="w-[40px]">
+                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                         <Checkbox
                                             checked={selectAllIssuesCheckedState}
                                             onCheckedChange={(checked) => handleSelectAllIssues(Boolean(checked))}
@@ -258,9 +261,6 @@ export default function IssuancePage() {
                                                         </DropdownMenuItem>
                                                         <DropdownMenuItem
                                                             onSelect={() => {
-                                                                // Single delete confirmation can be added here if needed,
-                                                                // or rely on batch delete. For simplicity, this example
-                                                                // could trigger batch delete for a single item.
                                                                 setSelectedIssueIds([issue.id]);
                                                                 setIsBatchDeleteIssueDialogOpen(true);
                                                             }}
@@ -340,7 +340,6 @@ export default function IssuancePage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </>
+        </div>
     );
 }
-

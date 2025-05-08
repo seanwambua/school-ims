@@ -37,6 +37,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, useRequisitionStore } from '@/lib/store';
 import type { Item, StaffMember, Grade, RequisitionItem } from '@/lib/types';
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 const requesterTypes = [
     { value: 'Staff', label: 'Staff Member' },
@@ -61,6 +62,10 @@ export default function NewRequisitionPage() {
         },
     });
 
+    React.useEffect(() => {
+      logAuditEvent('LOAD_NEW_REQUISITION_FORM', 'User loaded new requisition form.');
+    }, []);
+
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "items",
@@ -74,6 +79,7 @@ export default function NewRequisitionPage() {
             : grades.find(g => g.id === values.requesterId);
 
         if (!requestedBy) {
+             logAuditEvent('CREATE_REQUISITION_FAILURE', `Invalid requester: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, undefined, undefined, values);
             toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
             return;
         }
@@ -88,7 +94,7 @@ export default function NewRequisitionPage() {
         });
 
         try {
-            addRequisition({
+            const newReq = addRequisition({
                 requestedBy: {
                     id: requestedBy.id,
                     name: requestedBy.name,
@@ -97,12 +103,14 @@ export default function NewRequisitionPage() {
                 items: requisitionItems,
                 reason: values.reason,
             });
+            logAuditEvent('CREATE_REQUISITION', `Created requisition ${newReq.requisitionNumber}`, 'success', undefined, newReq.id, undefined, values);
             toast({
                 title: "Requisition Submitted",
                 description: "Your request has been successfully submitted for approval.",
             });
             router.push('/requisitions');
-        } catch (error) {
+        } catch (error: any) {
+            logAuditEvent('CREATE_REQUISITION_FAILURE', `Failed to submit requisition: ${error.message}`, 'failure', undefined, undefined, undefined, values);
              toast({
                 title: "Error",
                 description: "Failed to submit requisition. Please try again.",
@@ -113,18 +121,18 @@ export default function NewRequisitionPage() {
     }
 
   return (
-    <>
-      <div className="flex items-center gap-4 mb-6">
+    <div className="flex flex-col gap-6 md:gap-8">
+      <div className="flex items-center gap-4">
         <Button variant="outline" size="icon" className="h-7 w-7" asChild>
           <Link href="/requisitions">
             <ArrowLeft className="h-4 w-4" />
             <span className="sr-only">Back to Requisitions</span>
           </Link>
         </Button>
-        <h1 className="text-3xl font-bold">New Item Requisition</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">New Item Requisition</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8">
+      <Card>
         <CardHeader>
           <CardTitle>Requisition Details</CardTitle>
           <CardDescription>Request items from the school inventory.</CardDescription>
@@ -182,6 +190,9 @@ export default function NewRequisitionPage() {
                                 {selectedRequesterType === 'Grade' && grades.map((grade) => (
                                     <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                                 ))}
+                                {(!selectedRequesterType || (selectedRequesterType === 'Staff' && staffMembers.length === 0) || (selectedRequesterType === 'Grade' && grades.length === 0)) && (
+                                    <SelectItem value="NO_OPTIONS_PLACEHOLDER" disabled>No {selectedRequesterType?.toLowerCase() || 'requester'}s available</SelectItem>
+                                )}
                             </SelectContent>
                         </Select>
                         <FormMessage />
@@ -199,7 +210,7 @@ export default function NewRequisitionPage() {
                       <FormControl>
                         <Textarea
                           placeholder="Briefly explain why the items are needed (optional)"
-                          className="resize-y"
+                          className="resize-y min-h-[80px]"
                           {...field}
                         />
                       </FormControl>
@@ -222,7 +233,7 @@ export default function NewRequisitionPage() {
                       name={`items.${index}.itemId`}
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
-                          {index === 0 && <FormLabel>Item</FormLabel>}
+                          {index === 0 && <FormLabel className="sm:hidden">Item</FormLabel>}
                           <Select onValueChange={itemField.onChange} value={itemField.value ?? ''}>
                             <FormControl>
                               <SelectTrigger>
@@ -235,6 +246,9 @@ export default function NewRequisitionPage() {
                                   {item.name} ({item.unit}) - Stock: {item.quantity}
                                 </SelectItem>
                               ))}
+                               {inventoryItems.length === 0 && (
+                                <SelectItem value="NO_ITEMS_PLACEHOLDER" disabled>No items in inventory</SelectItem>
+                              )}
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -245,8 +259,8 @@ export default function NewRequisitionPage() {
                       control={form.control}
                       name={`items.${index}.quantityRequested`}
                       render={({ field: quantityField }) => (
-                        <FormItem className="w-full sm:w-24">
-                         {index === 0 && <FormLabel>Quantity</FormLabel>}
+                        <FormItem className="w-full sm:w-24 shrink-0">
+                         {index === 0 && <FormLabel className="sm:hidden">Quantity</FormLabel>}
                           <FormControl>
                             <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
@@ -260,7 +274,7 @@ export default function NewRequisitionPage() {
                       size="icon"
                       onClick={() => remove(index)}
                       disabled={fields.length <= 1}
-                      className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0"
+                      className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                       aria-label="Remove item"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -291,7 +305,6 @@ export default function NewRequisitionPage() {
           </Form>
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }
-

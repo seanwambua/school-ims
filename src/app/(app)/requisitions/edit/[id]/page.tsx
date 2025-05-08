@@ -37,6 +37,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, useRequisitionStore } from '@/lib/store';
 import type { Item, StaffMember, Grade, RequisitionItem, Requisition } from '@/lib/types';
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 const requesterTypes = [
@@ -75,6 +76,7 @@ export default function EditRequisitionPage() {
     React.useEffect(() => {
         if (requisitionToEdit) {
             if (requisitionToEdit.status !== 'Pending' && requisitionToEdit.status !== 'Rejected') {
+                 logAuditEvent('EDIT_REQUISITION_NOT_ALLOWED', `Attempted to edit requisition ${requisitionToEdit.requisitionNumber} with status ${requisitionToEdit.status}`, 'failure', undefined, requisitionId);
                  toast({
                     title: "Cannot Edit",
                     description: `Requisition ${requisitionToEdit.requisitionNumber} is ${requisitionToEdit.status} and cannot be edited.`,
@@ -92,7 +94,9 @@ export default function EditRequisitionPage() {
                     quantityRequested: item.quantityRequested,
                 })),
             });
+            logAuditEvent('LOAD_EDIT_REQUISITION_FORM', `Loaded edit form for requisition ${requisitionToEdit.requisitionNumber}`, 'info', undefined, requisitionId);
         } else if (requisitionId) {
+             logAuditEvent('LOAD_EDIT_REQUISITION_FORM_FAILURE', `Requisition not found for ID: ${requisitionId}`, 'failure', undefined, requisitionId);
              toast({
                 title: "Error",
                 description: "Requisition not found.",
@@ -109,7 +113,7 @@ export default function EditRequisitionPage() {
             toast({ title: "Error", description: "Cannot update requisition, original not found.", variant: "destructive" });
             return;
         }
-
+        const oldValues = { ...requisitionToEdit };
         const requestedBy = selectedRequesterType === 'Staff'
             ? staffMembers.find(s => s.id === values.requesterId)
             : grades.find(g => g.id === values.requesterId);
@@ -143,12 +147,14 @@ export default function EditRequisitionPage() {
                 approvedBy: undefined,
                 dateIssued: undefined,
             });
+            logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToEdit.requisitionNumber}`, 'success', undefined, requisitionId, oldValues, values);
             toast({
                 title: "Requisition Updated",
                 description: `Requisition ${requisitionToEdit.requisitionNumber} has been updated and reset to Pending.`,
             });
             router.push('/requisitions');
-        } catch (error) {
+        } catch (error: any) {
+            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to update requisition ${requisitionToEdit.requisitionNumber}: ${error.message}`, 'failure', undefined, requisitionId, oldValues, values);
              toast({
                 title: "Error",
                 description: "Failed to update requisition. Please try again.",
@@ -164,18 +170,18 @@ export default function EditRequisitionPage() {
 
 
   return (
-    <>
-      <div className="flex items-center gap-4 mb-6">
+    <div className="flex flex-col gap-6 md:gap-8">
+      <div className="flex items-center gap-4">
         <Button variant="outline" size="icon" className="h-7 w-7" asChild>
           <Link href="/requisitions">
             <ArrowLeft className="h-4 w-4" />
             <span className="sr-only">Back to Requisitions</span>
           </Link>
         </Button>
-        <h1 className="text-3xl font-bold">Edit Requisition {requisitionToEdit?.requisitionNumber}</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">Edit Requisition {requisitionToEdit?.requisitionNumber}</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8">
+      <Card>
         <CardHeader>
           <CardTitle>Requisition Details</CardTitle>
           <CardDescription>Update the requested items and details. This will reset the status to 'Pending'.</CardDescription>
@@ -233,6 +239,9 @@ export default function EditRequisitionPage() {
                                 {selectedRequesterType === 'Grade' && grades.map((grade) => (
                                     <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                                 ))}
+                                {(!selectedRequesterType || (selectedRequesterType === 'Staff' && staffMembers.length === 0) || (selectedRequesterType === 'Grade' && grades.length === 0)) && (
+                                    <SelectItem value="NO_OPTIONS_PLACEHOLDER" disabled>No {selectedRequesterType?.toLowerCase() || 'requester'}s available</SelectItem>
+                                )}
                             </SelectContent>
                         </Select>
                         <FormMessage />
@@ -250,7 +259,7 @@ export default function EditRequisitionPage() {
                       <FormControl>
                         <Textarea
                           placeholder="Briefly explain why the items are needed (optional)"
-                          className="resize-y"
+                          className="resize-y min-h-[80px]"
                           {...field}
                         />
                       </FormControl>
@@ -273,7 +282,7 @@ export default function EditRequisitionPage() {
                       name={`items.${index}.itemId`}
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
-                          {index === 0 && <FormLabel>Item</FormLabel>}
+                          {index === 0 && <FormLabel className="sm:hidden">Item</FormLabel>}
                           <Select onValueChange={itemField.onChange} value={itemField.value ?? ''}>
                             <FormControl>
                               <SelectTrigger>
@@ -286,6 +295,9 @@ export default function EditRequisitionPage() {
                                   {item.name} ({item.unit}) - Stock: {item.quantity}
                                 </SelectItem>
                               ))}
+                               {inventoryItems.length === 0 && (
+                                <SelectItem value="NO_ITEMS_PLACEHOLDER" disabled>No items in inventory</SelectItem>
+                              )}
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -296,8 +308,8 @@ export default function EditRequisitionPage() {
                       control={form.control}
                       name={`items.${index}.quantityRequested`}
                       render={({ field: quantityField }) => (
-                        <FormItem className="w-full sm:w-24">
-                         {index === 0 && <FormLabel>Quantity</FormLabel>}
+                        <FormItem className="w-full sm:w-24 shrink-0">
+                         {index === 0 && <FormLabel className="sm:hidden">Quantity</FormLabel>}
                           <FormControl>
                             <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
@@ -311,7 +323,7 @@ export default function EditRequisitionPage() {
                       size="icon"
                       onClick={() => remove(index)}
                       disabled={fields.length <= 1}
-                      className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0"
+                      className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                       aria-label="Remove item"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -342,7 +354,6 @@ export default function EditRequisitionPage() {
           </Form>
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }
-

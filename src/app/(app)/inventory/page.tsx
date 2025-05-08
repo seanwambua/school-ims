@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -51,6 +52,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 const ITEMS_PER_PAGE = 10;
@@ -84,6 +86,7 @@ export default function InventoryPage() {
 
   React.useEffect(() => {
     setIsClient(true);
+    logAuditEvent('VIEW_INVENTORY_PAGE', 'User viewed inventory page.');
   }, []);
 
   const addItemForm = useForm<ItemFormValues>({
@@ -151,13 +154,15 @@ export default function InventoryPage() {
 
   const handleAddItemSubmit = (values: ItemFormValues) => {
     try {
-      addItem(values);
+      const newItem = addItem(values);
+      logAuditEvent('ADD_ITEM', `Added item "${values.name}"`, 'success', undefined, newItem.id, undefined, values);
       toast({
         title: "Item Added",
         description: `Successfully added "${values.name}" to inventory.`,
       });
       setIsAddItemDialogOpen(false);
-    } catch (error) {
+    } catch (error: any) {
+      logAuditEvent('ADD_ITEM', `Failed to add item "${values.name}": ${error.message}`, 'failure', undefined, undefined, undefined, values);
       toast({
         title: "Error",
         description: "Failed to add item. Please try again.",
@@ -171,7 +176,7 @@ export default function InventoryPage() {
     setEditingItemId(itemId);
     const currentItem = getItemById(itemId);
     if (currentItem) {
-      editItemForm.reset(currentItem); // This now resets the entire form state for the edit dialog
+      editItemForm.reset(currentItem); 
     }
     setIsEditItemDialogOpen(true);
   };
@@ -181,18 +186,21 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
     }
+    const oldValues = { ...itemToEdit };
     try {
-      updateItem({ // Pass the id from itemToEdit along with new values
-        ...itemToEdit, // Keep existing properties like ID
-        ...values, // Apply new values from the form
+      updateItem({ 
+        ...itemToEdit, 
+        ...values, 
       });
+      logAuditEvent('UPDATE_ITEM', `Updated item "${values.name}"`, 'success', undefined, itemToEdit.id, oldValues, values);
       toast({
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
       setIsEditItemDialogOpen(false);
       setEditingItemId(null);
-    } catch (error) {
+    } catch (error: any) {
+      logAuditEvent('UPDATE_ITEM', `Failed to update item "${values.name}": ${error.message}`, 'failure', undefined, itemToEdit.id, oldValues, values);
       toast({
         title: "Error",
         description: "Failed to update item. Please try again.",
@@ -208,9 +216,15 @@ export default function InventoryPage() {
   };
 
   const handleAddLocationSubmit = (values: LocationFormValues) => {
-    addLocation({ name: values.name, description: values.description });
-    toast({ title: "Location Added", description: `"${values.name}" has been added.` });
-    setIsAddLocationDialogOpen(false);
+    const newLocation = addLocation({ name: values.name, description: values.description });
+    if (newLocation) {
+      logAuditEvent('ADD_LOCATION', `Added location "${values.name}"`, 'success', undefined, newLocation.id, undefined, values);
+      toast({ title: "Location Added", description: `"${values.name}" has been added.` });
+      setIsAddLocationDialogOpen(false);
+    } else {
+      logAuditEvent('ADD_LOCATION', `Failed to add location "${values.name}" (duplicate or invalid).`, 'failure', undefined, undefined, undefined, values);
+      toast({ title: "Error", description: "Location name might already exist or is invalid.", variant: "destructive" });
+    }
   };
 
   const handleDeleteLocationConfirmation = (locationId: string) => {
@@ -221,6 +235,7 @@ export default function InventoryPage() {
   const executeDeleteLocation = () => {
     if (locationAboutToBeDeleted) {
       deleteLocation(locationAboutToBeDeleted.id);
+      logAuditEvent('DELETE_LOCATION', `Deleted location "${locationAboutToBeDeleted.name}"`, 'success', undefined, locationAboutToBeDeleted.id, locationAboutToBeDeleted);
       toast({ title: "Location Deleted", description: `"${locationAboutToBeDeleted.name}" has been removed.` });
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
@@ -230,15 +245,17 @@ export default function InventoryPage() {
   const handleOpenEditLocationDialog = (locationId: string) => {
      const currentLoc = getLocationById(locationId);
      if (currentLoc) {
-        editLocationForm.reset(currentLoc); // Reset the form with current location data
+        editLocationForm.reset(currentLoc); 
      }
      setEditingLocationId(locationId);
      setIsEditLocationDialogOpen(true);
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
-    if (!locationToEdit) return; // Should not happen if dialog is open for editing
+    if (!locationToEdit) return; 
+    const oldValues = { ...locationToEdit };
     updateLocation({ ...locationToEdit, name: values.name, description: values.description });
+    logAuditEvent('UPDATE_LOCATION', `Updated location "${values.name}"`, 'success', undefined, locationToEdit.id, oldValues, values);
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     setIsEditLocationDialogOpen(false);
     setEditingLocationId(null);
@@ -260,6 +277,7 @@ export default function InventoryPage() {
 
   const executeBatchDeleteItem = () => {
     deleteMultipleItems(selectedItemIds);
+    logAuditEvent('BATCH_DELETE_ITEMS', `Deleted ${selectedItemIds.length} items.`, 'success', undefined, selectedItemIds.join(', '));
     toast({
       title: `${selectedItemIds.length} Item(s) Deleted`,
       description: "Selected items have been removed from inventory.",
@@ -270,6 +288,7 @@ export default function InventoryPage() {
 
   const handleBatchDeleteLocation = () => {
     deleteMultipleLocations(selectedLocationIds);
+    logAuditEvent('BATCH_DELETE_LOCATIONS', `Deleted ${selectedLocationIds.length} locations.`, 'success', undefined, selectedLocationIds.join(', '));
     toast({
       title: `${selectedLocationIds.length} Location(s) Deleted`,
       description: "Selected locations have been removed.",
@@ -306,18 +325,18 @@ export default function InventoryPage() {
 
 
   return (
-    <>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+    <div className="flex flex-col gap-6 md:gap-8">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Inventory</h1>
-        <div className="flex gap-2">
+        <div className="flex gap-2 w-full sm:w-auto">
           {selectedItemIds.length > 0 && (
-            <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)}>
+            <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full sm:w-auto">
               <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
             </Button>
           )}
           <Dialog open={isAddItemDialogOpen} onOpenChange={setIsAddItemDialogOpen}>
               <DialogTrigger asChild>
-                  <Button onClick={handleOpenAddItemDialog}>
+                  <Button onClick={handleOpenAddItemDialog} className="w-full sm:w-auto">
                       <PlusCircle className="mr-2 h-4 w-4" /> Add Item
                   </Button>
               </DialogTrigger>
@@ -352,7 +371,7 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      <Card className="mb-6 md:mb-8">
+      <Card>
         <CardHeader>
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>List of all items currently in stock.</CardDescription>
@@ -404,7 +423,7 @@ export default function InventoryPage() {
         </CardContent>
       </Card>
 
-       <Card className="mb-6 md:mb-8">
+       <Card>
             <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
                  <div>
                     <CardTitle>Storage Locations</CardTitle>
@@ -435,12 +454,12 @@ export default function InventoryPage() {
                                   control={addLocationForm.control}
                                   name="name"
                                   render={({ field }) => (
-                                    <FormItem className="grid grid-cols-4 items-center gap-4">
-                                      <FormLabel className="text-right">Name *</FormLabel>
-                                      <FormControl className="col-span-3">
+                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                                      <FormLabel className="sm:text-right">Name *</FormLabel>
+                                      <FormControl className="sm:col-span-3">
                                         <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
                                       </FormControl>
-                                      <FormMessage className="col-span-4 text-right" />
+                                      <FormMessage className="sm:col-span-4 sm:text-right" />
                                     </FormItem>
                                   )}
                                 />
@@ -448,12 +467,12 @@ export default function InventoryPage() {
                                   control={addLocationForm.control}
                                   name="description"
                                   render={({ field }) => (
-                                    <FormItem className="grid grid-cols-4 items-center gap-4">
-                                      <FormLabel className="text-right">Description</FormLabel>
-                                      <FormControl className="col-span-3">
+                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                                      <FormLabel className="sm:text-right">Description</FormLabel>
+                                      <FormControl className="sm:col-span-3">
                                         <Input placeholder="Optional details" {...field} />
                                       </FormControl>
-                                      <FormMessage className="col-span-4 text-right" />
+                                      <FormMessage className="sm:col-span-4 sm:text-right" />
                                     </FormItem>
                                   )}
                                 />
@@ -475,7 +494,7 @@ export default function InventoryPage() {
                  <Table>
                      <TableHeader>
                          <TableRow>
-                            <TableHead padding="checkbox" className="w-[40px]">
+                            <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                 <Checkbox
                                     checked={selectAllLocationsCheckedState}
                                     onCheckedChange={(checked) => handleSelectAllLocations(Boolean(checked))}
@@ -488,7 +507,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {locations.length > 0 ? (
+                         {isClient && locations.length > 0 ? (
                             locations.map((location) => (
                                 <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : ""}>
                                     <TableCell padding="checkbox">
@@ -526,12 +545,21 @@ export default function InventoryPage() {
                                     </TableCell>
                                 </TableRow>
                             ))
-                         ) : (
+                         ) : isClient && locations.length === 0 ? (
                             <TableRow>
                                  <TableCell colSpan={4} className="h-24 text-center">
                                     No storage locations defined. Add one to get started.
                                  </TableCell>
                             </TableRow>
+                         ) : (
+                            Array(3).fill(null).map((_,index) => (
+                              <TableRow key={`skel-loc-${index}`}>
+                                <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
+                                <TableCell><Skeleton className="h-5 w-32 rounded-md"/></TableCell>
+                                <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-48 rounded-md"/></TableCell>
+                                <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
+                              </TableRow>
+                            ))
                          )}
                      </TableBody>
                  </Table>
@@ -582,12 +610,12 @@ export default function InventoryPage() {
                       control={editLocationForm.control}
                       name="name"
                       render={({ field }) => (
-                        <FormItem className="grid grid-cols-4 items-center gap-4">
-                          <FormLabel className="text-right">Name *</FormLabel>
-                          <FormControl className="col-span-3">
+                        <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                          <FormLabel className="sm:text-right">Name *</FormLabel>
+                          <FormControl className="sm:col-span-3">
                             <Input {...field} />
                           </FormControl>
-                          <FormMessage className="col-span-4 text-right" />
+                          <FormMessage className="sm:col-span-4 sm:text-right" />
                         </FormItem>
                       )}
                     />
@@ -595,12 +623,12 @@ export default function InventoryPage() {
                       control={editLocationForm.control}
                       name="description"
                       render={({ field }) => (
-                        <FormItem className="grid grid-cols-4 items-center gap-4">
-                          <FormLabel className="text-right">Description</FormLabel>
-                          <FormControl className="col-span-3">
+                        <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                          <FormLabel className="sm:text-right">Description</FormLabel>
+                          <FormControl className="sm:col-span-3">
                             <Input {...field} />
                           </FormControl>
-                          <FormMessage className="col-span-4 text-right" />
+                          <FormMessage className="sm:col-span-4 sm:text-right" />
                         </FormItem>
                       )}
                     />
@@ -672,6 +700,6 @@ export default function InventoryPage() {
             </AlertDialogContent>
         </AlertDialog>
 
-    </>
+    </div>
   );
 }

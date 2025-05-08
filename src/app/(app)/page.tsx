@@ -45,10 +45,11 @@ export default function DashboardPage() {
 
   React.useEffect(() => {
     setIsClient(true);
-    console.log('[AUDIT] VIEW_DASHBOARD: User viewed the main dashboard.');
+    logAuditEvent('VIEW_DASHBOARD', 'User viewed the main dashboard.');
   }, []);
 
   const summaryData = React.useMemo(() => {
+    if (!isClient) return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuIssuesToday: 0 };
     try {
       const lowStockItems = inventoryItems.filter(item => item && typeof item.quantity === 'number' && typeof item.reorderPoint === 'number' && item.quantity <= item.reorderPoint).length;
       const pendingRequisitions = requisitions.filter(req => req && (req.status === 'Pending' || req.status === 'Approved')).length;
@@ -67,13 +68,14 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
       console.error("Error calculating summary data:", error);
-      console.error(`[AUDIT] CALCULATE_SUMMARY_FAILURE: Error in dashboard summary calculation: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
+      logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
       toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
       return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuIssuesToday: 0 }; // Fallback
     }
-  }, [inventoryItems, requisitions, purchaseOrders, issues, toast]);
+  }, [isClient, inventoryItems, requisitions, purchaseOrders, issues, toast]);
 
   const issuanceData = React.useMemo(() => {
+    if (!isClient) return { term: [], quarterly: [], halfYearly: [], yearly: [] };
     try {
       const now = new Date();
       const currentYear = now.getFullYear();
@@ -103,14 +105,15 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
         console.error("Error calculating issuance data:", error);
-        console.error(`[AUDIT] CALCULATE_ISSUANCE_CHART_FAILURE: Error preparing issuance chart data: ${error.message}`, { issuesCount: issues?.length, error });
+        logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure', undefined, undefined, { issuesCount: issues?.length, error });
         toast({ title: "Chart Error", description: "Could not load issuance history data. Please try refreshing.", variant: "destructive"});
         return { term: [], quarterly: [], halfYearly: [], yearly: [] }; // Fallback
     }
-  }, [issues, toast]);
+  }, [isClient, issues, toast]);
 
 
   const recentActivities = React.useMemo(() => {
+    if (!isClient) return [];
     try {
       const allActivities = [
         ...(inventoryItems || []).slice(0,2).map(item => ({
@@ -141,25 +144,19 @@ export default function DashboardPage() {
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
       console.error("Error compiling recent activities:", error);
-      console.error(`[AUDIT] LOAD_RECENT_ACTIVITY_FAILURE: Error loading recent activities: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length, error });
+      logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length, error });
       toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
       return []; // Fallback
     }
-  }, [inventoryItems, requisitions, issues, toast]);
+  }, [isClient, inventoryItems, requisitions, issues, toast]);
 
 
 const ClientOnlyRecentActivity = () => {
-  const [isClientActivity, setIsClientActivity] = React.useState(false);
-
-  React.useEffect(() => {
-    setIsClientActivity(true);
-  }, []);
-
-  if (!isClientActivity) {
+  if (!isClient) {
     return (
        <ul className="space-y-3 text-sm text-muted-foreground">
           {Array(3).fill(null).map((_, index) => ( 
-             <li key={`skeleton-${index}`} className="flex items-center gap-2">
+             <li key={`skeleton-recent-${index}`} className="flex items-center gap-2">
                 <Skeleton className="p-1 rounded-full w-5 h-5" />
                 <Skeleton className="h-4 w-3/4 rounded" />
              </li>
@@ -185,11 +182,11 @@ const ClientOnlyRecentActivity = () => {
 
 
   return (
-    <>
-      <h1 className="text-3xl font-bold mb-6">Dashboard</h1>
+    <div className="flex flex-col gap-6 md:gap-8">
+      <h1 className="text-3xl font-bold">Dashboard</h1>
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
-      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-6 md:mb-8">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
@@ -200,8 +197,7 @@ const ClientOnlyRecentActivity = () => {
                 {isClient ? summaryData.lowStockItems : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Items needing reorder</p>
-            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.lowStockItems}</p>}
-            <Button variant="outline" size="sm" className="mt-3" asChild>
+            <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
                <Link href="/inventory?filter=low_stock">View Items</Link>
             </Button>
           </CardContent>
@@ -216,8 +212,7 @@ const ClientOnlyRecentActivity = () => {
                 {isClient ? summaryData.pendingRequisitions : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Waiting for approval/issuance</p>
-            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.pendingRequisitions}</p>}
-             <Button variant="outline" size="sm" className="mt-3" asChild>
+             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
                <Link href="/requisitions?status=pending">View Requisitions</Link>
             </Button>
           </CardContent>
@@ -232,8 +227,7 @@ const ClientOnlyRecentActivity = () => {
                 {isClient ? summaryData.pendingPOs : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Awaiting approval or order</p>
-            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.pendingPOs}</p>}
-             <Button variant="outline" size="sm" className="mt-3" asChild>
+             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
                <Link href="/purchase-orders?status=pending">View POs</Link>
             </Button>
           </CardContent>
@@ -248,8 +242,7 @@ const ClientOnlyRecentActivity = () => {
                 {isClient ? summaryData.impromptuIssuesToday : <Skeleton className="h-8 w-12 inline-block" />}
             </div>
             <p className="text-xs text-muted-foreground">Items issued without requisition</p>
-            {isClient && <p className="text-xs text-muted-foreground mt-1">Metric Size: {summaryData.impromptuIssuesToday}</p>}
-             <Button variant="outline" size="sm" className="mt-3" asChild>
+             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
                <Link href="/issuance?type=impromptu&period=today">View Issues</Link>
             </Button>
           </CardContent>
@@ -257,8 +250,8 @@ const ClientOnlyRecentActivity = () => {
       </div>
 
       {/* Quick Actions & Recent Activity - Adjusted grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 mb-6 md:mb-8">
-         <Card className="lg:col-span-1">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+         <Card className="md:col-span-1">
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
@@ -275,7 +268,7 @@ const ClientOnlyRecentActivity = () => {
               </Link>
             </CardContent>
          </Card>
-         <Card className="lg:col-span-2">
+         <Card className="md:col-span-2">
             <CardHeader>
                <CardTitle>Recent Activity</CardTitle>
                  <CardDescription>Latest inventory movements.</CardDescription>
@@ -292,7 +285,7 @@ const ClientOnlyRecentActivity = () => {
              <CardTitle>Issuance History</CardTitle>
              <CardDescription>Overview of item issuance over selected periods.</CardDescription>
           </CardHeader>
-          <CardContent className="pl-2 pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
+          <CardContent className="pl-2 pr-2 sm:pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
             {isClient ? (
               Object.values(issuanceData).some(arr => arr.length > 0) ? (
                  <IssuanceHistoryChart data={issuanceData} />
@@ -304,7 +297,6 @@ const ClientOnlyRecentActivity = () => {
             )}
           </CardContent>
        </Card>
-    </>
+    </div>
   );
 }
-

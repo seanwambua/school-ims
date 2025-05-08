@@ -41,6 +41,7 @@ import {
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 const ITEMS_PER_PAGE = 10;
@@ -64,6 +65,7 @@ export default function RequisitionsPage() {
 
     React.useEffect(() => {
       setIsClient(true);
+      logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
     
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -88,12 +90,12 @@ export default function RequisitionsPage() {
 
     const handlePreviousPage = () => {
         setCurrentPage((prev) => Math.max(prev - 1, 1));
-        setSelectedRequisitionIds([]); // Clear selection on page change
+        setSelectedRequisitionIds([]); 
     };
 
     const handleNextPage = () => {
         setCurrentPage((prev) => Math.min(prev + 1, totalPages));
-        setSelectedRequisitionIds([]); // Clear selection on page change
+        setSelectedRequisitionIds([]); 
     };
 
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -118,11 +120,13 @@ export default function RequisitionsPage() {
     };
 
     const handleApprove = (reqId: string) => {
-        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock');
+        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock'); // TODO: Replace mock admin
+        logAuditEvent('APPROVE_REQUISITION', `Approved requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber}`, 'success', undefined, reqId);
         toast({ title: "Requisition Approved", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} approved.`});
     };
     const handleReject = (reqId: string) => {
         updateRequisitionStatus(reqId, 'Rejected');
+        logAuditEvent('REJECT_REQUISITION', `Rejected requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber}`, 'success', undefined, reqId);
         toast({ title: "Requisition Rejected", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
     };
     
@@ -134,6 +138,7 @@ export default function RequisitionsPage() {
     const executeDeleteRequisition = () => {
         if (requisitionAboutToBeDeleted) {
             deleteRequisition(requisitionAboutToBeDeleted.id);
+             logAuditEvent('DELETE_REQUISITION', `Deleted requisition ${requisitionAboutToBeDeleted.requisitionNumber}`, 'success', undefined, requisitionAboutToBeDeleted.id, requisitionAboutToBeDeleted);
             toast({ title: "Requisition Deleted", description: `Requisition ${requisitionAboutToBeDeleted.requisitionNumber} has been deleted.` });
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
@@ -142,6 +147,7 @@ export default function RequisitionsPage() {
 
     const executeBatchDeleteRequisition = () => {
         deleteMultipleRequisitions(selectedRequisitionIds);
+        logAuditEvent('BATCH_DELETE_REQUISITIONS', `Deleted ${selectedRequisitionIds.length} requisitions.`, 'success', undefined, selectedRequisitionIds.join(', '));
         toast({
         title: `${selectedRequisitionIds.length} Requisition(s) Deleted`,
         description: "Selected requisitions have been removed.",
@@ -178,16 +184,16 @@ export default function RequisitionsPage() {
 
 
     return (
-        <>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-                <h1 className="text-3xl font-bold">Requisitions</h1>
-                <div className="flex gap-2">
+        <div className="flex flex-col gap-6 md:gap-8">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <h1 className="text-2xl sm:text-3xl font-bold">Requisitions</h1>
+                <div className="flex gap-2 w-full sm:w-auto">
                     {selectedRequisitionIds.length > 0 && (
-                        <Button variant="destructive" onClick={() => setIsBatchDeleteRequisitionDialogOpen(true)}>
+                        <Button variant="destructive" onClick={() => setIsBatchDeleteRequisitionDialogOpen(true)} className="w-full sm:w-auto">
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedRequisitionIds.length})
                         </Button>
                     )}
-                    <Button asChild>
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/requisitions/new">
                             <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
                         </Link>
@@ -195,12 +201,12 @@ export default function RequisitionsPage() {
                 </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
                 <Input
                     placeholder="Search by Req No, Requester, Item..."
                     value={searchTerm}
                     onChange={handleSearchChange}
-                    className="max-w-xs"
+                    className="w-full sm:max-w-xs md:max-w-sm"
                 />
                  <Select value={statusFilter} onValueChange={handleStatusChange}>
                     <SelectTrigger className="w-full sm:w-[180px]">
@@ -217,7 +223,7 @@ export default function RequisitionsPage() {
                 </Select>
             </div>
 
-            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+            <Card>
                 <CardHeader>
                     <CardTitle>Requisition List</CardTitle>
                     <CardDescription>Manage and track all item requests.</CardDescription>
@@ -227,7 +233,7 @@ export default function RequisitionsPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead padding="checkbox" className="w-[40px]">
+                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                     <Checkbox
                                         checked={selectAllRequisitionsCheckedState}
                                         onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
@@ -420,7 +426,6 @@ export default function RequisitionsPage() {
                 </AlertDialogContent>
             </AlertDialog>
 
-        </>
+        </div>
     );
 }
-

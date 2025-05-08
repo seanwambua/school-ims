@@ -41,6 +41,7 @@ import {
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
+import { logAuditEvent } from '@/lib/audit-logger';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -64,6 +65,7 @@ export default function PurchaseOrdersPage() {
 
     React.useEffect(() => {
       setIsClient(true);
+      logAuditEvent('VIEW_PO_LIST', 'User viewed purchase order list page.');
     }, []);
     
     const poAboutToBeDeleted = purchaseOrderToDeleteId ? getPurchaseOrderById(purchaseOrderToDeleteId) : null;
@@ -111,9 +113,9 @@ export default function PurchaseOrdersPage() {
         switch (status) {
             case 'Draft': return 'secondary';
             case 'Pending Approval': return 'outline';
-            case 'Approved': return 'default'; // Consider a success-like variant if you add one
-            case 'Ordered': return 'default'; // Consider a different color for ordered
-            case 'Received': return 'default'; // Consider a success variant
+            case 'Approved': return 'default'; 
+            case 'Ordered': return 'default'; 
+            case 'Received': return 'default'; 
             case 'Cancelled': return 'destructive';
             default: return 'secondary';
         }
@@ -121,11 +123,13 @@ export default function PurchaseOrdersPage() {
 
     const handleApprovePO = (poId: string) => {
         updatePurchaseOrderStatus(poId, 'Approved');
+        logAuditEvent('APPROVE_PO', `Approved PO ${purchaseOrders.find(p=>p.id === poId)?.poNumber}`, 'success', undefined, poId);
         toast({title: "PO Approved", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} is now Approved.`});
     };
 
     const handleMarkAsOrdered = (poId: string) => {
         updatePurchaseOrderStatus(poId, 'Ordered');
+        logAuditEvent('ORDER_PO', `Marked PO ${purchaseOrders.find(p=>p.id === poId)?.poNumber} as Ordered`, 'success', undefined, poId);
          toast({title: "PO Ordered", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} marked as Ordered.`});
     };
     
@@ -140,16 +144,19 @@ export default function PurchaseOrdersPage() {
                         quantity: stockItem.quantity + orderItem.quantity,
                     });
                 } else {
+                     logAuditEvent('RECEIVE_PO_ITEM_NOT_FOUND', `Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in inventory for PO ${po.poNumber}`, 'failure', undefined, po.id);
                      console.warn(`Item ${orderItem.itemName} (ID: ${orderItem.itemId}) not found in inventory during PO receiving.`);
                 }
             });
             updatePurchaseOrderStatus(poId, 'Received');
+            logAuditEvent('RECEIVE_PO', `Received items for PO ${po.poNumber}`, 'success', undefined, po.id);
             toast({title: "PO Received", description: `Items for PO ${po.poNumber} received and stock updated.`});
         }
     };
 
     const handleCancelPO = (poId: string) => {
         updatePurchaseOrderStatus(poId, 'Cancelled');
+        logAuditEvent('CANCEL_PO', `Cancelled PO ${purchaseOrders.find(p=>p.id === poId)?.poNumber}`, 'success', undefined, poId);
          toast({title: "PO Cancelled", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} has been Cancelled.`, variant: "destructive"});
     };
 
@@ -161,6 +168,7 @@ export default function PurchaseOrdersPage() {
     const executeDeleteDraft = () => {
         if (poAboutToBeDeleted) {
             deletePurchaseOrder(poAboutToBeDeleted.id);
+            logAuditEvent('DELETE_PO', `Deleted PO draft ${poAboutToBeDeleted.poNumber}`, 'success', undefined, poAboutToBeDeleted.id, poAboutToBeDeleted);
             toast({title: "Draft Deleted", description: `PO Draft ${poAboutToBeDeleted.poNumber} has been deleted.`});
             setIsDeletePurchaseOrderAlertDialogOpen(false);
             setPurchaseOrderToDeleteId(null);
@@ -168,7 +176,6 @@ export default function PurchaseOrdersPage() {
     };
 
     const executeBatchDeletePO = () => {
-        // Filter to only delete POs that are in 'Draft' or 'Cancelled' status
         const deletablePOs = selectedPOIds.filter(id => {
             const po = getPurchaseOrderById(id);
             return po && (po.status === 'Draft' || po.status === 'Cancelled');
@@ -176,11 +183,13 @@ export default function PurchaseOrdersPage() {
 
         if (deletablePOs.length > 0) {
             deleteMultiplePurchaseOrders(deletablePOs);
+            logAuditEvent('BATCH_DELETE_POS', `Deleted ${deletablePOs.length} POs. IDs: ${deletablePOs.join(', ')}`, 'success');
             toast({
             title: `${deletablePOs.length} Purchase Order(s) Deleted`,
             description: "Selected draft or cancelled POs have been removed.",
             });
         } else {
+            logAuditEvent('BATCH_DELETE_POS_NO_ACTION', `No deletable POs selected. Attempted IDs: ${selectedPOIds.join(', ')}`, 'info');
             toast({
             title: "No POs Deleted",
             description: "Only Draft or Cancelled POs can be batch deleted.",
@@ -219,16 +228,16 @@ export default function PurchaseOrdersPage() {
 
 
     return (
-        <>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-                <h1 className="text-3xl font-bold">Purchase Orders</h1>
-                <div className="flex gap-2">
+        <div className="flex flex-col gap-6 md:gap-8">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <h1 className="text-2xl sm:text-3xl font-bold">Purchase Orders</h1>
+                <div className="flex gap-2 w-full sm:w-auto">
                     {selectedPOIds.length > 0 && (
-                         <Button variant="destructive" onClick={() => setIsBatchDeletePODialogOpen(true)}>
+                         <Button variant="destructive" onClick={() => setIsBatchDeletePODialogOpen(true)} className="w-full sm:w-auto">
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedPOIds.length})
                         </Button>
                     )}
-                    <Button asChild>
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/purchase-orders/new">
                             <PlusCircle className="mr-2 h-4 w-4" /> Create Purchase Order
                         </Link>
@@ -236,12 +245,12 @@ export default function PurchaseOrdersPage() {
                 </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
                 <Input
                     placeholder="Search by PO No, Supplier, Item..."
                     value={searchTerm}
                     onChange={handleSearchChange}
-                    className="max-w-sm"
+                    className="w-full sm:max-w-xs md:max-w-sm"
                 />
                  <Select value={statusFilter} onValueChange={handleStatusChange}>
                     <SelectTrigger className="w-full sm:w-[180px]">
@@ -262,7 +271,7 @@ export default function PurchaseOrdersPage() {
                  </Button>
             </div>
 
-            <Card className="mb-6 md:mb-8"> {/* Added bottom margin */}
+            <Card>
                 <CardHeader>
                     <CardTitle>Purchase Order List</CardTitle>
                     <CardDescription>Manage and track all procurement orders.</CardDescription>
@@ -272,7 +281,7 @@ export default function PurchaseOrdersPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead padding="checkbox" className="w-[40px]">
+                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                         <Checkbox
                                             checked={selectAllPOsCheckedState}
                                             onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))}
@@ -458,7 +467,6 @@ export default function PurchaseOrdersPage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </>
+        </div>
     );
 }
-

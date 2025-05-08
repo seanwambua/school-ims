@@ -38,6 +38,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, useIssuanceStore, useRequisitionStore } from '@/lib/store';
 import type { Item, StaffMember, Grade } from '@/lib/types';
 import { issuanceFormSchema, type IssuanceFormValues } from '@/lib/schemas';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 const recipientTypes = [
     { value: 'Staff', label: 'Staff Member' },
@@ -89,6 +90,9 @@ export default function NewIssuancePage() {
                     })),
                     requisitionId: requisitionIdFromQuery,
                 });
+                 logAuditEvent('LOAD_ISSUANCE_FORM_WITH_REQUISITION', `Loaded issuance form for requisition ${requisition.requisitionNumber}`, 'info', undefined, requisitionIdFromQuery);
+            } else {
+                 logAuditEvent('LOAD_ISSUANCE_FORM_WITH_REQUISITION_FAILURE', `Requisition not found for ID: ${requisitionIdFromQuery}`, 'failure', undefined, requisitionIdFromQuery);
             }
         } else {
             form.reset({ // Reset for impromptu issuance
@@ -98,6 +102,7 @@ export default function NewIssuancePage() {
                 items: [{ itemId: "", quantityIssued: 1 }],
                 requisitionId: undefined,
             })
+            logAuditEvent('LOAD_IMPROMPTU_ISSUANCE_FORM', 'Loaded new impromptu issuance form.', 'info');
         }
     }, [requisitionIdFromQuery, getRequisitionById, form, inventoryItems]);
 
@@ -110,6 +115,7 @@ export default function NewIssuancePage() {
             : grades.find(g => g.id === values.recipientId);
 
         if (!issuedTo) {
+            logAuditEvent('CREATE_ISSUANCE_FAILURE', `Invalid recipient: Type - ${values.recipientType}, ID - ${values.recipientId}`, 'failure', undefined, undefined, undefined, values);
             toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
             return;
         }
@@ -117,6 +123,7 @@ export default function NewIssuancePage() {
         for (const issuedItem of values.items) {
             const stockItem = getItemById(issuedItem.itemId);
             if (!stockItem || stockItem.quantity < issuedItem.quantityIssued) {
+                logAuditEvent('CREATE_ISSUANCE_FAILURE', `Insufficient stock for item ID ${issuedItem.itemId}. Required: ${issuedItem.quantityIssued}, Available: ${stockItem?.quantity || 0}`, 'failure', undefined, issuedItem.itemId, undefined, values);
                 toast({
                     title: "Insufficient Stock",
                     description: `Not enough stock for "${stockItem?.name || issuedItem.itemId}". Available: ${stockItem?.quantity || 0}.`,
@@ -127,10 +134,11 @@ export default function NewIssuancePage() {
         }
 
         try {
+            const issuedItemsDetails: any[] = [];
             values.items.forEach(issuedItem => {
                  const stockItem = getItemById(issuedItem.itemId); 
                  if (stockItem) {
-                    addIssue({
+                    const newIssue = addIssue({
                         itemId: issuedItem.itemId,
                         itemName: stockItem.name,
                         quantityIssued: issuedItem.quantityIssued,
@@ -139,11 +147,12 @@ export default function NewIssuancePage() {
                             name: issuedTo.name,
                             type: selectedRecipientType as 'Staff' | 'Grade',
                         },
-                        issuedBy: "staff-current-user-mock", 
+                        issuedBy: "staff-current-user-mock", // TODO: Replace with actual user
                         type: values.requisitionId ? 'Requisition' : 'Impromptu',
                         requisitionId: values.requisitionId,
                         notes: values.notes,
                     });
+                    issuedItemsDetails.push({itemId: newIssue.itemId, itemName: newIssue.itemName, quantity: newIssue.quantityIssued});
 
                     updateInventoryItem({
                         ...stockItem,
@@ -171,13 +180,14 @@ export default function NewIssuancePage() {
                     }
                 }
             }
-
+            logAuditEvent(values.requisitionId ? 'FULFILL_REQUISITION' : 'CREATE_IMPROMPTU_ISSUANCE', `Items issued to ${issuedTo.name}. Items: ${JSON.stringify(issuedItemsDetails)}`, 'success', undefined, values.requisitionId, undefined, values);
             toast({
                 title: "Items Issued",
                 description: "The issuance has been recorded and stock updated.",
             });
             router.push('/issuance');
-        } catch (error) {
+        } catch (error: any) {
+            logAuditEvent(values.requisitionId ? 'FULFILL_REQUISITION_FAILURE' : 'CREATE_IMPROMPTU_ISSUANCE_FAILURE', `Failed to record issuance: ${error.message}`, 'failure', undefined, values.requisitionId, undefined, values);
             toast({
                 title: "Error",
                 description: "Failed to record issuance. Please try again.",
@@ -188,18 +198,18 @@ export default function NewIssuancePage() {
     }
 
   return (
-    <>
-      <div className="flex items-center gap-4 mb-6">
+    <div className="flex flex-col gap-6 md:gap-8">
+      <div className="flex items-center gap-4">
         <Button variant="outline" size="icon" className="h-7 w-7" asChild>
           <Link href="/issuance">
             <ArrowLeft className="h-4 w-4" />
             <span className="sr-only">Back to Issuance Log</span>
           </Link>
         </Button>
-        <h1 className="text-3xl font-bold">New {requisitionIdFromQuery ? "Requisition Fulfillment" : "Impromptu Issuance"}</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">New {requisitionIdFromQuery ? "Requisition Fulfillment" : "Impromptu Issuance"}</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8">
+      <Card>
         <CardHeader>
           <CardTitle>Issue Details</CardTitle>
           <CardDescription>
@@ -261,6 +271,9 @@ export default function NewIssuancePage() {
                                 {selectedRecipientType === 'Grade' && grades.map((grade) => (
                                     <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                                 ))}
+                                {(!selectedRecipientType || (selectedRecipientType === 'Staff' && staffMembers.length === 0) || (selectedRecipientType === 'Grade' && grades.length === 0)) && (
+                                    <SelectItem value="NO_OPTIONS_PLACEHOLDER" disabled>No {selectedRecipientType?.toLowerCase() || 'recipient'}s available</SelectItem>
+                                )}
                             </SelectContent>
                         </Select>
                         <FormMessage />
@@ -278,7 +291,7 @@ export default function NewIssuancePage() {
                       <FormControl>
                         <Textarea
                           placeholder="Add any relevant notes about this issuance (optional)"
-                          className="resize-y"
+                          className="resize-y min-h-[80px]"
                           {...field}
                         />
                       </FormControl>
@@ -303,7 +316,7 @@ export default function NewIssuancePage() {
                       name={`items.${index}.itemId`}
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
-                          {index === 0 && <FormLabel>Item</FormLabel>}
+                          {index === 0 && <FormLabel className="sm:hidden">Item</FormLabel>}
                           <Select onValueChange={itemField.onChange} value={itemField.value ?? ''} disabled={!!requisitionIdFromQuery && !!itemField.value}>
                             <FormControl>
                               <SelectTrigger>
@@ -311,11 +324,11 @@ export default function NewIssuancePage() {
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {inventoryItems.map((item) => (
+                              {inventoryItems.length > 0 ? inventoryItems.map((item) => (
                                 <SelectItem key={item.id} value={item.id}>
                                   {item.name} ({item.unit}) - Stock: {item.quantity}
                                 </SelectItem>
-                              ))}
+                              )) : <SelectItem value="NO_ITEMS_PLACEHOLDER" disabled>No items in inventory</SelectItem>}
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -326,15 +339,15 @@ export default function NewIssuancePage() {
                       control={form.control}
                       name={`items.${index}.quantityIssued`}
                       render={({ field: quantityField }) => (
-                        <FormItem className="w-full sm:w-24">
-                         {index === 0 && <FormLabel>Quantity</FormLabel>}
+                        <FormItem className="w-full sm:w-24 shrink-0">
+                         {index === 0 && <FormLabel className="sm:hidden">Quantity</FormLabel>}
                           <FormControl>
                             <Input type="number" min="1" max={selectedItemInfo?.quantity} placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
                           {selectedItemInfo && Number(quantityField.value) > selectedItemInfo.quantity && (
                             <FormDescription className="text-destructive">Max: {selectedItemInfo.quantity}</FormDescription>
                           )}
-                           {selectedItemInfo && Number(quantityField.value) === 0 && (
+                           {selectedItemInfo && Number(quantityField.value) <= 0 && ( // Check for 0 or less
                             <FormDescription className="text-destructive">Min: 1</FormDescription>
                           )}
                           <FormMessage />
@@ -347,7 +360,7 @@ export default function NewIssuancePage() {
                       size="icon"
                       onClick={() => remove(index)}
                       disabled={fields.length <= 1 || (!!requisitionIdFromQuery && fields.length === 1)}
-                      className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0"
+                      className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                       aria-label="Remove item"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -381,7 +394,6 @@ export default function NewIssuancePage() {
           </Form>
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }
-

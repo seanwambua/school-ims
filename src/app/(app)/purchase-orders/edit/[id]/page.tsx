@@ -39,6 +39,7 @@ import { useInventoryStore, useSettingsStore, usePurchaseOrderStore } from '@/li
 import type { Item, PurchaseOrderItem, PurchaseOrder } from '@/lib/types';
 import { purchaseOrderFormSchema, type PurchaseOrderFormValues } from '@/lib/schemas';
 import { calculatePurchaseOrderTotal } from '@/lib/utils';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 export default function EditPurchaseOrderPage() {
@@ -70,6 +71,7 @@ export default function EditPurchaseOrderPage() {
     React.useEffect(() => {
         if (poToEdit) {
              if (poToEdit.status !== 'Draft' && poToEdit.status !== 'Pending Approval') {
+                 logAuditEvent('EDIT_PO_NOT_ALLOWED', `Attempted to edit PO ${poToEdit.poNumber} with status ${poToEdit.status}`, 'failure', undefined, poId);
                  toast({
                     title: "Cannot Edit",
                     description: `Purchase Order ${poToEdit.poNumber} is ${poToEdit.status} and cannot be edited.`,
@@ -87,7 +89,9 @@ export default function EditPurchaseOrderPage() {
                     unitPrice: item.unitPrice || 0, 
                 })),
             });
+             logAuditEvent('LOAD_EDIT_PO_FORM', `Loaded edit form for PO ${poToEdit.poNumber}`, 'info', undefined, poId);
         } else if (poId) {
+             logAuditEvent('LOAD_EDIT_PO_FORM_FAILURE', `PO not found for ID: ${poId}`, 'failure', undefined, poId);
              toast({
                 title: "Error",
                 description: "Purchase Order not found.",
@@ -108,6 +112,7 @@ export default function EditPurchaseOrderPage() {
              toast({ title: "Error", description: "Cannot update PO, original not found.", variant: "destructive" });
             return;
         }
+        const oldValues = { ...poToEdit };
         const orderItems: PurchaseOrderItem[] = values.items.map(item => {
             const invItem = inventoryItems.find(i => i.id === item.itemId);
             return {
@@ -126,12 +131,14 @@ export default function EditPurchaseOrderPage() {
                 items: orderItems,
                 status: poToEdit.status === 'Pending Approval' ? 'Pending Approval' : 'Draft', 
             });
+            logAuditEvent('UPDATE_PO', `Updated PO ${poToEdit.poNumber}`, 'success', undefined, poId, oldValues, values);
             toast({
                 title: "Purchase Order Updated",
                 description: `Purchase Order ${poToEdit.poNumber} has been updated.`,
             });
             router.push('/purchase-orders');
-        } catch (error) {
+        } catch (error: any) {
+             logAuditEvent('UPDATE_PO_FAILURE', `Failed to update PO ${poToEdit.poNumber}: ${error.message}`, 'failure', undefined, poId, oldValues, values);
              toast({
                 title: "Error",
                 description: "Failed to update purchase order. Please try again.",
@@ -146,18 +153,18 @@ export default function EditPurchaseOrderPage() {
     }
 
   return (
-    <>
-      <div className="flex items-center gap-4 mb-6">
+    <div className="flex flex-col gap-6 md:gap-8">
+      <div className="flex items-center gap-4">
         <Button variant="outline" size="icon" className="h-7 w-7" asChild>
           <Link href="/purchase-orders">
             <ArrowLeft className="h-4 w-4" />
             <span className="sr-only">Back to Purchase Orders</span>
           </Link>
         </Button>
-        <h1 className="text-3xl font-bold">Edit Purchase Order {poToEdit?.poNumber}</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">Edit Purchase Order {poToEdit?.poNumber}</h1>
       </div>
 
-      <Card className="mb-6 md:mb-8">
+      <Card>
         <CardHeader>
           <CardTitle>Order Details</CardTitle>
           <CardDescription>Modify the order details. Current status: {poToEdit?.status}</CardDescription>
@@ -181,6 +188,9 @@ export default function EditPurchaseOrderPage() {
                             {suppliers.map((supplier) => (
                                 <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
                             ))}
+                             {suppliers.length === 0 && (
+                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER" disabled>No suppliers available</SelectItem>
+                            )}
                             </SelectContent>
                         </Select>
                          <FormDescription>You can add supplier details later if needed.</FormDescription>
@@ -198,7 +208,7 @@ export default function EditPurchaseOrderPage() {
                       <FormControl>
                         <Textarea
                           placeholder="Add any specific instructions or notes for this order (optional)"
-                          className="resize-y"
+                          className="resize-y min-h-[80px]"
                           {...field}
                         />
                       </FormControl>
@@ -220,8 +230,8 @@ export default function EditPurchaseOrderPage() {
                       control={form.control}
                       name={`items.${index}.itemId`}
                       render={({ field: itemField }) => (
-                        <FormItem className="sm:col-span-5">
-                          {index === 0 && <FormLabel>Item</FormLabel>}
+                        <FormItem className="sm:col-span-12 md:col-span-5">
+                          {index === 0 && <FormLabel className="sm:hidden md:block">Item</FormLabel>}
                           <Select onValueChange={itemField.onChange} value={itemField.value ?? ''} >
                             <FormControl>
                               <SelectTrigger>
@@ -234,6 +244,9 @@ export default function EditPurchaseOrderPage() {
                                   {item.name} ({item.unit})
                                 </SelectItem>
                               ))}
+                               {inventoryItems.length === 0 && (
+                                <SelectItem value="NO_ITEMS_PLACEHOLDER" disabled>No items in inventory</SelectItem>
+                              )}
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -244,8 +257,8 @@ export default function EditPurchaseOrderPage() {
                       control={form.control}
                       name={`items.${index}.quantity`}
                       render={({ field: quantityField }) => (
-                        <FormItem className="sm:col-span-2">
-                         {index === 0 && <FormLabel>Quantity</FormLabel>}
+                        <FormItem className="sm:col-span-6 md:col-span-2">
+                         {index === 0 && <FormLabel className="sm:hidden md:block">Quantity</FormLabel>}
                           <FormControl>
                             <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
@@ -257,8 +270,8 @@ export default function EditPurchaseOrderPage() {
                       control={form.control}
                       name={`items.${index}.unitPrice`}
                       render={({ field: priceField }) => (
-                        <FormItem className="sm:col-span-3">
-                          {index === 0 && <FormLabel>Unit Price</FormLabel>}
+                        <FormItem className="sm:col-span-6 md:col-span-3">
+                          {index === 0 && <FormLabel className="sm:hidden md:block">Unit Price</FormLabel>}
                            <div className="relative">
                              <DollarSign className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                              <FormControl>
@@ -278,7 +291,7 @@ export default function EditPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                    <div className="sm:col-span-2 flex justify-end sm:justify-center">
+                    <div className="sm:col-span-12 md:col-span-2 flex justify-end sm:justify-center md:justify-end">
                         <Button
                             type="button"
                             variant="ghost"
@@ -324,7 +337,6 @@ export default function EditPurchaseOrderPage() {
           </Form>
         </CardContent>
       </Card>
-    </>
+    </div>
   );
 }
-
