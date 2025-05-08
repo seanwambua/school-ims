@@ -5,7 +5,6 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { ItemFormValues } from '@/lib/schemas';
 
 import {
-  Form,
   FormControl,
   FormDescription,
   FormField,
@@ -142,7 +141,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                <SelectItem value="">None</SelectItem>
+                {/* Removed <SelectItem value="">None</SelectItem> to fix error */}
                 {locations.map((loc) => (
                   <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                 ))}

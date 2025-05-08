@@ -255,7 +255,7 @@ export default function NewIssuancePage() {
                             </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                                {!selectedRecipientType && <SelectItem value="" disabled>Select type first</SelectItem>}
+                                {/* Removed problematic SelectItem: {!selectedRecipientType && <SelectItem value="" disabled>Select type first</SelectItem>} */}
                                 {selectedRecipientType === 'Staff' && staffMembers.map((staff) => (
                                     <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
                                 ))}
