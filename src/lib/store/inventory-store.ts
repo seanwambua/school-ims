@@ -102,12 +102,8 @@ export const useInventoryStore = create(
       },
 
       getItemById: (itemId: string) => {
-        const item = get().items.find(item => item.id === itemId);
-        if (item) {
-          // Ensure date is a Date object when retrieved
-          return { ...item, lastUpdated: new Date(item.lastUpdated) };
-        }
-        return undefined;
+        // Returns direct reference; Date conversion is handled by deserialize.
+        return get().items.find(item => item.id === itemId);
       },
 
       getLocationById: (locationId: string) => {
@@ -138,7 +134,7 @@ export const useInventoryStore = create(
           ...data,
           state: {
             ...data.state,
-            items: data.state.items.map((item: Item & { lastUpdated: string | Date }) => ({ // Allow Date type as well
+            items: data.state.items.map((item: Item & { lastUpdated: string | Date }) => ({ 
               ...item,
               lastUpdated: new Date(item.lastUpdated),
             })),

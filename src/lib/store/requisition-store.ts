@@ -72,16 +72,8 @@ export const useRequisitionStore = create(
       },
       
       getRequisitionById: (requisitionId: string) => {
-        const req = get().requisitions.find(req => req.id === requisitionId);
-        if (req) {
-          return {
-            ...req,
-            dateRequested: new Date(req.dateRequested),
-            dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
-            dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
-          };
-        }
-        return undefined;
+        // Returns direct reference; Date conversions handled by deserialize.
+        return get().requisitions.find(req => req.id === requisitionId);
       },
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
@@ -122,4 +114,3 @@ export const useRequisitionStore = create(
     }
   )
 );
-
