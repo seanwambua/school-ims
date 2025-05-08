@@ -85,17 +85,31 @@ export default function NewIssuancePage() {
                         itemId: item.itemId,
                         quantityIssued: Math.min(
                             item.quantityRequested,
-                            inventoryItems.find(invItem => invItem.id === item.itemId)?.quantity || item.quantityRequested
-                        ) || 1,
+                            inventoryItems.find(invItem => invItem.id === item.itemId)?.quantity || 0 // Default to 0 if no stock, then || 1 handles if both are 0
+                        ) || 1, // Ensure quantity is at least 1 if possible, validation will catch 0 stock
                     })),
                     requisitionId: requisitionIdFromQuery,
                 });
                  logAuditEvent('LOAD_ISSUANCE_FORM_WITH_REQUISITION', `Loaded issuance form for requisition ${requisition.requisitionNumber}`, 'info', undefined, requisitionIdFromQuery);
             } else {
                  logAuditEvent('LOAD_ISSUANCE_FORM_WITH_REQUISITION_FAILURE', `Requisition not found for ID: ${requisitionIdFromQuery}`, 'failure', undefined, requisitionIdFromQuery);
+                 toast({
+                    title: "Requisition Not Found",
+                    description: `Could not find requisition with ID: ${requisitionIdFromQuery}. Please check the ID or create an impromptu issuance.`,
+                    variant: "destructive",
+                    duration: 7000,
+                 });
+                 // Reset to impromptu if specific requisition not found
+                 form.reset({
+                    recipientType: "",
+                    recipientId: "",
+                    notes: "",
+                    items: [{ itemId: "", quantityIssued: 1 }],
+                    requisitionId: undefined,
+                 });
             }
         } else {
-            form.reset({ // Reset for impromptu issuance
+            form.reset({ 
                 recipientType: "",
                 recipientId: "",
                 notes: "",
@@ -104,8 +118,10 @@ export default function NewIssuancePage() {
             })
             logAuditEvent('LOAD_IMPROMPTU_ISSUANCE_FORM', 'Loaded new impromptu issuance form.', 'info');
         }
-    }, [requisitionIdFromQuery, getRequisitionById, form, inventoryItems]);
-
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [requisitionIdFromQuery, getRequisitionById, inventoryItems, toast]); // form removed to prevent re-triggering on its own reset
+    // Adding form to dependencies of React.useEffect can cause infinite loops if not handled carefully. 
+    // Since form.reset is called inside, it should only run when requisitionIdFromQuery changes.
 
     const selectedRecipientType = form.watch("recipientType");
 
@@ -126,7 +142,7 @@ export default function NewIssuancePage() {
                 logAuditEvent('CREATE_ISSUANCE_FAILURE', `Insufficient stock for item ID ${issuedItem.itemId}. Required: ${issuedItem.quantityIssued}, Available: ${stockItem?.quantity || 0}`, 'failure', undefined, issuedItem.itemId, undefined, values);
                 toast({
                     title: "Insufficient Stock",
-                    description: `Not enough stock for "${stockItem?.name || issuedItem.itemId}". Available: ${stockItem?.quantity || 0}.`,
+                    description: `Not enough stock for "${stockItem?.name || issuedItem.itemId}". Available: ${stockItem?.quantity || 0}. Quantity requested: ${issuedItem.quantityIssued}`,
                     variant: "destructive",
                 });
                 return;
@@ -154,8 +170,7 @@ export default function NewIssuancePage() {
                     });
                     issuedItemsDetails.push({itemId: newIssue.itemId, itemName: newIssue.itemName, quantity: newIssue.quantityIssued});
 
-                    updateInventoryItem({
-                        ...stockItem,
+                    updateInventoryItem(stockItem.id, { // Pass ID and partial updates
                         quantity: stockItem.quantity - issuedItem.quantityIssued,
                     });
                  }
@@ -206,15 +221,15 @@ export default function NewIssuancePage() {
             <span className="sr-only">Back to Issuance Log</span>
           </Link>
         </Button>
-        <h1 className="text-2xl sm:text-3xl font-bold">New {requisitionIdFromQuery ? "Requisition Fulfillment" : "Impromptu Issuance"}</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">New {form.getValues('requisitionId') ? "Requisition Fulfillment" : "Impromptu Issuance"}</h1>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>Issue Details</CardTitle>
           <CardDescription>
-            {requisitionIdFromQuery
-                ? `Fulfill requisition ${getRequisitionById(requisitionIdFromQuery)?.requisitionNumber || requisitionIdFromQuery}. Adjust quantities as needed.`
+            {form.getValues('requisitionId')
+                ? `Fulfill requisition ${getRequisitionById(form.getValues('requisitionId')!)?.requisitionNumber || form.getValues('requisitionId')}. Adjust quantities as needed.`
                 : "Record items issued directly without a prior requisition."}
           </CardDescription>
         </CardHeader>
@@ -231,7 +246,7 @@ export default function NewIssuancePage() {
                         <Select onValueChange={(value) => {
                             field.onChange(value);
                             form.setValue('recipientId', ''); 
-                        }} value={field.value ?? ''} disabled={!!requisitionIdFromQuery}>
+                        }} value={field.value ?? ''} disabled={!!form.getValues('requisitionId')}>
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select who is receiving the items" />
@@ -257,7 +272,7 @@ export default function NewIssuancePage() {
                         <Select
                             onValueChange={field.onChange}
                             value={field.value ?? ''}
-                            disabled={!selectedRecipientType || !!requisitionIdFromQuery}
+                            disabled={!selectedRecipientType || !!form.getValues('requisitionId')}
                         >
                             <FormControl>
                             <SelectTrigger>
@@ -317,7 +332,7 @@ export default function NewIssuancePage() {
                       render={({ field: itemField }) => (
                         <FormItem className="flex-grow w-full sm:w-auto">
                           {index === 0 && <FormLabel className="sm:hidden">Item</FormLabel>}
-                          <Select onValueChange={itemField.onChange} value={itemField.value ?? ''} disabled={!!requisitionIdFromQuery && !!itemField.value}>
+                          <Select onValueChange={itemField.onChange} value={itemField.value ?? ''} disabled={!!form.getValues('requisitionId') && !!itemField.value}>
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Select an item" />
@@ -345,9 +360,9 @@ export default function NewIssuancePage() {
                             <Input type="number" min="1" max={selectedItemInfo?.quantity} placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                           </FormControl>
                           {selectedItemInfo && Number(quantityField.value) > selectedItemInfo.quantity && (
-                            <FormDescription className="text-destructive">Max: {selectedItemInfo.quantity}</FormDescription>
+                            <FormDescription className="text-destructive">Max available: {selectedItemInfo.quantity}</FormDescription>
                           )}
-                           {selectedItemInfo && Number(quantityField.value) <= 0 && ( // Check for 0 or less
+                           {Number(quantityField.value) <= 0 && ( 
                             <FormDescription className="text-destructive">Min: 1</FormDescription>
                           )}
                           <FormMessage />
@@ -359,7 +374,7 @@ export default function NewIssuancePage() {
                       variant="ghost"
                       size="icon"
                       onClick={() => remove(index)}
-                      disabled={fields.length <= 1 || (!!requisitionIdFromQuery && fields.length === 1)}
+                      disabled={fields.length <= 1 || (!!form.getValues('requisitionId') && fields.length === 1)}
                       className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                       aria-label="Remove item"
                     >
@@ -368,7 +383,7 @@ export default function NewIssuancePage() {
                   </div>
                 );
                 })}
-                {(!requisitionIdFromQuery || fields.length === 0 ) && (
+                {(!form.getValues('requisitionId') || fields.length === 0 ) && (
                     <Button
                     type="button"
                     variant="outline"
@@ -397,3 +412,4 @@ export default function NewIssuancePage() {
     </div>
   );
 }
+
