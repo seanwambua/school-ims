@@ -41,6 +41,7 @@ import type { StaffMember } from '@/lib/types';
 import { staffFormSchema, type StaffFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from "react-hook-form";
+import { Skeleton } from '@/components/ui/skeleton';
 
 
 type DialogMode = 'add' | 'edit';
@@ -49,6 +50,7 @@ export default function StaffSettingsPage() {
     const { toast } = useToast();
     const { staffMembers, addStaffMember, updateStaffMember, deleteStaffMember, getStaffMemberById } = useSettingsStore();
     
+    const [isClient, setIsClient] = React.useState(false);
     const [isStaffFormDialogOpen, setIsStaffFormDialogOpen] = React.useState(false);
     const [editingStaffId, setEditingStaffId] = React.useState<string | null>(null);
     const [staffFormDialogMode, setStaffFormDialogMode] = React.useState<DialogMode>('add');
@@ -63,6 +65,10 @@ export default function StaffSettingsPage() {
         resolver: zodResolver(staffFormSchema),
         defaultValues: { name: "", role: "" },
     });
+
+    React.useEffect(() => {
+        setIsClient(true);
+    }, []);
 
 
     React.useEffect(() => {
@@ -143,7 +149,18 @@ export default function StaffSettingsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {staffMembers.length > 0 ? (
+                                {!isClient && staffMembers.length === 0 ? (
+                                    Array(3).fill(null).map((_, index) => (
+                                        <TableRow key={`skel-staff-${index}`}>
+                                            <TableCell><Skeleton className="h-5 w-32 rounded-md" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
+                                            <TableCell className="text-right space-x-1">
+                                                <Skeleton className="h-8 w-8 rounded-md inline-block" />
+                                                <Skeleton className="h-8 w-8 rounded-md inline-block" />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))
+                                ) : staffMembers.length > 0 ? (
                                     staffMembers.map((s) => (
                                         <TableRow key={s.id}>
                                             <TableCell className="font-medium">{s.name}</TableCell>

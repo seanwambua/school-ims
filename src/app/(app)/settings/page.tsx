@@ -33,6 +33,7 @@ import { simpleNameSchema } from '@/lib/schemas';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
+import { Skeleton } from '@/components/ui/skeleton';
 
 type DialogMode = 'add' | 'edit';
 type SettingType = 'category' | 'unit' | 'supplier';
@@ -48,6 +49,7 @@ export default function SettingsPage() {
         suppliers, addSupplier, updateSupplier, deleteSupplier,
     } = useSettingsStore();
 
+    const [isClient, setIsClient] = React.useState(false);
     const [dialogOpen, setDialogOpen] = React.useState(false);
     const [dialogMode, setDialogMode] = React.useState<DialogMode>('add');
     const [dialogType, setDialogType] = React.useState<SettingType | null>(null);
@@ -61,6 +63,10 @@ export default function SettingsPage() {
       resolver: zodResolver(simpleNameSchema(dialogType || 'item')), 
       defaultValues: { name: "" },
     });
+
+    React.useEffect(() => {
+        setIsClient(true);
+    }, []);
     
     React.useEffect(() => {
         if (dialogType) {
@@ -87,8 +93,6 @@ export default function SettingsPage() {
 
     const closeDialog = () => {
         setDialogOpen(false);
-        // Do not reset dialogType here immediately, as it's needed for resolver in useEffect
-        // setDialogType(null); 
         setEditingName(null);
         form.reset({ name: "" });
     };
@@ -142,7 +146,7 @@ export default function SettingsPage() {
         closeDeleteAlert();
     };
 
-    const renderList = (items: string[], type: SettingType) => (
+    const renderListItems = (items: string[], type: SettingType) => (
         items.length > 0 ? items.map((item) => (
             <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
                 <span>{item}</span>
@@ -155,8 +159,21 @@ export default function SettingsPage() {
                     </Button>
                 </div>
             </div>
-        )) : <p className="text-sm text-muted-foreground text-center py-4">No {type}s defined.</p>
+        )) : <p className="text-sm text-muted-foreground text-center py-4">No {type}s defined. Add one to get started.</p>
     );
+
+    const renderListSkeletons = (type: SettingType) => (
+        Array(3).fill(null).map((_, index) => (
+            <div key={`skel-${type}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
+                <Skeleton className="h-5 w-2/3 rounded-md" />
+                <div className="space-x-1">
+                    <Skeleton className="h-8 w-8 rounded-md" />
+                    <Skeleton className="h-8 w-8 rounded-md" />
+                </div>
+            </div>
+        ))
+    );
+
 
     return (
         <>
@@ -177,17 +194,23 @@ export default function SettingsPage() {
                 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Item Categories</CardTitle><CardDescription>Manage categories for inventory items.</CardDescription></div><Button onClick={() => openDialog('add', 'category')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
-                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(categories, 'category')}</CardContent>
+                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        {isClient ? renderListItems(categories, 'category') : renderListSkeletons('category')}
+                    </CardContent>
                 </Card>
 
                 <Card>
                      <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Item Units</CardTitle><CardDescription>Manage units of measurement for items.</CardDescription></div><Button onClick={() => openDialog('add', 'unit')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
-                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(units, 'unit')}</CardContent>
+                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        {isClient ? renderListItems(units, 'unit') : renderListSkeletons('unit')}
+                    </CardContent>
                 </Card>
                 
                 <Card className="mb-6 md:mb-8 lg:col-span-2">
                      <CardHeader className="flex flex-row items-center justify-between pb-4"><div><CardTitle>Suppliers</CardTitle><CardDescription>Manage list of suppliers.</CardDescription></div><Button onClick={() => openDialog('add', 'supplier')} size="sm"><PlusCircle className="mr-2 h-4 w-4" />Add</Button></CardHeader>
-                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">{renderList(suppliers, 'supplier')}</CardContent>
+                    <CardContent className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        {isClient ? renderListItems(suppliers, 'supplier') : renderListSkeletons('supplier')}
+                    </CardContent>
                 </Card>
             </div>
 
@@ -246,3 +269,4 @@ export default function SettingsPage() {
         </>
     );
 }
+

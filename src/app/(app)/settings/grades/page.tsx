@@ -41,6 +41,7 @@ import type { Grade } from '@/lib/types';
 import { gradeFormSchema, type GradeFormValues } from '@/lib/schemas';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from "react-hook-form";
+import { Skeleton } from '@/components/ui/skeleton';
 
 type DialogMode = 'add' | 'edit';
 
@@ -48,6 +49,7 @@ export default function GradesSettingsPage() {
     const { toast } = useToast();
     const { grades, addGrade, updateGrade, deleteGrade, getGradeById } = useSettingsStore();
 
+    const [isClient, setIsClient] = React.useState(false);
     const [isGradeFormDialogOpen, setIsGradeFormDialogOpen] = React.useState(false);
     const [editingGradeId, setEditingGradeId] = React.useState<string | null>(null);
     const [gradeFormDialogMode, setGradeFormDialogMode] = React.useState<DialogMode>('add');
@@ -62,6 +64,10 @@ export default function GradesSettingsPage() {
         resolver: zodResolver(gradeFormSchema),
         defaultValues: { name: "" },
     });
+
+    React.useEffect(() => {
+        setIsClient(true);
+    }, []);
 
     React.useEffect(() => {
         if (gradeToEdit && gradeFormDialogMode === 'edit') {
@@ -140,7 +146,17 @@ export default function GradesSettingsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {grades.length > 0 ? (
+                                {!isClient && grades.length === 0 ? (
+                                    Array(3).fill(null).map((_, index) => (
+                                        <TableRow key={`skel-grade-${index}`}>
+                                            <TableCell><Skeleton className="h-5 w-32 rounded-md" /></TableCell>
+                                            <TableCell className="text-right space-x-1">
+                                                <Skeleton className="h-8 w-8 rounded-md inline-block" />
+                                                <Skeleton className="h-8 w-8 rounded-md inline-block" />
+                                            </TableCell>
+                                        </TableRow>
+                                    ))
+                                ) : grades.length > 0 ? (
                                     grades.map((g) => (
                                         <TableRow key={g.id}>
                                             <TableCell className="font-medium">{g.name}</TableCell>
