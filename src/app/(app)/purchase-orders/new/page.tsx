@@ -69,13 +69,14 @@ export default function NewPurchaseOrderPage() {
     const { toast } = useToast();
     const router = useRouter();
     const { items: inventoryItems } = useInventoryStore();
-    const { suppliers, addSupplier: addSupplierToStore } = useSettingsStore();
+    const { suppliers, addSupplier: addSupplierToStore, units, addUnit: addUnitToStore } = useSettingsStore();
     const { addPurchaseOrder } = usePurchaseOrderStore();
 
     const [isAddSupplierDialogOpen, setIsAddSupplierDialogOpen] = React.useState(false);
-    const [newSupplierName, setNewSupplierName] = React.useState('');
-    const [supplierErrorMessage, setSupplierErrorMessage] = React.useState('');
     const [openComboboxIndex, setOpenComboboxIndex] = React.useState<number | null>(null);
+    const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState<Record<number, boolean>>({});
+    const [newUnitName, setNewUnitName] = React.useState('');
+    const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
 
 
     const form = useForm<PurchaseOrderFormValues>({
@@ -83,7 +84,7 @@ export default function NewPurchaseOrderPage() {
         defaultValues: {
           supplier: "",
           notes: "",
-          items: [{ itemName: "", quantity: 1, description: "" }], 
+          items: [{ itemName: "", quantity: 1, description: "", unit: "" }], 
         },
     });
 
@@ -104,12 +105,12 @@ export default function NewPurchaseOrderPage() {
 
     function onSubmit(values: PurchaseOrderFormValues) {
         const orderItems: PurchaseOrderItem[] = values.items.map(item => {
-            const invItem = inventoryItems.find(i => i.id === item.itemId);
             return {
-                itemId: item.itemId, // Will be undefined if it's a newly typed item
-                itemName: item.itemName, // This is now the source of truth for the name
+                itemId: item.itemId, 
+                itemName: item.itemName, 
                 quantity: item.quantity,
                 description: item.description,
+                unit: item.unit,
             };
         });
         
@@ -148,6 +149,24 @@ export default function NewPurchaseOrderPage() {
             newSupplierForm.setError("name", { type: "manual", message: result.message || "Failed to add supplier."});
         }
     };
+
+    const handleAddNewUnit = (index: number) => {
+        if (!newUnitName.trim()) {
+          setUnitErrorMessage("Unit name cannot be empty.");
+          return;
+        }
+        const result = addUnitToStore(newUnitName.trim());
+        if (result.success) {
+          form.setValue(`items.${index}.unit`, newUnitName.trim());
+          toast({ title: "Unit Added", description: `"${newUnitName.trim()}" has been added.` });
+          setIsAddUnitDialogOpen(prev => ({...prev, [index]: false}));
+          setNewUnitName('');
+          setUnitErrorMessage('');
+        } else {
+          setUnitErrorMessage(result.message || 'Failed to add unit.');
+        }
+      };
+
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
@@ -260,8 +279,8 @@ export default function NewPurchaseOrderPage() {
                                   >
                                     {itemNameField.value
                                       ? inventoryItems.find(
-                                          (item) => item.name === itemNameField.value // Match by name, or ID if available
-                                        )?.name || itemNameField.value // Fallback to typed value
+                                          (item) => item.name === itemNameField.value 
+                                        )?.name || itemNameField.value 
                                       : "Select or type item name"}
                                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                                   </Button>
@@ -279,12 +298,14 @@ export default function NewPurchaseOrderPage() {
                                   <CommandInput 
                                     placeholder="Search item or type new..." 
                                     onValueChange={(currentValue) => {
-                                      // Allow typing new value directly into itemNameField
                                       itemNameField.onChange(currentValue);
-                                      // if typed value doesn't match existing, clear itemId
                                       const existingItem = inventoryItems.find(i => i.name.toLowerCase() === currentValue.toLowerCase());
-                                      if (!existingItem) {
+                                      if (existingItem) {
+                                        form.setValue(`items.${index}.itemId`, existingItem.id);
+                                        form.setValue(`items.${index}.unit`, existingItem.unit);
+                                      } else {
                                         form.setValue(`items.${index}.itemId`, undefined);
+                                        form.setValue(`items.${index}.unit`, ""); // Clear unit if new item
                                       }
                                     }}
                                   />
@@ -300,6 +321,7 @@ export default function NewPurchaseOrderPage() {
                                           onSelect={() => {
                                             form.setValue(`items.${index}.itemName`, item.name);
                                             form.setValue(`items.${index}.itemId`, item.id);
+                                            form.setValue(`items.${index}.unit`, item.unit); 
                                             setOpenComboboxIndex(null);
                                           }}
                                         >
@@ -328,11 +350,55 @@ export default function NewPurchaseOrderPage() {
                         control={form.control}
                         name={`items.${index}.description`}
                         render={({ field: descField }) => (
-                            <FormItem className="sm:col-span-6 md:col-span-4">
+                            <FormItem className="sm:col-span-6 md:col-span-3">
                                 {index === 0 && <FormLabel className="sm:hidden md:block">Description</FormLabel>}
                                 <FormControl>
                                     <Input placeholder="Optional item description" {...descField} />
                                 </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                     {/* Unit Field */}
+                    <FormField
+                        control={form.control}
+                        name={`items.${index}.unit`}
+                        render={({ field: unitField }) => (
+                            <FormItem className="sm:col-span-3 md:col-span-2">
+                                {index === 0 && <FormLabel className="sm:hidden md:block">Unit *</FormLabel>}
+                                 <Select 
+                                    onValueChange={(value) => {
+                                        if (value === "__ADD_NEW_UNIT__") {
+                                        setNewUnitName('');
+                                        setUnitErrorMessage('');
+                                        setIsAddUnitDialogOpen(prev => ({...prev, [index]: true}));
+                                        } else {
+                                        unitField.onChange(value);
+                                        }
+                                    }} 
+                                    value={unitField.value || ""}
+                                    >
+                                    <FormControl>
+                                        <SelectTrigger>
+                                        <SelectValue placeholder="Unit" />
+                                        </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent position="popper">
+                                        <SelectGroup>
+                                        {units.map((unit) => (
+                                            <SelectItem key={unit} value={unit}>{unit}</SelectItem>
+                                        ))}
+                                        </SelectGroup>
+                                        <SelectGroup>
+                                            <SelectItem value="__ADD_NEW_UNIT__" className="font-semibold text-primary">
+                                                + Add New Unit
+                                            </SelectItem>
+                                        </SelectGroup>
+                                        {units.length === 0 && !form.getValues(`items.${index}.itemId`) && (
+                                            <SelectItem value="NO_UNITS_PLACEHOLDER" disabled>No units - add one</SelectItem>
+                                        )}
+                                    </SelectContent>
+                                </Select>
                                 <FormMessage />
                             </FormItem>
                         )}
@@ -342,8 +408,8 @@ export default function NewPurchaseOrderPage() {
                       control={form.control}
                       name={`items.${index}.quantity`}
                       render={({ field: quantityField }) => (
-                        <FormItem className="sm:col-span-4 md:col-span-2">
-                         {index === 0 && <FormLabel className="sm:hidden md:block">Quantity</FormLabel>}
+                        <FormItem className="sm:col-span-2 md:col-span-1">
+                         {index === 0 && <FormLabel className="sm:hidden md:block">Qty</FormLabel>}
                           <FormControl>
                             <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)}/>
                           </FormControl>
@@ -352,7 +418,7 @@ export default function NewPurchaseOrderPage() {
                       )}
                     />
                     {/* Remove Button */}
-                    <div className="sm:col-span-2 md:col-span-2 flex items-end justify-end sm:justify-start md:justify-end">
+                    <div className="sm:col-span-1 md:col-span-2 flex items-end justify-end sm:justify-start md:justify-end">
                         <Button
                             type="button"
                             variant="ghost"
@@ -371,7 +437,7 @@ export default function NewPurchaseOrderPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => append({ itemName: "", quantity: 1, description: "" })}
+                  onClick={() => append({ itemName: "", quantity: 1, description: "", unit: "" })}
                   className="mt-2"
                 >
                   <PlusCircle className="mr-2 h-4 w-4" />
@@ -424,6 +490,34 @@ export default function NewPurchaseOrderPage() {
                 </Form>
             </DialogContent>
         </Dialog>
+        {/* Dialog for Adding New Unit (reusable for each item) */}
+        {fields.map((_, index) => (
+            isAddUnitDialogOpen[index] && (
+            <Dialog key={`add-unit-dialog-${index}`} open={isAddUnitDialogOpen[index]} onOpenChange={(isOpen) => setIsAddUnitDialogOpen(prev => ({...prev, [index]: isOpen}))}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Add New Unit</DialogTitle>
+                        <DialogDescription>Enter the name for the new unit of measurement.</DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <Input 
+                            id={`new-unit-name-${index}`} 
+                            value={newUnitName} 
+                            onChange={(e) => {setNewUnitName(e.target.value); setUnitErrorMessage('');}} 
+                            placeholder="e.g., Pieces, Box, Kilograms" 
+                        />
+                        {unitErrorMessage && <p className="text-sm text-destructive">{unitErrorMessage}</p>}
+                    </div>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline" onClick={() => {setIsAddUnitDialogOpen(prev => ({...prev, [index]: false})); setUnitErrorMessage(''); setNewUnitName('');}}>Cancel</Button>
+                        </DialogClose>
+                        <Button type="button" onClick={() => handleAddNewUnit(index)}>Add Unit</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            )
+        ))}
     </div>
   );
 }

@@ -136,12 +136,12 @@ export default function PurchaseOrdersPage() {
         const po = purchaseOrders.find(p => p.id === poId);
         if (po) {
             po.items.forEach(orderItem => {
-                let stockItem = getInventoryItemById(orderItem.itemId || ''); // Use itemId if present
-                if (!stockItem) { // If not found by ID (e.g. custom item), try by name
+                let stockItem = getInventoryItemById(orderItem.itemId || ''); 
+                if (!stockItem) { 
                     stockItem = purchaseOrders.flatMap(p => p.items)
                                               .filter(i => i.itemName === orderItem.itemName && i.itemId)
                                               .map(i => getInventoryItemById(i.itemId!))
-                                              .find(Boolean); // Find first existing item with this name that has an ID
+                                              .find(Boolean); 
                 }
 
                 if (stockItem) {
@@ -150,16 +150,14 @@ export default function PurchaseOrdersPage() {
                         quantity: stockItem.quantity + orderItem.quantity,
                     });
                 } else {
-                    // Item doesn't exist, so add it to inventory
-                    // You'll need to decide on default category, unit, reorderPoint or prompt user
                     const newItemForInventory = {
                         name: orderItem.itemName,
                         description: orderItem.description || "",
-                        category: "Default", // Consider prompting or having a default
+                        category: "Default", 
                         quantity: orderItem.quantity,
-                        unit: "Units", // Consider prompting or having a default
-                        reorderPoint: 10, // Default reorder point
-                        location: "", // Default location
+                        unit: orderItem.unit || "Units", 
+                        reorderPoint: 10, 
+                        location: "", 
                         supplier: po.supplier || "",
                     };
                     const added = addInventoryItem(newItemForInventory);
@@ -238,10 +236,12 @@ export default function PurchaseOrdersPage() {
     const isSelectAllPOsChecked = selectedPOIds.length === currentPOs.length && currentPOs.length > 0;
 
     let selectAllPOsCheckedState: boolean | 'indeterminate' = false;
-    if (isSelectAllPOsIndeterminate) {
-        selectAllPOsCheckedState = 'indeterminate';
-    } else if (isSelectAllPOsChecked) {
-        selectAllPOsCheckedState = true;
+    if (isClient && currentPOs.length > 0) { // Ensure client and currentPOs has items
+      if (isSelectAllPOsIndeterminate) {
+          selectAllPOsCheckedState = 'indeterminate';
+      } else if (isSelectAllPOsChecked) {
+          selectAllPOsCheckedState = true;
+      }
     }
 
 
@@ -310,7 +310,7 @@ export default function PurchaseOrdersPage() {
                                     <TableHead>PO No</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Supplier</TableHead>
-                                    {/* Total Amount column removed */}
+                                    <TableHead className="hidden md:table-cell">Items</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                                 </TableRow>
@@ -323,7 +323,7 @@ export default function PurchaseOrdersPage() {
                                             <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
-                                            {/* Skeleton for Total Amount removed */}
+                                            <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell>
                                             <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                                         </TableRow>
@@ -341,7 +341,9 @@ export default function PurchaseOrdersPage() {
                                             <TableCell className="font-medium">{po.poNumber}</TableCell>
                                             <TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell>
                                             <TableCell>{po.supplier ?? 'N/A'}</TableCell>
-                                            {/* Total Amount cell removed */}
+                                            <TableCell className="hidden md:table-cell">
+                                                {po.items.map(item => `${item.itemName} (${item.quantity} ${item.unit || 'units'})`).join(', ').substring(0,50) + (po.items.map(item => `${item.itemName} (${item.quantity} ${item.unit || 'units'})`).join(', ').length > 50 ? '...' : '')}
+                                            </TableCell>
                                             <TableCell>
                                                 <Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">
                                                     {po.status}
@@ -402,7 +404,7 @@ export default function PurchaseOrdersPage() {
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={6} className="h-24 text-center"> {/* Adjusted colSpan */}
+                                        <TableCell colSpan={7} className="h-24 text-center"> {/* Adjusted colSpan */}
                                             No purchase orders found matching your criteria.
                                         </TableCell>
                                     </TableRow>
@@ -487,3 +489,4 @@ export default function PurchaseOrdersPage() {
         </div>
     );
 }
+

@@ -86,9 +86,9 @@ export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'O
 export interface PurchaseOrderItem {
   itemId?: string; // Optional if it's a newly typed item not yet in inventory
   itemName: string; // Name of the item, either from inventory or typed
-  description?: string; // New field
+  description?: string; 
+  unit?: string; // Unit for the purchase order item
   quantity: number;
-  // unitPrice is removed
 }
 
 export interface PurchaseOrder {
@@ -98,7 +98,6 @@ export interface PurchaseOrder {
   supplier?: string;
   items: PurchaseOrderItem[];
   status: PurchaseOrderStatus;
-  // totalAmount is removed as unitPrice is removed
   notes?: string;
   createdBy: string; // Staff ID
 }
@@ -133,3 +132,4 @@ export interface AuditLogEntry {
   previousState?: Record<string, any>; // Optional: for update actions, store relevant old values
   newState?: Record<string, any>; // Optional: for update actions, store relevant new values
 }
+
