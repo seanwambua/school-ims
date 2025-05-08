@@ -119,20 +119,16 @@ export default function NewPurchaseOrderPage() {
         });
       });
     
+      // Add items currently being typed in the PO form as "new" suggestions if they don't exist in inventory
       poItemsBeingEdited.forEach(poItem => {
-        if (!poItem.itemId && poItem.itemName && poItem.itemName.trim() !== "") {
+        if (poItem.itemName && poItem.itemName.trim() !== "") {
           const lowerCaseName = poItem.itemName.trim().toLowerCase();
-          if (!itemsMap.has(lowerCaseName)) { 
-            itemsMap.set(lowerCaseName, {
-              name: poItem.itemName.trim(),
-              unit: poItem.unit || "", 
-              isNew: true,
+          if (!itemsMap.has(lowerCaseName)) { // If it's not an existing inventory item by name
+            itemsMap.set(lowerCaseName, { // Add it as a "new" item suggestion
+              name: poItem.itemName.trim(), // Use the currently typed name
+              unit: poItem.unit || "", // Preserve unit if already set for this PO item
+              isNew: true, // Mark as a new item suggestion
             });
-          } else { // If it exists (e.g. from inventory), update its unit if current PO item has one
-            const existingMapItem = itemsMap.get(lowerCaseName);
-            if (existingMapItem && poItem.unit) {
-                existingMapItem.unit = poItem.unit;
-            }
           }
         }
       });
@@ -259,7 +255,7 @@ export default function NewPurchaseOrderPage() {
                                     </SelectItem>
                                 </SelectGroup>
                              {suppliers.length === 0 && (
-                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER" disabled>No suppliers available - add one</SelectItem>
+                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER_NEW" disabled>No suppliers available - add one</SelectItem>
                             )}
                             </SelectContent>
                         </Select>
@@ -296,7 +292,6 @@ export default function NewPurchaseOrderPage() {
                  )}
                 {fields.map((field, index) => (
                   <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 items-start gap-4 p-4 border rounded-md bg-muted/30">
-                    {/* Item Name / Combobox */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.itemName`}
@@ -325,24 +320,14 @@ export default function NewPurchaseOrderPage() {
                               </PopoverTrigger>
                               <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
                                 <Command>
-                                  <CommandInput 
-                                    placeholder="Search item or type new..." 
-                                    onValueChange={(currentValue) => {
-                                      itemNameField.onChange(currentValue);
-                                      const selectedComboboxItem = comboboxItems.find(
-                                        (cbItem) => cbItem.name.toLowerCase() === currentValue.toLowerCase()
-                                      );
-                                      if (selectedComboboxItem && !selectedComboboxItem.isNew && selectedComboboxItem.id) {
-                                        form.setValue(`items.${index}.itemId`, selectedComboboxItem.id);
-                                        form.setValue(`items.${index}.unit`, selectedComboboxItem.unit || "");
-                                      } else if (selectedComboboxItem && selectedComboboxItem.isNew) {
-                                        form.setValue(`items.${index}.itemId`, undefined);
-                                        form.setValue(`items.${index}.unit`, selectedComboboxItem.unit || "");
-                                      } else {
-                                        form.setValue(`items.${index}.itemId`, undefined);
-                                        form.setValue(`items.${index}.unit`, ""); 
-                                      }
+                                   <CommandInput
+                                    {...itemNameField} // Spread RHF field props
+                                    value={itemNameField.value || ''} // Ensure value is controlled
+                                    onValueChange={(val) => {
+                                        itemNameField.onChange(val); // RHF update
+                                        // Do not set itemID or unit here, only on selection
                                     }}
+                                    placeholder="Search item or type new..."
                                   />
                                   <CommandList>
                                     <CommandEmpty>
@@ -368,7 +353,7 @@ export default function NewPurchaseOrderPage() {
                                           <Check
                                             className={cn(
                                               "mr-2 h-4 w-4",
-                                              (form.getValues(`items.${index}.itemId`) === item.id && item.id) || // Check id only if it exists
+                                              (form.getValues(`items.${index}.itemId`) === item.id && item.id) || 
                                               (form.getValues(`items.${index}.itemName`) === item.name)
                                                 ? "opacity-100"
                                                 : "opacity-0"
@@ -446,7 +431,6 @@ export default function NewPurchaseOrderPage() {
                             </FormItem>
                         )}
                     />
-                    {/* Quantity */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.quantity`}
@@ -460,7 +444,6 @@ export default function NewPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                    {/* Remove Button */}
                     <div className="sm:col-span-1 md:col-span-2 flex items-end justify-end sm:justify-start md:justify-end">
                         <Button
                             type="button"

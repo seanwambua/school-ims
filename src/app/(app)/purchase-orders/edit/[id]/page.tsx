@@ -155,7 +155,7 @@ export default function EditPurchaseOrderPage() {
       });
     
       poItemsBeingEdited.forEach(poItem => {
-        if (!poItem.itemId && poItem.itemName && poItem.itemName.trim() !== "") {
+        if (poItem.itemName && poItem.itemName.trim() !== "") {
           const lowerCaseName = poItem.itemName.trim().toLowerCase();
           if (!itemsMap.has(lowerCaseName)) { 
             itemsMap.set(lowerCaseName, {
@@ -302,7 +302,7 @@ export default function EditPurchaseOrderPage() {
                                     </SelectItem>
                                 </SelectGroup>
                              {suppliers.length === 0 && (
-                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER" disabled>No suppliers available - add one</SelectItem>
+                                <SelectItem value="NO_SUPPLIERS_PLACEHOLDER_EDIT" disabled>No suppliers available - add one</SelectItem>
                             )}
                             </SelectContent>
                         </Select>
@@ -339,7 +339,6 @@ export default function EditPurchaseOrderPage() {
                  )}
                 {fields.map((field, index) => (
                   <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 items-start gap-4 p-4 border rounded-md bg-muted/30">
-                     {/* Item Name / Combobox */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.itemName`}
@@ -368,24 +367,14 @@ export default function EditPurchaseOrderPage() {
                               </PopoverTrigger>
                               <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
                                 <Command>
-                                  <CommandInput 
-                                    placeholder="Search item or type new..."
-                                     onValueChange={(currentValue) => {
-                                      itemNameField.onChange(currentValue);
-                                      const selectedComboboxItem = comboboxItems.find(
-                                        (cbItem) => cbItem.name.toLowerCase() === currentValue.toLowerCase()
-                                      );
-                                      if (selectedComboboxItem && !selectedComboboxItem.isNew && selectedComboboxItem.id) {
-                                        form.setValue(`items.${index}.itemId`, selectedComboboxItem.id);
-                                        form.setValue(`items.${index}.unit`, selectedComboboxItem.unit || "");
-                                      } else if (selectedComboboxItem && selectedComboboxItem.isNew) {
-                                        form.setValue(`items.${index}.itemId`, undefined);
-                                        form.setValue(`items.${index}.unit`, selectedComboboxItem.unit || "");
-                                      } else {
-                                        form.setValue(`items.${index}.itemId`, undefined);
-                                        form.setValue(`items.${index}.unit`, ""); 
-                                      }
+                                  <CommandInput
+                                    {...itemNameField} // Spread RHF field props
+                                    value={itemNameField.value || ''} // Ensure value is controlled
+                                    onValueChange={(val) => {
+                                        itemNameField.onChange(val); // RHF update
+                                        // Only update itemName here, itemId and unit onSelect
                                     }}
+                                    placeholder="Search item or type new..."
                                   />
                                   <CommandList>
                                     <CommandEmpty>No item found. Type to add as new.</CommandEmpty>
@@ -429,7 +418,6 @@ export default function EditPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                    {/* Description */}
                     <FormField
                         control={form.control}
                         name={`items.${index}.description`}
@@ -443,7 +431,6 @@ export default function EditPurchaseOrderPage() {
                             </FormItem>
                         )}
                     />
-                    {/* Unit Field */}
                     <FormField
                         control={form.control}
                         name={`items.${index}.unit`}
@@ -487,7 +474,6 @@ export default function EditPurchaseOrderPage() {
                             </FormItem>
                         )}
                     />
-                    {/* Quantity */}
                     <FormField
                       control={form.control}
                       name={`items.${index}.quantity`}
@@ -501,7 +487,6 @@ export default function EditPurchaseOrderPage() {
                         </FormItem>
                       )}
                     />
-                     {/* Remove Button */}
                     <div className="sm:col-span-1 md:col-span-2 flex items-end justify-end sm:justify-start md:justify-end">
                         <Button
                             type="button"
