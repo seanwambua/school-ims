@@ -59,10 +59,11 @@ import {
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useInventoryStore, useSettingsStore, usePurchaseOrderStore } from '@/lib/store';
-import type { Item, PurchaseOrderItem, PurchaseOrder } from '@/lib/types';
+import type { PurchaseOrderItem } from '@/lib/types';
 import { purchaseOrderFormSchema, type PurchaseOrderFormValues, newSupplierFormSchema, type NewSupplierFormValues } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
 import { logAuditEvent } from '@/lib/audit-logger';
+import { Badge } from '@/components/ui/badge';
 
 
 export default function EditPurchaseOrderPage() {
@@ -136,6 +137,43 @@ export default function EditPurchaseOrderPage() {
             router.push('/purchase-orders');
         }
     }, [poToEdit, form, poId, router, toast]);
+
+
+    const poItemsBeingEdited = form.watch('items');
+
+    const comboboxItems = React.useMemo(() => {
+      const itemsMap = new Map<string, { id?: string; name: string; unit?: string; stock?: number; isNew?: boolean }>();
+    
+      inventoryItems.forEach(item => {
+        itemsMap.set(item.name.toLowerCase(), {
+          id: item.id,
+          name: item.name,
+          unit: item.unit,
+          stock: item.quantity,
+          isNew: false,
+        });
+      });
+    
+      poItemsBeingEdited.forEach(poItem => {
+        if (!poItem.itemId && poItem.itemName && poItem.itemName.trim() !== "") {
+          const lowerCaseName = poItem.itemName.trim().toLowerCase();
+          if (!itemsMap.has(lowerCaseName)) { 
+            itemsMap.set(lowerCaseName, {
+              name: poItem.itemName.trim(),
+              unit: poItem.unit || "", 
+              isNew: true,
+            });
+          } else { 
+            const existingMapItem = itemsMap.get(lowerCaseName);
+            if (existingMapItem && poItem.unit) {
+                existingMapItem.unit = poItem.unit;
+            }
+          }
+        }
+      });
+      return Array.from(itemsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    }, [inventoryItems, poItemsBeingEdited]);
+
 
     function onSubmit(values: PurchaseOrderFormValues) {
         if (!poToEdit) {
@@ -320,7 +358,7 @@ export default function EditPurchaseOrderPage() {
                                     )}
                                   >
                                     {itemNameField.value
-                                      ? inventoryItems.find(
+                                      ? comboboxItems.find(
                                           (item) => item.name === itemNameField.value
                                         )?.name || itemNameField.value 
                                       : "Select or type item name"}
@@ -329,51 +367,57 @@ export default function EditPurchaseOrderPage() {
                                 </FormControl>
                               </PopoverTrigger>
                               <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
-                                <Command
-                                 filter={(value, search) => {
-                                    const itemInInventory = inventoryItems.find(i => i.name.toLowerCase() === value.toLowerCase());
-                                    if (itemInInventory?.name.toLowerCase().includes(search.toLowerCase())) return 1;
-                                    if (value.toLowerCase().includes(search.toLowerCase())) return 1;
-                                    return 0;
-                                  }}
-                                >
+                                <Command>
                                   <CommandInput 
                                     placeholder="Search item or type new..."
                                      onValueChange={(currentValue) => {
                                       itemNameField.onChange(currentValue);
-                                      const existingItem = inventoryItems.find(i => i.name.toLowerCase() === currentValue.toLowerCase());
-                                      if (existingItem) {
-                                        form.setValue(`items.${index}.itemId`, existingItem.id);
-                                        form.setValue(`items.${index}.unit`, existingItem.unit);
+                                      const selectedComboboxItem = comboboxItems.find(
+                                        (cbItem) => cbItem.name.toLowerCase() === currentValue.toLowerCase()
+                                      );
+                                      if (selectedComboboxItem && !selectedComboboxItem.isNew && selectedComboboxItem.id) {
+                                        form.setValue(`items.${index}.itemId`, selectedComboboxItem.id);
+                                        form.setValue(`items.${index}.unit`, selectedComboboxItem.unit || "");
+                                      } else if (selectedComboboxItem && selectedComboboxItem.isNew) {
+                                        form.setValue(`items.${index}.itemId`, undefined);
+                                        form.setValue(`items.${index}.unit`, selectedComboboxItem.unit || "");
                                       } else {
                                         form.setValue(`items.${index}.itemId`, undefined);
-                                        form.setValue(`items.${index}.unit`, ""); // Clear unit if new item
+                                        form.setValue(`items.${index}.unit`, ""); 
                                       }
                                     }}
                                   />
                                   <CommandList>
                                     <CommandEmpty>No item found. Type to add as new.</CommandEmpty>
                                     <CommandGroup>
-                                      {inventoryItems.map((item) => (
+                                      {comboboxItems.map((item) => (
                                         <CommandItem
                                           value={item.name}
-                                          key={item.id}
+                                          key={item.id || item.name}
                                           onSelect={() => {
                                             form.setValue(`items.${index}.itemName`, item.name);
-                                            form.setValue(`items.${index}.itemId`, item.id);
-                                            form.setValue(`items.${index}.unit`, item.unit);
+                                            if (!item.isNew && item.id) {
+                                              form.setValue(`items.${index}.itemId`, item.id);
+                                              form.setValue(`items.${index}.unit`, item.unit || "");
+                                            } else {
+                                              form.setValue(`items.${index}.itemId`, undefined);
+                                              form.setValue(`items.${index}.unit`, item.unit || "");
+                                            }
                                             setOpenComboboxIndex(null);
                                           }}
                                         >
                                           <Check
                                             className={cn(
                                               "mr-2 h-4 w-4",
-                                              (form.getValues(`items.${index}.itemId`) === item.id || form.getValues(`items.${index}.itemName`) === item.name)
+                                              (form.getValues(`items.${index}.itemId`) === item.id && item.id) || 
+                                              (form.getValues(`items.${index}.itemName`) === item.name)
                                                 ? "opacity-100"
                                                 : "opacity-0"
                                             )}
                                           />
-                                          {item.name} ({item.unit}) - Stock: {item.quantity}
+                                         {item.name} {item.unit ? `(${item.unit})` : ''}
+                                          {item.stock !== undefined ? ` - Stock: ${item.stock}` : ''}
+                                          {item.isNew && <Badge variant="outline" className="ml-2">New</Badge>}
                                         </CommandItem>
                                       ))}
                                     </CommandGroup>
