@@ -15,8 +15,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
         <div className="flex flex-1"> {/* Flex container for sidebar and main content */}
           <VerticalNav /> {/* Sidebar and its placeholder space */}
           {/* Main content area: takes remaining space, responsive padding, vertical scroll */}
-          <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto">
-            {children}
+          <main className="flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"> {/* Constrain content width and add padding */}
+              {children}
+            </div>
           </main>
         </div>
         {/* Optional Footer can be added here */}

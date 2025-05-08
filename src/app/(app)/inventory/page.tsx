@@ -164,11 +164,11 @@ export default function InventoryPage() {
     } catch (error: any) {
       logAuditEvent('ADD_ITEM', `Failed to add item "${values.name}": ${error.message}`, 'failure', undefined, undefined, undefined, values);
       toast({
-        title: "Error",
-        description: "Failed to add item. Please try again.",
+        title: "Error Adding Item",
+        description: error.message || "Failed to add item. Please try again.",
         variant: "destructive",
       });
-      console.error("Failed to add item:", error);
+      console.error("Failed to add item:", error, "Values:", values);
     }
   };
   
@@ -200,13 +200,13 @@ export default function InventoryPage() {
       setIsEditItemDialogOpen(false);
       setEditingItemId(null);
     } catch (error: any) {
+      console.error("Detailed error during item update:", error, "Item being edited:", itemToEdit, "Form values:", values);
       logAuditEvent('UPDATE_ITEM', `Failed to update item "${values.name}": ${error.message}`, 'failure', undefined, itemToEdit.id, oldValues, values);
       toast({
-        title: "Error",
-        description: "Failed to update item. Please try again.",
+        title: "Error Updating Item",
+        description: error.message || "Failed to update item. Please check console for details.",
         variant: "destructive",
       });
-      console.error("Failed to update item:", error);
     }
   };
 
@@ -223,7 +223,7 @@ export default function InventoryPage() {
       setIsAddLocationDialogOpen(false);
     } else {
       logAuditEvent('ADD_LOCATION', `Failed to add location "${values.name}" (duplicate or invalid).`, 'failure', undefined, undefined, undefined, values);
-      toast({ title: "Error", description: "Location name might already exist or is invalid.", variant: "destructive" });
+      toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
     }
   };
 
