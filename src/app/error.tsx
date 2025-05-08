@@ -5,8 +5,9 @@ import type { FC } from 'react';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { AlertTriangle } from 'lucide-react';
-// Removed import for logAuditEvent as we'll use console.error directly
+import { AlertTriangle, Copy } from 'lucide-react';
+import { useToast } from "@/hooks/use-toast";
+
 
 interface ErrorProps {
   error: Error & { digest?: string };
@@ -14,12 +15,29 @@ interface ErrorProps {
 }
 
 const GlobalError: FC<ErrorProps> = ({ error, reset }) => {
+  const { toast } = useToast();
+
   useEffect(() => {
-    // Log the error to an error reporting service or console
     console.error("Unhandled error caught by global error boundary:", error, error.digest ? `Digest: ${error.digest}`: '');
-    // Example of logging directly to console instead of using a custom audit logger here
-    // if you want to log specific audit events for errors, ensure they don't rely on a removed logger.
   }, [error]);
+
+  const handleCopyErrorDetails = async () => {
+    const errorDetails = `Error: ${error.message}\n${error.stack ? `\nStack:\n${error.stack}` : ''}${error.digest ? `\n\nDigest: ${error.digest}` : ''}`;
+    try {
+      await navigator.clipboard.writeText(errorDetails);
+      toast({
+        title: "Error Details Copied",
+        description: "The error message and stack trace have been copied to your clipboard.",
+      });
+    } catch (err) {
+      console.error("Failed to copy error details:", err);
+      toast({
+        title: "Copy Failed",
+        description: "Could not copy error details to clipboard. Please try again or copy manually.",
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background p-4">
@@ -32,18 +50,23 @@ const GlobalError: FC<ErrorProps> = ({ error, reset }) => {
           <CardDescription className="mt-2">
             We encountered an unexpected issue. Please try again.
             {process.env.NODE_ENV === 'development' && (
-              <pre className="mt-2 text-xs text-left bg-muted p-2 rounded-md overflow-auto max-h-40">
-                {error.message}
-                {error.stack && `\n\nStack:\n${error.stack}`}
-                {error.digest && `\n\nDigest: ${error.digest}`}
-              </pre>
+              <div className="mt-2 text-xs text-left bg-muted p-2 rounded-md overflow-auto max-h-40">
+                <p className="font-semibold">Error: {error.message}</p>
+                {error.stack && <pre className="mt-1 whitespace-pre-wrap">Stack: {error.stack}</pre>}
+                {error.digest && <p className="mt-1">Digest: {error.digest}</p>}
+              </div>
             )}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {/* You can add more specific information or suggestions here if needed */}
+          {process.env.NODE_ENV === 'development' && (
+            <Button variant="outline" size="sm" onClick={handleCopyErrorDetails} className="w-full sm:w-auto">
+              <Copy className="mr-2 h-4 w-4" />
+              Copy Error Details
+            </Button>
+          )}
         </CardContent>
-        <CardFooter className="flex flex-col sm:flex-row gap-2 justify-center">
+        <CardFooter className="flex flex-col sm:flex-row gap-2 justify-center pt-4">
           <Button onClick={() => reset()} className="w-full sm:w-auto">
             Try Again
           </Button>
@@ -57,3 +80,4 @@ const GlobalError: FC<ErrorProps> = ({ error, reset }) => {
 };
 
 export default GlobalError;
+
