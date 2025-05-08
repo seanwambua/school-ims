@@ -279,17 +279,6 @@ export default function RequisitionsPage() {
             toast({ title: "Error", description: "Failed to update requisition. Please try again.", variant: "destructive" });
         }
     };
-
-    const handleApprove = (reqId: string) => {
-        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock'); 
-        logAuditEvent('APPROVE_REQUISITION', `Approved requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber}`, 'success', undefined, reqId);
-        toast({ title: "Requisition Approved", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} approved.`});
-    };
-    const handleReject = (reqId: string) => {
-        updateRequisitionStatus(reqId, 'Rejected');
-        logAuditEvent('REJECT_REQUISITION', `Rejected requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber}`, 'success', undefined, reqId);
-        toast({ title: "Requisition Rejected", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
-    };
     
     const handleDeleteConfirmation = (currentRequisitionId: string) => {
         setRequisitionToDeleteId(currentRequisitionId);
@@ -397,7 +386,7 @@ export default function RequisitionsPage() {
             <Card>
                 <CardHeader>
                     <CardTitle>Requisition List</CardTitle>
-                    <CardDescription>Manage and track all item requests.</CardDescription>
+                    <CardDescription>Manage and track all item requests. Actionable requisitions (approve, reject, fulfill) are managed on the Fulfillment page.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="overflow-x-auto">
@@ -484,28 +473,17 @@ export default function RequisitionsPage() {
                                                               <FileEdit className="mr-2 h-4 w-4" /> Edit
                                                           </DropdownMenuItem>
                                                         )}
-                                                        {req.status === 'Pending' && (
-                                                            <>
-                                                                 <DropdownMenuSeparator />
-                                                                 <DropdownMenuItem onClick={() => handleApprove(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100">
-                                                                    <CheckCircle className="mr-2 h-4 w-4" /> Approve
-                                                                 </DropdownMenuItem>
-                                                                 <DropdownMenuItem onClick={() => handleReject(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                                                     <XCircle className="mr-2 h-4 w-4" /> Reject
-                                                                 </DropdownMenuItem>
-                                                            </>
-                                                        )}
                                                          {(req.status === 'Approved' || req.status === 'Partially Issued') && (
                                                             <>
                                                                <DropdownMenuSeparator />
                                                                 <DropdownMenuItem asChild>
-                                                                    <Link href={`/fulfillment?requisitionId=${req.id}`} onClick={() => openAddFulfillmentDialog(req.id)}>
+                                                                    <Link href={`/fulfillment`} onClick={() => openAddFulfillmentDialog(req.id)}>
                                                                         <Truck className="mr-2 h-4 w-4" /> Fulfill Items
                                                                     </Link>
                                                                 </DropdownMenuItem>
                                                             </>
                                                         )}
-                                                        {(req.status === 'Pending' || req.status === 'Rejected') && (
+                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Cancelled' || req.status === 'Issued' ) && ( // Allow delete for most non-active states
                                                           <>
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem

@@ -31,8 +31,8 @@ import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Sett
 const iconMap: Record<string, LucideIcon> = {
   '/': LayoutDashboard,
   '/inventory': Package,
-  '/requisitions': FileText,
-  '/fulfillment': Truck,
+  '/requisitions': FileText, // This will be the list view
+  '/fulfillment': Truck,    // This will handle actionable requisitions + fulfillment log
   '/purchase-orders': ShoppingCart,
   '/reports': BarChart,
   '/settings': SettingsIcon,
@@ -83,7 +83,18 @@ export function VerticalNav() {
         <SidebarMenu>
           {siteConfig.mainNav.map((item) => {
             const IconComponent = item.href ? iconMap[item.href] : null;
-            const isActive = item.href === '/' ? pathname === '/' : (item.href && pathname.startsWith(item.href));
+            // For fulfillment, it's active if path starts with /fulfillment OR /requisitions?action=... (handled by specific active logic)
+            // For requisitions list, it's active if path is exactly /requisitions
+            let isActive = false;
+            if (item.href === '/') {
+              isActive = pathname === '/';
+            } else if (item.href === '/requisitions') {
+              isActive = pathname === '/requisitions';
+            } else if (item.href === '/fulfillment') {
+              isActive = pathname.startsWith('/fulfillment');
+            } else if (item.href) {
+              isActive = pathname.startsWith(item.href);
+            }
             
             const hasSubItems = item.subItems && item.subItems.length > 0 && item.href !== '/settings'; 
             const isSubMenuOpen = item.href ? openSubMenus[item.href] || false : false;
@@ -140,5 +151,6 @@ export function VerticalNav() {
     </Sidebar>
   );
 }
+
 
 
