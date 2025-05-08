@@ -128,10 +128,12 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!isClient && items.length === 0 ? ( // Show skeletons only if not client and items are loading/empty
+              {!isClient ? ( 
                 Array(5).fill(null).map((_, index) => (
                   <TableRow key={`skeleton-item-${index}`}>
-                    <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
+                    <TableCell padding="checkbox"> {/*Ensured padding prop matches actual cell */}
+                      <Skeleton className="h-5 w-5 rounded" />
+                    </TableCell>
                     <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
                     <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell>
                     <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell>
