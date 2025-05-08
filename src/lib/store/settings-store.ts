@@ -1,4 +1,3 @@
-
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
@@ -35,14 +34,14 @@ interface SettingsState {
   updateUnit: (oldUnit: string, newUnit: string) => { success: boolean, message?: string };
   deleteUnit: (unit: string) => void;
 
-  addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => StaffMember;
-  updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => void;
+  addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string, data?: StaffMember };
+  updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string };
   deleteStaffMember: (staffId: string) => void;
   getStaffMemberById: (staffId: string) => StaffMember | undefined;
 
 
-  addGrade: (gradeData: Omit<GradeFormValues, 'id'>) => Grade;
-  updateGrade: (gradeId: string, gradeData: Omit<GradeFormValues, 'id'>) => void;
+  addGrade: (gradeData: Omit<GradeFormValues, 'id'>) => { success: boolean, message?: string, data?: Grade };
+  updateGrade: (gradeId: string, gradeData: Omit<GradeFormValues, 'id'>) => { success: boolean, message?: string };
   deleteGrade: (gradeId: string) => void;
   getGradeById: (gradeId: string) => Grade | undefined;
 
@@ -124,19 +123,39 @@ export const useSettingsStore = create(
         deleteSupplier: supplierOps.deleteInternal,
 
         addStaffMember: (staffData) => {
+          const trimmedName = staffData.name.trim();
+          const trimmedRole = staffData.role.trim();
+          if (!trimmedName || !trimmedRole) {
+            return { success: false, message: "Staff name and role cannot be empty." };
+          }
+          if (get().staffMembers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase())) {
+            return { success: false, message: `Staff member "${trimmedName}" already exists.` };
+          }
           const newStaffMember: StaffMember = {
             ...staffData,
+            name: trimmedName,
+            role: trimmedRole,
             id: generateId('staff'),
           };
           set((state) => ({ staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)) }));
-          return newStaffMember;
+          return { success: true, message: `"${trimmedName}" added successfully.`, data: newStaffMember };
         },
         updateStaffMember: (staffId, staffData) => {
+          const trimmedName = staffData.name.trim();
+          const trimmedRole = staffData.role.trim();
+          if (!trimmedName || !trimmedRole) {
+            return { success: false, message: "Staff name and role cannot be empty." };
+          }
+          const existingStaff = get().staffMembers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase() && s.id !== staffId);
+          if (existingStaff) {
+            return { success: false, message: `Another staff member with the name "${trimmedName}" already exists.` };
+          }
           set((state) => ({
             staffMembers: state.staffMembers.map((s) =>
-              s.id === staffId ? { ...s, ...staffData } : s
+              s.id === staffId ? { ...s, name: trimmedName, role: trimmedRole } : s
             ).sort((a,b) => a.name.localeCompare(b.name)),
           }));
+           return { success: true, message: `"${trimmedName}" updated successfully.` };
         },
         deleteStaffMember: (staffId) => {
           set((state) => ({
@@ -148,17 +167,34 @@ export const useSettingsStore = create(
         },
 
         addGrade: (gradeData) => {
+          const trimmedName = gradeData.name.trim();
+          if (!trimmedName) {
+            return { success: false, message: "Grade/Class name cannot be empty." };
+          }
+           if (get().grades.find(g => g.name.toLowerCase() === trimmedName.toLowerCase())) {
+            return { success: false, message: `Grade/Class "${trimmedName}" already exists.` };
+          }
           const newGrade: Grade = {
             ...gradeData,
+            name: trimmedName,
             id: generateId('grade'),
           };
           set((state) => ({ grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)) }));
-          return newGrade;
+          return { success: true, message: `"${trimmedName}" added successfully.`, data: newGrade };
         },
         updateGrade: (gradeId, gradeData) => {
+          const trimmedName = gradeData.name.trim();
+           if (!trimmedName) {
+            return { success: false, message: "Grade/Class name cannot be empty." };
+          }
+          const existingGrade = get().grades.find(g => g.name.toLowerCase() === trimmedName.toLowerCase() && g.id !== gradeId);
+          if (existingGrade) {
+            return { success: false, message: `Another grade/class with the name "${trimmedName}" already exists.` };
+          }
           set((state) => ({
-            grades: state.grades.map((g) => (g.id === gradeId ? { ...g, ...gradeData } : g)).sort((a,b) => a.name.localeCompare(b.name)),
+            grades: state.grades.map((g) => (g.id === gradeId ? { ...g, name: trimmedName } : g)).sort((a,b) => a.name.localeCompare(b.name)),
           }));
+          return { success: true, message: `"${trimmedName}" updated successfully.` };
         },
         deleteGrade: (gradeId) => {
           set((state) => ({
