@@ -36,8 +36,7 @@ const iconMap: Record<string, LucideIcon> = {
   '/purchase-orders': ShoppingCart,
   '/reports': BarChart,
   '/settings': SettingsIcon,
-  '/settings/staff': Users,
-  '/settings/grades': BookOpen,
+  // Sub-page icons are no longer needed here as they are not separate nav items
 };
 
 
@@ -54,7 +53,17 @@ export function VerticalNav() {
     if (sidebarState === 'collapsed' && !isMobile) {
       setOpenSubMenus({});
     }
-  }, [sidebarState, isMobile]);
+     // Close submenus if a main settings link is clicked and it's not the one being opened/closed
+     if (pathname === '/settings' && !openSubMenus['/settings']) {
+        // If we are on /settings and its submenu isn't explicitly open (or doesn't exist anymore), close others.
+        // This might need more nuanced logic if /settings itself becomes a parent of other *direct* sub-pages again.
+        const currentlyOpen = Object.keys(openSubMenus).find(key => openSubMenus[key]);
+        if (currentlyOpen && currentlyOpen !== '/settings') {
+          setOpenSubMenus({});
+        }
+    }
+
+  }, [sidebarState, isMobile, pathname, openSubMenus]);
 
 
   return (
@@ -78,10 +87,16 @@ export function VerticalNav() {
         <SidebarMenu>
           {siteConfig.mainNav.map((item) => {
             const IconComponent = item.href ? iconMap[item.href] : null;
-            const isActive = item.href === pathname || (item.subItems && item.subItems.some(sub => sub.href === pathname));
+            // For top-level items, isActive is true if the current path starts with the item's href.
+            // For the settings page, it's active if pathname is exactly /settings.
+            const isActive = item.href === '/' ? pathname === '/' : (item.href && pathname.startsWith(item.href));
+            
+            // Sub-menus are no longer directly navigable for staff/grades as they are popovers.
+            // The 'Settings' item itself might or might not have subItems depending on future design.
+            // For now, we treat it as a direct link.
+            const hasSubItems = item.subItems && item.subItems.length > 0 && item.href !== '/settings'; // Exclude /settings from having collapsible subnav in sidebar
             const isSubMenuOpen = item.href ? openSubMenus[item.href] || false : false;
-            const hasSubItems = item.subItems && item.subItems.length > 0;
-
+            
             return (
               item.href && IconComponent && (
                 <SidebarMenuItem key={item.href}>
@@ -104,7 +119,7 @@ export function VerticalNav() {
                   </SidebarMenuButton>
                   {hasSubItems && (sidebarState === 'expanded' || isMobile) && isSubMenuOpen && (
                     <SidebarMenuSub>
-                      {item.subItems.map(subItem => {
+                      {item.subItems!.map(subItem => { // Added non-null assertion as hasSubItems checks this
                         const SubIconComponent = subItem.href ? iconMap[subItem.href] : null;
                         const isSubActive = pathname === subItem.href;
                         return (
@@ -134,3 +149,4 @@ export function VerticalNav() {
     </Sidebar>
   );
 }
+

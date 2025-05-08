@@ -1,13 +1,11 @@
 
-
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PlusCircle, Trash2, Edit, ArrowRight, Users, BookOpen, Cog } from "lucide-react";
+import { PlusCircle, Trash2, Edit, Users, BookOpen, Cog } from "lucide-react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -27,15 +25,23 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsStore, useUIDialogStore } from '@/lib/store';
-import { simpleNameSchema } from '@/lib/schemas';
+import { simpleNameSchema, staffFormSchema, type StaffFormValues, gradeFormSchema, type GradeFormValues } from '@/lib/schemas';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Skeleton } from '@/components/ui/skeleton';
 import { logAuditEvent } from '@/lib/audit-logger';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { StaffMember, Grade } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 type SettingType = 'category' | 'unit' | 'supplier';
 type SimpleNameFormValues = z.infer<ReturnType<typeof simpleNameSchema>>;
@@ -73,7 +79,6 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   const [dialogMode, setDialogMode] = React.useState<'add' | 'edit' | null>(null);
   const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null);
 
-
   const [alertOpen, setAlertOpen] = React.useState(false);
   const [nameToDelete, setNameToDelete] = React.useState<string | null>(null);
 
@@ -88,18 +93,17 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     } else if (dialogMode === 'add') {
       form.reset({ name: "" });
     }
-     // @ts-ignore - Zod schema is dynamically created
+    // @ts-ignore 
     form.resolver = zodResolver(simpleNameSchema(itemType || 'value'));
     form.trigger().then(() => form.clearErrors());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialogMode, currentEditingName, activeDialogType, itemType, form.reset, form.setValue, form.trigger, form.clearErrors]);
 
-
   const handleOpenDialog = (name?: string) => {
     setActiveDialogType(itemType);
     if (name) {
       setDialogMode('edit');
-      openEditDialog(name); // This sets currentEditingName in the store
+      openEditDialog(name); 
     } else {
       setDialogMode('add');
       openFormDialog();
@@ -109,7 +113,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   const handleCloseDialog = () => {
     setDialogMode(null);
     setActiveDialogType(null);
-    closeFormDialog(); // This also resets currentEditingName in the store
+    closeFormDialog(); 
   };
 
   const handleSubmit = (values: SimpleNameFormValues) => {
@@ -150,7 +154,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   };
 
   return (
-    <Card className="h-full flex flex-col"> {/* Ensure card takes full height of grid cell and content grows */}
+    <Card className="h-full flex flex-col"> 
       <CardHeader className="flex flex-row items-center justify-between pb-4">
         <div>
           <CardTitle>{title}</CardTitle>
@@ -160,7 +164,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           <PlusCircle className="mr-2 h-4 w-4" />Add
         </Button>
       </CardHeader>
-      <CardContent className="space-y-2 flex-grow overflow-y-auto pr-1 max-h-[200px] sm:max-h-[250px] md:max-h-[300px]"> {/* Content area grows and scrolls, adjusted max-height */}
+      <CardContent className="space-y-2 flex-grow overflow-y-auto pr-1 max-h-[200px] sm:max-h-[250px] md:max-h-[300px]"> 
         {isLoading ? (
           Array(3).fill(null).map((_, index) => (
             <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
@@ -173,7 +177,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           ))
         ) : items.length > 0 ? items.map((item) => (
           <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-            <span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span> {/* Ensure text truncates */}
+            <span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span> 
             <div className="space-x-1 shrink-0">
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}>
                 <Edit className="h-4 w-4" />
@@ -244,6 +248,289 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   );
 };
 
+const StaffManagementPopoverContent: React.FC = () => {
+    const { toast } = useToast();
+    const { staffMembers, addStaffMember: addStaffMemberToStore, updateStaffMember: updateStaffMemberInStore, deleteStaffMember: deleteStaffMemberFromStore, getStaffMemberById } = useSettingsStore();
+    const { 
+        isAddItemDialogOpen: isStaffFormDialogOpen, // Map generic store state
+        openAddItemDialog: openStaffFormDialog,    
+        closeAddItemDialog: closeStaffFormDialog,
+        editingItemId: editingStaffId, 
+        openEditItemDialog: openEditStaffDialog, 
+    } = useUIDialogStore();
+    
+    const [isClient, setIsClient] = React.useState(false);
+    const [isDeleteStaffAlertDialogOpen, setIsDeleteStaffAlertDialogOpen] = React.useState(false);
+    const [staffToDeleteId, setStaffToDeleteId] = React.useState<string | null>(null);
+
+    const staffToEdit = editingStaffId ? getStaffMemberById(editingStaffId) : null;
+    const staffAboutToBeDeleted = staffToDeleteId ? getStaffMemberById(staffToDeleteId) : null;
+
+    const form = useForm<StaffFormValues>({
+        resolver: zodResolver(staffFormSchema),
+        defaultValues: { name: "", role: "" },
+    });
+
+    React.useEffect(() => setIsClient(true), []);
+
+    React.useEffect(() => {
+        if (staffToEdit && isStaffFormDialogOpen && editingStaffId === staffToEdit.id) { 
+            form.reset({ name: staffToEdit.name, role: staffToEdit.role });
+        } else if (!editingStaffId && isStaffFormDialogOpen) { // For Add new
+             form.reset({ name: "", role: "" });
+        }
+    }, [staffToEdit, isStaffFormDialogOpen, editingStaffId, form]);
+
+    const handleOpenStaffFormDialogInternal = (staffId?: string) => {
+        if (staffId) {
+            openEditStaffDialog(staffId); 
+        } else {
+            form.reset({ name: "", role: "" }); 
+            openStaffFormDialog(); 
+        }
+    };
+    
+    const handleCloseStaffFormDialogInternal = () => {
+        closeStaffFormDialog(); 
+    }
+
+    const handleStaffDialogSubmit = (values: StaffFormValues) => {
+        if (editingStaffId && staffToEdit) { 
+            const oldValues = { ...staffToEdit };
+            updateStaffMemberInStore(editingStaffId, { name: values.name.trim(), role: values.role.trim() });
+            logAuditEvent('UPDATE_STAFF', `Updated staff member "${values.name.trim()}" (ID: ${editingStaffId})`, 'success', undefined, editingStaffId, oldValues, values);
+            toast({ title: "Staff Updated", description: `"${values.name.trim()}" updated.` });
+        } else {
+            const newStaff = addStaffMemberToStore({ name: values.name.trim(), role: values.role.trim() });
+            logAuditEvent('ADD_STAFF', `Added staff member "${values.name.trim()}"`, 'success', undefined, newStaff.id, undefined, values);
+            toast({ title: "Staff Added", description: `"${values.name.trim()}" added.` });
+        }
+        handleCloseStaffFormDialogInternal();
+    };
+
+    const handleDeleteStaffConfirmation = (currentStaffId: string) => {
+        setStaffToDeleteId(currentStaffId);
+        setIsDeleteStaffAlertDialogOpen(true);
+    };
+
+    const executeDeleteStaff = () => {
+        if (staffAboutToBeDeleted) {
+            const oldStaffValue = { ...staffAboutToBeDeleted };
+            deleteStaffMemberFromStore(staffAboutToBeDeleted.id);
+            logAuditEvent('DELETE_STAFF', `Deleted staff member "${oldStaffValue.name}"`, 'success', undefined, oldStaffValue.id, oldStaffValue);
+            toast({ title: "Staff Member Deleted", description: `"${oldStaffValue.name}" removed.`, variant: "destructive" });
+            setIsDeleteStaffAlertDialogOpen(false);
+            setStaffToDeleteId(null);
+        }
+    };
+
+    return (
+        <div className="p-4">
+            <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium">Staff List</h3>
+                <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff</Button>
+            </div>
+            <div className="max-h-[300px] overflow-y-auto pr-1">
+                 <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Name</TableHead>
+                            <TableHead>Role</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {!isClient && staffMembers.length === 0 ? (
+                            Array(2).fill(null).map((_, index) => (
+                                <TableRow key={`skel-staff-pop-${index}`}>
+                                    <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
+                                    <TableCell><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
+                                    <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
+                                </TableRow>
+                            ))
+                        ) : staffMembers.length > 0 ? (
+                            staffMembers.map((s) => (
+                                <TableRow key={s.id}>
+                                    <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs">{s.name}</TableCell>
+                                    <TableCell className="truncate max-w-[100px] sm:max-w-xs">{s.role}</TableCell>
+                                    <TableCell className="text-right space-x-1">
+                                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenStaffFormDialogInternal(s.id)} aria-label={`Edit ${s.name}`}><Edit className="h-4 w-4" /></Button>
+                                         <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s.id)} aria-label={`Delete ${s.name}`}><Trash2 className="h-4 w-4" /></Button>
+                                    </TableCell>
+                                </TableRow>
+                            ))
+                        ) : (
+                             <TableRow><TableCell colSpan={3} className="text-center h-24">No staff members defined.</TableCell></TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </div>
+             <Dialog open={isStaffFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseStaffFormDialogInternal();}}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>{editingStaffId ? 'Edit Staff Member' : 'Add New Staff Member'}</DialogTitle>
+                        <DialogDescription>
+                            {editingStaffId && staffToEdit ? `Update details for ${staffToEdit.name}.` : 'Enter the details for the new staff member.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handleStaffDialogSubmit)} className="grid gap-4 py-4">
+                            <FormField control={form.control} name="name" render={({ field }) => (<FormItem className="grid grid-cols-4 items-center gap-4"><FormLabel className="text-right">Name *</FormLabel><FormControl className="col-span-3"><Input placeholder="e.g., John Doe" {...field} /></FormControl><FormMessage className="col-span-4 text-right"/></FormItem>)} />
+                            <FormField control={form.control} name="role" render={({ field }) => (<FormItem className="grid grid-cols-4 items-center gap-4"><FormLabel className="text-right">Role *</FormLabel><FormControl className="col-span-3"><Input placeholder="e.g., Teacher, Administrator" {...field} /></FormControl><FormMessage className="col-span-4 text-right"/></FormItem>)} />
+                            <DialogFooter>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseStaffFormDialogInternal}>Cancel</Button></DialogClose>
+                                <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? (editingStaffId ? 'Saving...' : 'Adding...') : (editingStaffId ? 'Save Changes' : 'Add Staff')}</Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+            {staffAboutToBeDeleted && (
+                <AlertDialog open={isDeleteStaffAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteStaffAlertDialogOpen(isOpen); if(!isOpen) setStaffToDeleteId(null);}}>
+                    <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>Deleting staff member "{staffAboutToBeDeleted.name}" cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeleteStaffAlertDialogOpen(false); setStaffToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteStaff} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+                </AlertDialog>
+            )}
+        </div>
+    );
+};
+
+const GradesManagementPopoverContent: React.FC = () => {
+    const { toast } = useToast();
+    const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, getGradeById } = useSettingsStore();
+    const {
+        isAddLocationDialogOpen: isGradeFormDialogOpen, 
+        openAddLocationDialog: openGradeFormDialog,
+        closeAddLocationDialog: closeGradeFormDialog,
+        editingLocationId: editingGradeId, 
+        openEditLocationDialog: openEditGradeDialog,
+    } = useUIDialogStore(); 
+
+    const [isClient, setIsClient] = React.useState(false);
+    const [isDeleteGradeAlertDialogOpen, setIsDeleteGradeAlertDialogOpen] = React.useState(false);
+    const [gradeToDeleteId, setGradeToDeleteId] = React.useState<string | null>(null);
+    
+    const gradeToEdit = editingGradeId ? getGradeById(editingGradeId) : null;
+    const gradeAboutToBeDeleted = gradeToDeleteId ? getGradeById(gradeToDeleteId) : null;
+
+    const form = useForm<GradeFormValues>({
+        resolver: zodResolver(gradeFormSchema),
+        defaultValues: { name: "" },
+    });
+
+    React.useEffect(() => setIsClient(true), []);
+
+    React.useEffect(() => {
+        if (gradeToEdit && isGradeFormDialogOpen && editingGradeId === gradeToEdit.id) {
+            form.reset({ name: gradeToEdit.name });
+        } else if (!editingGradeId && isGradeFormDialogOpen) {
+             form.reset({ name: "" });
+        }
+    }, [gradeToEdit, isGradeFormDialogOpen, editingGradeId, form]);
+
+    const handleOpenGradeFormDialogInternal = (gradeId?: string) => {
+        if (gradeId) {
+            openEditGradeDialog(gradeId); 
+        } else {
+            form.reset({ name: "" }); 
+            openGradeFormDialog(); 
+        }
+    };
+
+    const handleCloseGradeFormDialogInternal = () => {
+        closeGradeFormDialog(); 
+    }
+
+    const handleGradeDialogSubmit = (values: GradeFormValues) => {
+        if (editingGradeId && gradeToEdit) {
+            const oldValues = { ...gradeToEdit };
+            updateGradeInStore(editingGradeId, { name: values.name.trim() });
+            logAuditEvent('UPDATE_GRADE', `Updated grade/class from "${oldValues.name}" to "${values.name.trim()}" (ID: ${editingGradeId})`, 'success', undefined, editingGradeId, oldValues, values);
+            toast({ title: "Grade Updated", description: `"${values.name.trim()}" updated.` });
+        } else {
+            const newGrade = addGradeToStore({ name: values.name.trim() });
+            logAuditEvent('ADD_GRADE', `Added grade/class "${values.name.trim()}"`, 'success', undefined, newGrade.id, undefined, values);
+            toast({ title: "Grade Added", description: `"${values.name.trim()}" added.` });
+        }
+        handleCloseGradeFormDialogInternal();
+    };
+
+    const handleDeleteGradeConfirmation = (currentGradeId: string) => {
+        setGradeToDeleteId(currentGradeId);
+        setIsDeleteGradeAlertDialogOpen(true);
+    };
+
+    const executeDeleteGrade = () => {
+        if (gradeAboutToBeDeleted) {
+            const oldGradeValue = { ...gradeAboutToBeDeleted };
+            deleteGradeFromStore(gradeAboutToBeDeleted.id);
+            logAuditEvent('DELETE_GRADE', `Deleted grade/class "${oldGradeValue.name}"`, 'success', undefined, oldGradeValue.id, oldGradeValue);
+            toast({ title: "Grade/Class Deleted", description: `"${oldGradeValue.name}" removed.`, variant: "destructive" });
+            setIsDeleteGradeAlertDialogOpen(false);
+            setGradeToDeleteId(null);
+        }
+    };
+    
+    return (
+        <div className="p-4">
+            <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium">Grade/Class List</h3>
+                <Button onClick={() => handleOpenGradeFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
+            </div>
+             <div className="max-h-[300px] overflow-y-auto pr-1">
+                 <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Name</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {!isClient && grades.length === 0 ? (
+                            Array(2).fill(null).map((_, index) => (
+                                <TableRow key={`skel-grade-pop-${index}`}>
+                                    <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
+                                    <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
+                                </TableRow>
+                            ))
+                        ) : grades.length > 0 ? (
+                            grades.map((g) => (
+                                <TableRow key={g.id}>
+                                    <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{g.name}</TableCell>
+                                    <TableCell className="text-right space-x-1">
+                                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenGradeFormDialogInternal(g.id)} aria-label={`Edit ${g.name}`}><Edit className="h-4 w-4" /></Button>
+                                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}><Trash2 className="h-4 w-4" /></Button>
+                                    </TableCell>
+                                </TableRow>
+                            ))
+                        ) : (
+                            <TableRow><TableCell colSpan={2} className="text-center h-24">No grades or classes defined.</TableCell></TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </div>
+            <Dialog open={isGradeFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseGradeFormDialogInternal(); }}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader><DialogTitle>{editingGradeId ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle><DialogDescription>{editingGradeId && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}</DialogDescription></DialogHeader>
+                    <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handleGradeDialogSubmit)} className="grid gap-4 py-4">
+                             <FormField control={form.control} name="name" render={({ field }) => (<FormItem className="grid grid-cols-4 items-center gap-4"><FormLabel className="text-right">Name *</FormLabel><FormControl className="col-span-3"><Input placeholder="e.g., Grade 6B, Art Class" {...field} /></FormControl><FormMessage className="col-span-4 text-right" /></FormItem>)} />
+                            <DialogFooter>
+                                <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseGradeFormDialogInternal}>Cancel</Button></DialogClose>
+                                <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? (editingGradeId ? 'Saving...' : 'Adding...') : (editingGradeId ? 'Save Changes' : 'Add Grade')}</Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+            {gradeAboutToBeDeleted && (
+                <AlertDialog open={isDeleteGradeAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteGradeAlertDialogOpen(isOpen); if(!isOpen) setGradeToDeleteId(null);}}>
+                    <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>Deleting grade/class "{gradeAboutToBeDeleted.name}" cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeleteGradeAlertDialogOpen(false); setGradeToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteGrade} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+                </AlertDialog>
+            )}
+        </div>
+    );
+};
+
 
 export default function SettingsPage() {
   const {
@@ -273,13 +560,31 @@ export default function SettingsPage() {
           <Card>
               <CardHeader><CardTitle>Manage Staff Members</CardTitle><CardDescription>Add, edit, or remove staff members.</CardDescription></CardHeader>
               <CardContent className="flex justify-center items-center py-6"><Users className="h-16 w-16 text-muted-foreground" /></CardContent>
-              <CardFooter><Button asChild className="w-full"><Link href="/settings/staff">Go to Staff Management <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></CardFooter>
+              <CardFooter>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button className="w-full">Manage Staff <Cog className="ml-2 h-4 w-4" /></Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[400px] sm:w-[500px] md:w-[600px] p-0" align="start">
+                    <StaffManagementPopoverContent />
+                  </PopoverContent>
+                </Popover>
+              </CardFooter>
           </Card>
 
           <Card>
               <CardHeader><CardTitle>Manage Grades/Classes</CardTitle><CardDescription>Add, edit, or remove grades or classes.</CardDescription></CardHeader>
               <CardContent className="flex justify-center items-center py-6"><BookOpen className="h-16 w-16 text-muted-foreground" /></CardContent>
-              <CardFooter><Button asChild className="w-full"><Link href="/settings/grades">Go to Grade Management <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></CardFooter>
+              <CardFooter>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button className="w-full">Manage Grades <Cog className="ml-2 h-4 w-4" /></Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[400px] sm:w-[500px] md:w-[600px] p-0" align="start">
+                     <GradesManagementPopoverContent />
+                  </PopoverContent>
+                </Popover>
+              </CardFooter>
           </Card>
       </div>
       

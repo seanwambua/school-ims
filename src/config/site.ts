@@ -46,20 +46,7 @@ export const siteConfig = {
       title: 'Settings',
       href: '/settings', // For managing items, staff, grades etc.
       // icon: Settings,
-       subItems: [ // Example for sub-items under Settings
-        {
-          title: 'General',
-          href: '/settings', // Main settings page
-        },
-        {
-          title: 'Staff Management',
-          href: '/settings/staff',
-        },
-        {
-          title: 'Grade Management',
-          href: '/settings/grades',
-        },
-      ],
+      // Sub-items removed as staff/grade management is now in popovers on the main /settings page
     },
   ] satisfies NavItem[],
   links: {
