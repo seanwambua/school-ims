@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap } from "lucide-react"; // Added more icons
+import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package } from "lucide-react"; // Added Package icon
 import {
     DropdownMenu,
     DropdownMenuContent,
