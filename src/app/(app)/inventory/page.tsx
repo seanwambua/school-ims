@@ -48,7 +48,7 @@ import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore } from '@/lib/store';
-import { useToast } from '@/hooks/use-toast';
+import { useToast } from "@/hooks/use-toast";
 import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
