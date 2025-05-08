@@ -173,16 +173,27 @@ export default function InventoryPage() {
   };
   
   const handleOpenEditItemDialog = (itemId: string) => {
-    setEditingItemId(itemId);
-    const currentItem = getItemById(itemId);
+    const currentItem = getItemById(itemId); // Fetch fresh item data
     if (currentItem) {
-      editItemForm.reset(currentItem); 
+      setEditingItemId(itemId);
+      editItemForm.reset({ // Reset form with current item data
+        name: currentItem.name,
+        description: currentItem.description || "",
+        category: currentItem.category,
+        quantity: currentItem.quantity,
+        unit: currentItem.unit,
+        reorderPoint: currentItem.reorderPoint,
+        location: currentItem.location || "",
+        supplier: currentItem.supplier || "",
+      });
+      setIsEditItemDialogOpen(true);
+    } else {
+      toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
     }
-    setIsEditItemDialogOpen(true);
   };
 
   const handleEditItemSubmit = (values: ItemFormValues) => {
-    if (!itemToEdit) {
+    if (!itemToEdit) { // Use itemToEdit which is derived from editingItemId
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
     }
@@ -234,6 +245,19 @@ export default function InventoryPage() {
 
   const executeDeleteLocation = () => {
     if (locationAboutToBeDeleted) {
+      const itemsInLocation = items.filter(item => item.location === locationAboutToBeDeleted.name);
+      if (itemsInLocation.length > 0) {
+          logAuditEvent('DELETE_LOCATION_FAILURE', `Attempted to delete location "${locationAboutToBeDeleted.name}" which still has ${itemsInLocation.length} items assigned.`, 'failure', undefined, locationAboutToBeDeleted.id);
+          toast({
+              title: "Cannot Delete Location",
+              description: `Location "${locationAboutToBeDeleted.name}" cannot be deleted because it has ${itemsInLocation.length} item(s) assigned to it. Please reassign items first.`,
+              variant: "destructive",
+              duration: 7000,
+          });
+          setIsDeleteLocationAlertDialogOpen(false);
+          setLocationToDeleteId(null);
+          return;
+      }
       deleteLocation(locationAboutToBeDeleted.id);
       logAuditEvent('DELETE_LOCATION', `Deleted location "${locationAboutToBeDeleted.name}"`, 'success', undefined, locationAboutToBeDeleted.id, locationAboutToBeDeleted);
       toast({ title: "Location Deleted", description: `"${locationAboutToBeDeleted.name}" has been removed.` });
@@ -246,9 +270,11 @@ export default function InventoryPage() {
      const currentLoc = getLocationById(locationId);
      if (currentLoc) {
         editLocationForm.reset(currentLoc); 
+        setEditingLocationId(locationId);
+        setIsEditLocationDialogOpen(true);
+     } else {
+        toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
      }
-     setEditingLocationId(locationId);
-     setIsEditLocationDialogOpen(true);
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
@@ -277,7 +303,7 @@ export default function InventoryPage() {
 
   const executeBatchDeleteItem = () => {
     deleteMultipleItems(selectedItemIds);
-    logAuditEvent('BATCH_DELETE_ITEMS', `Deleted ${selectedItemIds.length} items.`, 'success', undefined, selectedItemIds.join(', '));
+    logAuditEvent('BATCH_DELETE_ITEMS', `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, 'success');
     toast({
       title: `${selectedItemIds.length} Item(s) Deleted`,
       description: "Selected items have been removed from inventory.",
@@ -287,8 +313,24 @@ export default function InventoryPage() {
   };
 
   const handleBatchDeleteLocation = () => {
+     const locationsToDeleteDetails = selectedLocationIds.map(id => getLocationById(id)).filter(Boolean) as StorageLocation[];
+     const locationsWithItems = locationsToDeleteDetails.filter(loc => items.some(item => item.location === loc.name));
+
+    if (locationsWithItems.length > 0) {
+        const locationNames = locationsWithItems.map(l => l.name).join(', ');
+        logAuditEvent('BATCH_DELETE_LOCATIONS_FAILURE', `Attempted to batch delete locations with items: ${locationNames}`, 'failure');
+        toast({
+            title: "Cannot Delete Locations",
+            description: `The following locations cannot be deleted as they still have items assigned: ${locationNames}. Please reassign items first.`,
+            variant: "destructive",
+            duration: 10000,
+        });
+        setIsBatchDeleteLocationDialogOpen(false);
+        return;
+    }
+
     deleteMultipleLocations(selectedLocationIds);
-    logAuditEvent('BATCH_DELETE_LOCATIONS', `Deleted ${selectedLocationIds.length} locations.`, 'success', undefined, selectedLocationIds.join(', '));
+    logAuditEvent('BATCH_DELETE_LOCATIONS', `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, 'success');
     toast({
       title: `${selectedLocationIds.length} Location(s) Deleted`,
       description: "Selected locations have been removed.",
@@ -317,10 +359,12 @@ export default function InventoryPage() {
   const isSelectAllLocationsChecked = selectedLocationIds.length === locations.length && locations.length > 0;
   
   let selectAllLocationsCheckedState: boolean | 'indeterminate' = false;
-  if (isSelectAllLocationsIndeterminate) {
-    selectAllLocationsCheckedState = 'indeterminate';
-  } else if (isSelectAllLocationsChecked) {
-    selectAllLocationsCheckedState = true;
+  if (isClient) { // Only compute on client to avoid hydration issues if locations array changes rapidly
+    if (isSelectAllLocationsIndeterminate) {
+      selectAllLocationsCheckedState = 'indeterminate';
+    } else if (isSelectAllLocationsChecked) {
+      selectAllLocationsCheckedState = true;
+    }
   }
 
 
@@ -496,9 +540,10 @@ export default function InventoryPage() {
                          <TableRow>
                             <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                 <Checkbox
-                                    checked={selectAllLocationsCheckedState}
+                                    checked={isClient ? selectAllLocationsCheckedState : false}
                                     onCheckedChange={(checked) => handleSelectAllLocations(Boolean(checked))}
                                     aria-label="Select all locations"
+                                    disabled={!isClient || locations.length === 0}
                                 />
                             </TableHead>
                              <TableHead>Name</TableHead>
@@ -703,3 +748,4 @@ export default function InventoryPage() {
     </div>
   );
 }
+

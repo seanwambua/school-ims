@@ -9,7 +9,7 @@ import { IssuanceHistoryChart } from "@/components/issuance-history-chart";
 import * as React from 'react';
 import { useInventoryStore, useRequisitionStore, usePurchaseOrderStore, useIssuanceStore } from "@/lib/store";
 import type { Item, Requisition, PurchaseOrder, Issue } from "@/lib/types";
-import { isSameDay } from "date-fns";
+import { isSameDay, isValid, parseISO } from "date-fns";
 import { cn } from "@/lib/utils"; 
 import { Skeleton } from "@/components/ui/skeleton"; 
 import { logAuditEvent } from "@/lib/audit-logger"; 
@@ -18,18 +18,19 @@ import { useToast } from "@/hooks/use-toast";
 
 // Helper function to count issues by period
 const countIssuesByPeriod = (issues: Issue[], startDate: Date, endDate: Date): number => {
-  if (!Array.isArray(issues) || !(startDate instanceof Date) || !(endDate instanceof Date)) {
-    console.error('[AUDIT] CALCULATE_ISSUANCE_CHART_FAILURE: Invalid input to countIssuesByPeriod.', {issues, startDate, endDate});
+  if (!Array.isArray(issues) || !(startDate instanceof Date) || !(endDate instanceof Date) || !isValid(startDate) || !isValid(endDate)) {
+    logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', 'Invalid input to countIssuesByPeriod: Invalid dates or issues array.', 'failure', undefined, undefined, {issues, startDate, endDate});
     return 0;
   }
   try {
     return issues.filter(issue => {
-      if (!issue || !(issue.dateIssued instanceof Date)) return false;
-      const issueDate = new Date(issue.dateIssued);
+      if (!issue || !issue.dateIssued) return false;
+      const issueDate = typeof issue.dateIssued === 'string' ? parseISO(issue.dateIssued) : issue.dateIssued;
+      if (!isValid(issueDate)) return false;
       return issueDate >= startDate && issueDate <= endDate;
     }).reduce((sum, issue) => sum + (issue.quantityIssued || 0), 0);
   } catch(e: any) {
-    console.error(`[AUDIT] CALCULATE_ISSUANCE_CHART_FAILURE: Error in countIssuesByPeriod: ${e.message}`, e);
+    logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error in countIssuesByPeriod: ${e.message}`, 'failure', undefined, undefined, { error: e, issues, startDate, endDate });
     return 0;
   }
 };
@@ -56,9 +57,11 @@ export default function DashboardPage() {
       const pendingPOs = purchaseOrders.filter(po => po && (po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered')).length;
       
       const today = new Date();
-      const impromptuIssuesToday = issues.filter(issue => 
-        issue && issue.type === 'Impromptu' && issue.dateIssued && isSameDay(new Date(issue.dateIssued), today)
-      ).length;
+      const impromptuIssuesToday = issues.filter(issue => {
+        if (!issue || issue.type !== 'Impromptu' || !issue.dateIssued) return false;
+        const issueDate = typeof issue.dateIssued === 'string' ? parseISO(issue.dateIssued) : issue.dateIssued;
+        return isValid(issueDate) && isSameDay(issueDate, today);
+      }).length;
 
       return {
         lowStockItems,
@@ -67,21 +70,22 @@ export default function DashboardPage() {
         impromptuIssuesToday,
       };
     } catch (error: any) {
-      console.error("Error calculating summary data:", error);
       logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
-      toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
+      if (isClient) { // Only toast on client
+        toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
+      }
       return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuIssuesToday: 0 }; // Fallback
     }
   }, [isClient, inventoryItems, requisitions, purchaseOrders, issues, toast]);
 
   const issuanceData = React.useMemo(() => {
-    if (!isClient) return { term: [], quarterly: [], halfYearly: [], yearly: [] };
+    if (!isClient || !Array.isArray(issues)) { // Ensure issues is an array
+      return { term: [], quarterly: [], halfYearly: [], yearly: [] };
+    }
     try {
       const now = new Date();
       const currentYear = now.getFullYear();
-      if (!Array.isArray(issues)) {
-        throw new Error("Issues data is not an array.");
-      }
+      
       return {
         term: [
           { period: `Term 1 ${currentYear}`, issues: countIssuesByPeriod(issues, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
@@ -104,9 +108,10 @@ export default function DashboardPage() {
         ],
       };
     } catch (error: any) {
-        console.error("Error calculating issuance data:", error);
         logAuditEvent('CALCULATE_ISSUANCE_CHART_FAILURE', `Error preparing issuance chart data: ${error.message}`, 'failure', undefined, undefined, { issuesCount: issues?.length, error });
-        toast({ title: "Chart Error", description: "Could not load issuance history data. Please try refreshing.", variant: "destructive"});
+        if (isClient) { // Only toast on client
+          toast({ title: "Chart Error", description: "Could not load issuance history data. Please try refreshing.", variant: "destructive"});
+        }
         return { term: [], quarterly: [], halfYearly: [], yearly: [] }; // Fallback
     }
   }, [isClient, issues, toast]);
@@ -116,39 +121,48 @@ export default function DashboardPage() {
     if (!isClient) return [];
     try {
       const allActivities = [
-        ...(inventoryItems || []).slice(0,2).map(item => ({
+        ...(inventoryItems || []).map(item => ({
             id: `inv-${item.id}`,
             icon: PackageOpen,
             iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
             text: `Item '${item.name}' stock at ${item.quantity}.`,
-            time: item.lastUpdated ? new Date(item.lastUpdated).toLocaleDateString() : 'N/A', 
-            date: item.lastUpdated ? new Date(item.lastUpdated) : new Date(0)
+            time: item.lastUpdated ? (typeof item.lastUpdated === 'string' ? parseISO(item.lastUpdated) : item.lastUpdated).toLocaleDateString() : 'N/A', 
+            date: item.lastUpdated ? (typeof item.lastUpdated === 'string' ? parseISO(item.lastUpdated) : item.lastUpdated) : new Date(0)
         })),
-        ...(requisitions || []).slice(0,2).map(req => ({
+        ...(requisitions || []).map(req => ({
             id: `req-${req.id}`,
             icon: FileText,
             iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300',
             text: `Requisition ${req.requisitionNumber} is ${req.status}.`,
-            time: req.dateRequested ? new Date(req.dateRequested).toLocaleDateString() : 'N/A',
-            date: req.dateRequested ? new Date(req.dateRequested) : new Date(0)
+            time: req.dateRequested ? (typeof req.dateRequested === 'string' ? parseISO(req.dateRequested) : req.dateRequested).toLocaleDateString() : 'N/A',
+            date: req.dateRequested ? (typeof req.dateRequested === 'string' ? parseISO(req.dateRequested) : req.dateRequested) : new Date(0)
         })),
-        ...(issues || []).slice(0,1).map(iss => ({
+        ...(purchaseOrders || []).map(po => ({
+            id: `po-${po.id}`,
+            icon: ShoppingCart,
+            iconBg: 'bg-purple-100', iconColor: 'text-purple-800', darkIconBg: 'dark:bg-purple-900', darkIconColor: 'dark:text-purple-300',
+            text: `PO ${po.poNumber} is ${po.status}.`,
+            time: po.dateGenerated ? (typeof po.dateGenerated === 'string' ? parseISO(po.dateGenerated) : po.dateGenerated).toLocaleDateString() : 'N/A',
+            date: po.dateGenerated ? (typeof po.dateGenerated === 'string' ? parseISO(po.dateGenerated) : po.dateGenerated) : new Date(0)
+        })),
+        ...(issues || []).map(iss => ({
             id: `iss-${iss.id}`,
             icon: Truck,
             iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
             text: `Item '${iss.itemName}' issued (${iss.quantityIssued} units) to ${iss.issuedTo.name}.`,
-            time: iss.dateIssued ? new Date(iss.dateIssued).toLocaleDateString() : 'N/A',
-            date: iss.dateIssued ? new Date(iss.dateIssued) : new Date(0)
+            time: iss.dateIssued ? (typeof iss.dateIssued === 'string' ? parseISO(iss.dateIssued) : iss.dateIssued).toLocaleDateString() : 'N/A',
+            date: iss.dateIssued ? (typeof iss.dateIssued === 'string' ? parseISO(iss.dateIssued) : iss.dateIssued) : new Date(0)
         })),
       ];
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
-      console.error("Error compiling recent activities:", error);
       logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, issuesCount: issues?.length, error });
-      toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
+      if (isClient) { // Only toast on client
+        toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
+      }
       return []; // Fallback
     }
-  }, [isClient, inventoryItems, requisitions, issues, toast]);
+  }, [isClient, inventoryItems, requisitions, purchaseOrders, issues, toast]);
 
 
 const ClientOnlyRecentActivity = () => {
@@ -169,7 +183,7 @@ const ClientOnlyRecentActivity = () => {
      <ul className="space-y-3 text-sm text-muted-foreground">
         {recentActivities.map(activity => (
            <li key={activity.id} className="flex items-center gap-2">
-              <span className={`${activity.iconBg} ${activity.iconColor} p-1 rounded-full ${activity.darkIconBg} ${activity.darkIconColor}`}>
+              <span className={cn(activity.iconBg, activity.iconColor, 'p-1 rounded-full', activity.darkIconBg, activity.darkIconColor)}>
                  <activity.icon className="h-4 w-4"/> 
               </span>
               <span>{activity.text} <span className="text-xs">({activity.time})</span></span>
@@ -264,14 +278,14 @@ const ClientOnlyRecentActivity = () => {
                 <PackageOpen className="mr-2 h-4 w-4" /> Issue Item
               </Link>
               <Link href="/inventory" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>
-                <ShoppingCart className="mr-2 h-4 w-4" /> Add Stock
+                <ShoppingCart className="mr-2 h-4 w-4" /> Add Stock / Manage
               </Link>
             </CardContent>
          </Card>
          <Card className="md:col-span-2">
             <CardHeader>
                <CardTitle>Recent Activity</CardTitle>
-                 <CardDescription>Latest inventory movements.</CardDescription>
+                 <CardDescription>Latest inventory movements and updates.</CardDescription>
             </CardHeader>
             <CardContent>
               <ClientOnlyRecentActivity />
@@ -287,7 +301,7 @@ const ClientOnlyRecentActivity = () => {
           </CardHeader>
           <CardContent className="pl-2 pr-2 sm:pr-4 md:pr-6"> {/* Adjusted padding for chart responsiveness */}
             {isClient ? (
-              Object.values(issuanceData).some(arr => arr.length > 0) ? (
+              Object.values(issuanceData).some(arr => arr.length > 0) || issues.length > 0 ? ( // Check if any data or if issues exist
                  <IssuanceHistoryChart data={issuanceData} />
               ) : (
                 <p className="text-center text-muted-foreground py-10">No issuance data available to display chart.</p>
@@ -300,3 +314,4 @@ const ClientOnlyRecentActivity = () => {
     </div>
   );
 }
+
