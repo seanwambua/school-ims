@@ -2,10 +2,9 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -25,8 +24,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRequisitionStore } from '@/lib/store';
-import type { Requisition, RequisitionStatus } from "@/lib/types";
+import { useRequisitionStore, useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
+import type { Requisition, RequisitionStatus, RequisitionItem, Item, StaffMember, Grade } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -38,17 +37,38 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
+} from "@/components/ui/dialog";
+import { Form } from "@/components/ui/form";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
+import { RequisitionForm } from '@/components/requisition-form';
+import Link from 'next/link';
 
 
 const ITEMS_PER_PAGE = 10;
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
-    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions } = useRequisitionStore();
+    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
+    const { items: inventoryItems } = useInventoryStore();
+    const { staffMembers, grades } = useSettingsStore();
+    const { 
+        isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
+        isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog
+    } = useUIDialogStore();
     
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
@@ -58,16 +78,49 @@ export default function RequisitionsPage() {
     const [isDeleteRequisitionAlertDialogOpen, setIsDeleteRequisitionAlertDialogOpen] = React.useState(false);
     const [requisitionToDeleteId, setRequisitionToDeleteId] = React.useState<string | null>(null);
 
-    // State for batch delete
     const [selectedRequisitionIds, setSelectedRequisitionIds] = React.useState<string[]>([]);
     const [isBatchDeleteRequisitionDialogOpen, setIsBatchDeleteRequisitionDialogOpen] = React.useState(false);
+    
+    const [viewingRequisition, setViewingRequisition] = React.useState<Requisition | null>(null);
+    const [isViewRequisitionDialogOpen, setIsViewRequisitionDialogOpen] = React.useState(false);
 
+
+    const addRequisitionForm = useForm<RequisitionFormValues>({
+        resolver: zodResolver(requisitionFormSchema),
+        defaultValues: {
+          requesterType: "",
+          requesterId: "",
+          reason: "",
+          items: [{ itemId: "", quantityRequested: 1 }],
+        },
+    });
+
+    const editRequisitionForm = useForm<RequisitionFormValues>({
+        resolver: zodResolver(requisitionFormSchema),
+    });
+
+    const requisitionToEdit = editingRequisitionId ? getRequisitionById(editingRequisitionId) : null;
 
     React.useEffect(() => {
       setIsClient(true);
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
     
+    React.useEffect(() => {
+        if (requisitionToEdit && isEditRequisitionDialogOpen) {
+            editRequisitionForm.reset({
+                requesterType: requisitionToEdit.requestedBy.type,
+                requesterId: requisitionToEdit.requestedBy.id,
+                reason: requisitionToEdit.reason || "",
+                items: requisitionToEdit.items.map(item => ({
+                    itemId: item.itemId,
+                    quantityRequested: item.quantityRequested,
+                })),
+            });
+        }
+    }, [requisitionToEdit, isEditRequisitionDialogOpen, editRequisitionForm]);
+
+
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
 
     const filteredRequisitions = React.useMemo(() => {
@@ -111,16 +164,123 @@ export default function RequisitionsPage() {
     const getStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline';
-            case 'Issued': return 'default';
+            case 'Approved': return 'outline'; // Or 'default' if you want it more prominent
+            case 'Issued': return 'default'; // Success-like, maybe a green if you add success variant
             case 'Partially Issued': return 'outline';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
     };
 
+    const handleOpenAddRequisitionDialog = () => {
+        addRequisitionForm.reset({
+            requesterType: "",
+            requesterId: "",
+            reason: "",
+            items: [{ itemId: "", quantityRequested: 1 }],
+        });
+        openAddRequisitionDialog();
+    };
+
+    const handleAddRequisitionSubmit = (values: RequisitionFormValues) => {
+        const requestedBy = values.requesterType === 'Staff'
+            ? staffMembers.find(s => s.id === values.requesterId)
+            : grades.find(g => g.id === values.requesterId);
+
+        if (!requestedBy) {
+            logAuditEvent('CREATE_REQUISITION_FAILURE', `Invalid requester: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, undefined, undefined, values);
+            toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
+            return;
+        }
+        
+        const requisitionItems: RequisitionItem[] = values.items.map(item => {
+            const invItem = inventoryItems.find(i => i.id === item.itemId);
+            return {
+                itemId: item.itemId,
+                itemName: invItem?.name || "Unknown Item", 
+                quantityRequested: item.quantityRequested,
+            };
+        });
+
+        try {
+            const newReq = addRequisition({
+                requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
+                items: requisitionItems,
+                reason: values.reason,
+            });
+            logAuditEvent('CREATE_REQUISITION', `Created requisition ${newReq.requisitionNumber}`, 'success', undefined, newReq.id, undefined, values);
+            toast({ title: "Requisition Submitted", description: "Your request has been successfully submitted for approval." });
+            closeAddRequisitionDialog();
+        } catch (error: any) {
+            logAuditEvent('CREATE_REQUISITION_FAILURE', `Failed to submit requisition: ${error.message}`, 'failure', undefined, undefined, undefined, values);
+            toast({ title: "Error", description: "Failed to submit requisition. Please try again.", variant: "destructive" });
+        }
+    };
+    
+    const handleOpenEditRequisitionDialog = (requisitionId: string) => {
+        const reqToEdit = getRequisitionById(requisitionId);
+        if (reqToEdit) {
+            if (reqToEdit.status !== 'Pending' && reqToEdit.status !== 'Rejected') {
+                 logAuditEvent('EDIT_REQUISITION_NOT_ALLOWED', `Attempted to edit requisition ${reqToEdit.requisitionNumber} with status ${reqToEdit.status}`, 'failure', undefined, requisitionId);
+                 toast({
+                    title: "Cannot Edit",
+                    description: `Requisition ${reqToEdit.requisitionNumber} is ${reqToEdit.status} and cannot be edited.`,
+                    variant: "destructive",
+                });
+                return;
+            }
+            openEditRequisitionDialog(requisitionId); // Form population handled by useEffect
+        } else {
+            toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
+        }
+    };
+
+    const handleEditRequisitionSubmit = (values: RequisitionFormValues) => {
+        if (!requisitionToEdit || !editingRequisitionId) {
+            toast({ title: "Error", description: "Cannot update requisition, original not found.", variant: "destructive" });
+            return;
+        }
+        const oldValues = { ...requisitionToEdit };
+        const requestedBy = values.requesterType === 'Staff'
+            ? staffMembers.find(s => s.id === values.requesterId)
+            : grades.find(g => g.id === values.requesterId);
+
+        if (!requestedBy) {
+            toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
+            return;
+        }
+        
+        const requisitionItems: RequisitionItem[] = values.items.map(item => {
+            const invItem = inventoryItems.find(i => i.id === item.itemId);
+            return {
+                itemId: item.itemId,
+                itemName: invItem?.name || "Unknown Item",
+                quantityRequested: item.quantityRequested,
+            };
+        });
+
+        try {
+            updateRequisition({
+                ...requisitionToEdit,
+                requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
+                items: requisitionItems,
+                reason: values.reason,
+                status: 'Pending', 
+                dateApproved: undefined, // Reset approval details on edit
+                approvedBy: undefined,
+                dateIssued: undefined, // Reset issuance details
+            });
+            logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToEdit.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: "Requisition Updated", description: `Requisition ${requisitionToEdit.requisitionNumber} has been updated and reset to Pending.` });
+            closeEditRequisitionDialog();
+        } catch (error: any) {
+             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to update requisition ${requisitionToEdit.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: "Error", description: "Failed to update requisition. Please try again.", variant: "destructive" });
+        }
+    };
+
     const handleApprove = (reqId: string) => {
-        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock'); // TODO: Replace mock admin
+        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock'); 
         logAuditEvent('APPROVE_REQUISITION', `Approved requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber}`, 'success', undefined, reqId);
         toast({ title: "Requisition Approved", description: `Requisition ${requisitions.find(r=>r.id === reqId)?.requisitionNumber} approved.`});
     };
@@ -172,14 +332,24 @@ export default function RequisitionsPage() {
         }
     };
     
+    const handleOpenViewDialog = (reqId: string) => {
+        const req = getRequisitionById(reqId);
+        if (req) {
+            setViewingRequisition(req);
+            setIsViewRequisitionDialogOpen(true);
+        }
+    };
+
     const isSelectAllRequisitionsIndeterminate = selectedRequisitionIds.length > 0 && selectedRequisitionIds.length < currentRequisitions.length;
     const isSelectAllRequisitionsChecked = selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0;
 
     let selectAllRequisitionsCheckedState: boolean | 'indeterminate' = false;
-    if (isSelectAllRequisitionsIndeterminate) {
-        selectAllRequisitionsCheckedState = 'indeterminate';
-    } else if (isSelectAllRequisitionsChecked) {
-        selectAllRequisitionsCheckedState = true;
+    if (isClient) {
+        if (isSelectAllRequisitionsIndeterminate) {
+            selectAllRequisitionsCheckedState = 'indeterminate';
+        } else if (isSelectAllRequisitionsChecked) {
+            selectAllRequisitionsCheckedState = true;
+        }
     }
 
 
@@ -193,10 +363,8 @@ export default function RequisitionsPage() {
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedRequisitionIds.length})
                         </Button>
                     )}
-                    <Button asChild className="w-full sm:w-auto">
-                        <Link href="/requisitions/new">
-                            <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
-                        </Link>
+                    <Button onClick={handleOpenAddRequisitionDialog} className="w-full sm:w-auto">
+                        <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
                     </Button>
                 </div>
             </div>
@@ -235,9 +403,10 @@ export default function RequisitionsPage() {
                                 <TableRow>
                                     <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                     <Checkbox
-                                        checked={selectAllRequisitionsCheckedState}
+                                        checked={isClient ? selectAllRequisitionsCheckedState : false}
                                         onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
                                         aria-label="Select all requisitions on this page"
+                                        disabled={!isClient || currentRequisitions.length === 0}
                                     />
                                     </TableHead>
                                     <TableHead>Req No</TableHead>
@@ -249,7 +418,7 @@ export default function RequisitionsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {!isClient && currentRequisitions.length === 0 ? (
+                                {!isClient && currentRequisitions.length === 0 && requisitions.length > 0 ? ( // Show skeletons if not client but data might exist
                                     Array(5).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
@@ -275,7 +444,7 @@ export default function RequisitionsPage() {
                                             <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
                                             <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
                                             <TableCell className="hidden md:table-cell">
-                                                {req.items.length > 1 ? `${req.items[0].itemName} + ${req.items.length - 1} more` : req.items[0]?.itemName || 'N/A'}
+                                                {req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').substring(0,50) + (req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">
@@ -292,14 +461,12 @@ export default function RequisitionsPage() {
                                                     </DropdownMenuTrigger>
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem>
+                                                        <DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}>
                                                             <Eye className="mr-2 h-4 w-4" /> View Details
                                                         </DropdownMenuItem>
                                                         {(req.status === 'Pending' || req.status === 'Rejected') && (
-                                                          <DropdownMenuItem asChild>
-                                                              <Link href={`/requisitions/edit/${req.id}`}>
-                                                                  <FileEdit className="mr-2 h-4 w-4" /> Edit
-                                                              </Link>
+                                                          <DropdownMenuItem onClick={() => handleOpenEditRequisitionDialog(req.id)}>
+                                                              <FileEdit className="mr-2 h-4 w-4" /> Edit
                                                           </DropdownMenuItem>
                                                         )}
                                                         {req.status === 'Pending' && (
@@ -350,7 +517,7 @@ export default function RequisitionsPage() {
                         </Table>
                     </div>
 
-                    {isClient ? (
+                     {isClient ? (
                         totalPages > 1 && (
                             <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                                 <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
@@ -379,7 +546,7 @@ export default function RequisitionsPage() {
                             </div>
                         )
                     ) : (
-                        <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
+                       <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                            <Skeleton className="h-5 w-20 rounded-md" />
                            <div className="flex space-x-2">
                                <Skeleton className="h-9 w-[90px] rounded-md" />
@@ -389,6 +556,110 @@ export default function RequisitionsPage() {
                     )}
                 </CardContent>
             </Card>
+
+            {/* Add Requisition Dialog */}
+            <Dialog open={isAddRequisitionDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddRequisitionDialog() : closeAddRequisitionDialog()}>
+                <DialogContent className="sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>New Item Requisition</DialogTitle>
+                        <DialogDescription>Request items from the school inventory.</DialogDescription>
+                    </DialogHeader>
+                    <Form {...addRequisitionForm}>
+                        <form onSubmit={addRequisitionForm.handleSubmit(handleAddRequisitionSubmit)}>
+                            <RequisitionForm
+                                form={addRequisitionForm}
+                                inventoryItems={inventoryItems}
+                                staffMembers={staffMembers}
+                                grades={grades}
+                                isEditing={false}
+                            />
+                            <DialogFooter className="pt-6">
+                                <DialogClose asChild>
+                                    <Button type="button" variant="outline">Cancel</Button>
+                                </DialogClose>
+                                <Button type="submit" disabled={addRequisitionForm.formState.isSubmitting}>
+                                    {addRequisitionForm.formState.isSubmitting ? "Submitting..." : "Submit Requisition"}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+
+             {/* Edit Requisition Dialog */}
+            <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
+                <DialogContent className="sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>Edit Requisition {requisitionToEdit?.requisitionNumber}</DialogTitle>
+                        <DialogDescription>Update the requested items and details. This will reset the status to 'Pending'.</DialogDescription>
+                    </DialogHeader>
+                    {requisitionToEdit ? (
+                        <Form {...editRequisitionForm}>
+                            <form onSubmit={editRequisitionForm.handleSubmit(handleEditRequisitionSubmit)}>
+                                <RequisitionForm
+                                    form={editRequisitionForm}
+                                    inventoryItems={inventoryItems}
+                                    staffMembers={staffMembers}
+                                    grades={grades}
+                                    isEditing={true}
+                                />
+                                <DialogFooter className="pt-6">
+                                    <DialogClose asChild>
+                                        <Button type="button" variant="outline">Cancel</Button>
+                                    </DialogClose>
+                                    <Button type="submit" disabled={editRequisitionForm.formState.isSubmitting}>
+                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        </Form>
+                    ) : (
+                        <div className="py-10 text-center text-muted-foreground">Loading requisition details...</div>
+                    )}
+                </DialogContent>
+            </Dialog>
+            
+            {/* View Requisition Dialog */}
+            <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
+                <DialogContent className="sm:max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>Requisition Details: {viewingRequisition?.requisitionNumber}</DialogTitle>
+                        <DialogDescription>
+                            Details for requisition submitted on <ClientOnlyDate date={viewingRequisition?.dateRequested || new Date()} />.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {viewingRequisition ? (
+                        <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
+                             <div className="space-y-1">
+                                <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
+                                <p><span className="font-semibold">Status:</span> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></p>
+                                {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
+                                {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
+                                {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
+                                {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Issued:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
+                            </div>
+                            <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
+                            {viewingRequisition.items.length > 0 ? (
+                                <Table>
+                                    <TableHeader><TableRow><TableHead>Item</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
+                                    <TableBody>
+                                        {viewingRequisition.items.map(item => (
+                                            <TableRow key={item.itemId}>
+                                                <TableCell>{item.itemName}</TableCell>
+                                                <TableCell className="text-right">{item.quantityRequested}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            ) : <p className="text-muted-foreground">No items requested.</p>}
+                        </div>
+                    ) : <p className="text-muted-foreground">Loading details...</p>}
+                    <DialogFooter>
+                        <DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
 
             {requisitionAboutToBeDeleted && (
                 <AlertDialog open={isDeleteRequisitionAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteRequisitionAlertDialogOpen(isOpen); if (!isOpen) setRequisitionToDeleteId(null);}}>
