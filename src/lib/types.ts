@@ -23,8 +23,10 @@ export interface StorageLocation {
 export type RequisitionStatus = 'Pending' | 'Approved' | 'Rejected' | 'Issued' | 'Partially Issued';
 
 export interface RequisitionItem {
-  itemId: string;
-  itemName: string; // For display purposes
+  itemId?: string; // ID of an existing inventory item. If undefined, it's a new item request.
+  itemName: string; // Name of the item (either from inventory for existing, or user-input for new)
+  itemDescription?: string; // Optional description, primarily for new item requests
+  itemUnit?: string; // Optional unit, primarily for new item requests
   quantityRequested: number;
   quantityIssued?: number; // Track issued quantity for partial issues
 }
@@ -139,5 +141,6 @@ export interface AuditLogEntry {
   previousState?: Record<string, any> | any[]; 
   newState?: Record<string, any> | any[];
 }
+
 
 

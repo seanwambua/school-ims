@@ -57,8 +57,22 @@ export type PurchaseOrderFormValues = z.infer<typeof purchaseOrderFormSchema>;
 
 
 export const requisitionItemSchema = z.object({
-  itemId: z.string().min(1, { message: "Please select an item." }),
+  itemId: z.string().optional(), // If not present, it's a new item
+  itemName: z.string().min(1, { message: "Item name is required." }),
+  itemDescription: z.string().optional(),
+  itemUnit: z.string().optional(),
   quantityRequested: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
+}).refine(data => {
+  // If it's a new item (no itemId), then itemUnit should ideally be provided.
+  // This can be made stricter if needed, e.g., by requiring itemUnit if !itemId.
+  // For now, keeping itemUnit optional for simplicity, but encouraging its entry for new items in the UI.
+  if (!data.itemId && !data.itemUnit) {
+    // console.warn("New item requested without specifying a unit:", data.itemName);
+    // Optionally, you could add a path to the error:
+    // ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["itemUnit"], message: "Unit is recommended for new items." });
+    // return false; // to make it an error
+  }
+  return true;
 });
 
 export const requisitionFormSchema = z.object({

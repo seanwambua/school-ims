@@ -25,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRequisitionStore, useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
-import type { Requisition, RequisitionStatus, RequisitionItem, Item, StaffMember, Grade } from "@/lib/types";
+import type { Requisition, RequisitionStatus, RequisitionItem, Item as InventoryItem, StaffMember, Grade } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -56,14 +56,16 @@ import { useForm } from "react-hook-form";
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
 import { RequisitionForm } from '@/components/requisition-form';
 import Link from 'next/link';
+import { useRouter as useNextRouter } from 'next/navigation'; // Import the actual router
 
 
 const ITEMS_PER_PAGE = 10;
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
+    const router = useNextRouter(); // Use the actual router
     const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
-    const { items: inventoryItems } = useInventoryStore();
+    const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
     const { 
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
@@ -92,7 +94,7 @@ export default function RequisitionsPage() {
           requesterType: "",
           requesterId: "",
           reason: "",
-          items: [{ itemId: "", quantityRequested: 1 }],
+          items: [{ itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
         },
     });
 
@@ -114,7 +116,10 @@ export default function RequisitionsPage() {
                 requesterId: requisitionToEdit.requestedBy.id,
                 reason: requisitionToEdit.reason || "",
                 items: requisitionToEdit.items.map(item => ({
-                    itemId: item.itemId,
+                    itemId: item.itemId, // Keep itemId if it exists
+                    itemName: item.itemName,
+                    itemDescription: item.itemDescription || "",
+                    itemUnit: item.itemUnit || "",
                     quantityRequested: item.quantityRequested,
                 })),
             });
@@ -178,7 +183,7 @@ export default function RequisitionsPage() {
             requesterType: "",
             requesterId: "",
             reason: "",
-            items: [{ itemId: "", quantityRequested: 1 }],
+            items: [{ itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
         });
         openAddRequisitionDialog();
     };
@@ -195,10 +200,12 @@ export default function RequisitionsPage() {
         }
         
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
-            const invItem = inventoryItems.find(i => i.id === item.itemId);
+            const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
-                itemId: item.itemId,
-                itemName: invItem?.name || "Unknown Item", 
+                itemId: item.itemId, // Will be undefined for new items
+                itemName: invItem ? invItem.name : item.itemName, // Use inventory name if available, else form name
+                itemDescription: item.itemDescription || (invItem ? invItem.description : undefined),
+                itemUnit: item.itemUnit || (invItem ? invItem.unit : undefined),
                 quantityRequested: item.quantityRequested,
             };
         });
@@ -252,10 +259,12 @@ export default function RequisitionsPage() {
         }
         
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
-            const invItem = inventoryItems.find(i => i.id === item.itemId);
+            const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
                 itemId: item.itemId,
-                itemName: invItem?.name || "Unknown Item",
+                itemName: invItem ? invItem.name : item.itemName,
+                itemDescription: item.itemDescription || (invItem ? invItem.description : undefined),
+                itemUnit: item.itemUnit || (invItem ? invItem.unit : undefined),
                 quantityRequested: item.quantityRequested,
             };
         });
@@ -410,7 +419,7 @@ export default function RequisitionsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {!isClient && requisitions.length === 0 ? ( 
+                                {!isClient && requisitions.length === 0 && filteredRequisitions.length === 0 ? ( // Skeletons only if no initial data
                                     Array(5).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
@@ -422,13 +431,13 @@ export default function RequisitionsPage() {
                                             <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                                         </TableRow>
                                     ))
-                                ) : isClient && currentRequisitions.length === 0 && requisitions.length > 0 ? ( 
+                                ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length > 0 ? ( 
                                      <TableRow>
                                         <TableCell colSpan={7} className="h-24 text-center">
                                             No requisitions found matching your criteria.
                                         </TableCell>
                                     </TableRow>
-                                ) : isClient && currentRequisitions.length === 0 && requisitions.length === 0 ? ( 
+                                ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length === 0 ? ( 
                                     <TableRow>
                                         <TableCell colSpan={7} className="h-24 text-center">
                                             No requisitions defined. Create one to get started.
@@ -448,7 +457,7 @@ export default function RequisitionsPage() {
                                             <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
                                             <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
                                             <TableCell className="hidden md:table-cell">
-                                                {req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').substring(0,50) + (req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}
+                                                {req.items.map(item => `${item.itemName} (${item.quantityRequested}${item.itemUnit ? ` ${item.itemUnit}`: ''})`).join(', ').substring(0,50) + (req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">
@@ -476,14 +485,12 @@ export default function RequisitionsPage() {
                                                          {(req.status === 'Approved' || req.status === 'Partially Issued') && (
                                                             <>
                                                                <DropdownMenuSeparator />
-                                                                <DropdownMenuItem asChild>
-                                                                    <Link href={`/fulfillment`} onClick={() => openAddFulfillmentDialog(req.id)}>
-                                                                        <Truck className="mr-2 h-4 w-4" /> Fulfill Items
-                                                                    </Link>
+                                                                <DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}>
+                                                                  <Truck className="mr-2 h-4 w-4" /> Fulfill Items
                                                                 </DropdownMenuItem>
                                                             </>
                                                         )}
-                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Cancelled' || req.status === 'Issued' ) && ( // Allow delete for most non-active states
+                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && ( // Allow delete for most non-active states
                                                           <>
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem
@@ -546,10 +553,10 @@ export default function RequisitionsPage() {
 
             {/* Add Requisition Dialog */}
             <Dialog open={isAddRequisitionDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddRequisitionDialog() : closeAddRequisitionDialog()}>
-                <DialogContent className="sm:max-w-2xl">
+                <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>New Item Requisition</DialogTitle>
-                        <DialogDescription>Request items from the school inventory.</DialogDescription>
+                        <DialogDescription>Request items from the school inventory or specify new items.</DialogDescription>
                     </DialogHeader>
                     <Form {...addRequisitionForm}>
                         <form onSubmit={addRequisitionForm.handleSubmit(handleAddRequisitionSubmit)}>
@@ -575,7 +582,7 @@ export default function RequisitionsPage() {
 
              {/* Edit Requisition Dialog */}
             <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
-                <DialogContent className="sm:max-w-2xl">
+                <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>Edit Requisition {requisitionToEdit?.requisitionNumber}</DialogTitle>
                         <DialogDescription>Update the requested items and details. This will reset the status to 'Pending'.</DialogDescription>
@@ -628,11 +635,13 @@ export default function RequisitionsPage() {
                             <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
                             {viewingRequisition.items.length > 0 ? (
                                 <Table>
-                                    <TableHeader><TableRow><TableHead>Item</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
+                                    <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Description</TableHead><TableHead>Unit</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
                                     <TableBody>
-                                        {viewingRequisition.items.map(item => (
-                                            <TableRow key={item.itemId}>
-                                                <TableCell>{item.itemName}</TableCell>
+                                        {viewingRequisition.items.map((item, idx) => (
+                                            <TableRow key={item.itemId || `new-${idx}`}>
+                                                <TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
+                                                <TableCell>{item.itemUnit || '-'}</TableCell>
                                                 <TableCell className="text-right">{item.quantityRequested}</TableCell>
                                             </TableRow>
                                         ))}
@@ -688,3 +697,4 @@ export default function RequisitionsPage() {
     );
 }
 
+const useRouter = () => ({ push: (path: string) => console.log(`Navigating to ${path}`) }); // Mock router for Link in DropdownMenuItem

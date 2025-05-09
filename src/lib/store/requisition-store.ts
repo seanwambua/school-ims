@@ -11,7 +11,7 @@ interface RequisitionState {
   requisitions: Requisition[];
   addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
-  updateRequisition: (updatedRequisition: Requisition) => void;
+  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber'> & { id: string }) => void; // Adjusted for partial update
   deleteRequisition: (requisitionId: string) => void;
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
@@ -35,10 +35,20 @@ export const useRequisitionStore = create(
         return newRequisition;
       },
       
-      updateRequisition: (updatedRequisition) => {
+      updateRequisition: (updatedRequisitionData) => {
+        const reqToUpdate = get().requisitions.find(r => r.id === updatedRequisitionData.id);
+        if (!reqToUpdate) return;
+        
+        const updatedReq: Requisition = {
+          ...reqToUpdate, // Spread existing requisition
+          ...updatedRequisitionData, // Spread updates (this will override fields like items, requestedBy, reason, status)
+          dateRequested: new Date(reqToUpdate.dateRequested), // Preserve original request date or update if needed
+                                                               // dateApproved, approvedBy, dateIssued are also preserved unless explicitly changed
+        };
+
         set((state) => ({
           requisitions: state.requisitions.map((req) =>
-            req.id === updatedRequisition.id ? { ...updatedRequisition, dateRequested: new Date(updatedRequisition.dateRequested) } : req 
+            req.id === updatedReq.id ? updatedReq : req 
           ).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
         }));
       },
@@ -73,7 +83,13 @@ export const useRequisitionStore = create(
       
       getRequisitionById: (requisitionId: string): Requisition | undefined => {
         const requisition = get().requisitions.find(req => req.id === requisitionId);
-        return requisition ? { ...requisition } : undefined; // Return a copy or undefined
+        // Ensure dates are Date objects if they exist
+        return requisition ? { 
+          ...requisition,
+          dateRequested: new Date(requisition.dateRequested),
+          dateApproved: requisition.dateApproved ? new Date(requisition.dateApproved) : undefined,
+          dateIssued: requisition.dateIssued ? new Date(requisition.dateIssued) : undefined,
+         } : undefined;
       },
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
@@ -114,4 +130,3 @@ export const useRequisitionStore = create(
     }
   )
 );
-
