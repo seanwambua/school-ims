@@ -17,8 +17,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
           <VerticalNav /> {/* Sidebar and its placeholder space */}
           {/* Main content area: takes remaining space, responsive padding, vertical scroll */}
           <main className={cn("flex-1 overflow-y-auto min-w-80")}>
-            {/* Adjusted padding: increased vertical padding (py-8), standardized horizontal padding steps (px-4, md:px-6, lg:px-8) */}
-            <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 lg:px-8"> 
+            {/* Adjusted padding for full width: py-8, px-4 md:px-6 lg:px-8. Removed max-w-7xl. */}
+            <div className="w-full px-4 py-8 md:px-6 lg:px-8"> 
               {children}
             </div>
           </main>
