@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -26,7 +25,7 @@ import {
     SelectGroup,
 } from "@/components/ui/select";
 import {
-  Dialog as SubDialog, // Renamed to avoid conflict with main page Dialog
+  Dialog as SubDialog, 
   DialogContent as SubDialogContent,
   DialogDescription as SubDialogDescription,
   DialogFooter as SubDialogFooter,
@@ -55,7 +54,6 @@ import { Badge } from '@/components/ui/badge';
 import { useForm as useReactHookForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useToast } from '@/hooks/use-toast';
-import { useSettingsStore } from '@/lib/store'; // For adding suppliers/units
 
 interface PurchaseOrderFormProps {
   form: UseFormReturn<PurchaseOrderFormValues>;
@@ -93,28 +91,35 @@ export function PurchaseOrderForm({
     name: "items",
   });
 
-  const poItemsBeingEdited = form.watch('items');
+  const watchedItems = form.watch('items');
+  const watchedItemNamesAndUnits = React.useMemo(() => 
+    watchedItems.map(i => `${i.itemName?.toLowerCase()}-${i.unit?.toLowerCase()}`).join(','),
+  [watchedItems]);
+
 
   const comboboxItems = React.useMemo(() => {
-    const itemsMap = new Map<string, { id?: string; name: string; unit?: string; stock?: number; isNew?: boolean }>();
+    const itemsMap = new Map<string, { id?: string; name: string; unit?: string; description?: string; stock?: number; isNew?: boolean }>();
     inventoryItems.forEach(item => {
-      itemsMap.set(item.name.toLowerCase(), { id: item.id, name: item.name, unit: item.unit, stock: item.quantity, isNew: false });
+      itemsMap.set(item.name.toLowerCase(), { id: item.id, name: item.name, unit: item.unit, description: item.description, stock: item.quantity, isNew: false });
     });
-    poItemsBeingEdited.forEach(poItem => {
+    watchedItems.forEach(poItem => {
       if (poItem.itemName && poItem.itemName.trim() !== "") {
         const lowerCaseName = poItem.itemName.trim().toLowerCase();
         if (!itemsMap.has(lowerCaseName)) {
-          itemsMap.set(lowerCaseName, { name: poItem.itemName.trim(), unit: poItem.unit || "", isNew: true });
+          itemsMap.set(lowerCaseName, { name: poItem.itemName.trim(), unit: poItem.unit || "", description: poItem.description || "", isNew: true });
         } else {
            const existingMapItem = itemsMap.get(lowerCaseName);
-           if (existingMapItem && poItem.unit && !existingMapItem.unit) { // Prioritize unit from PO if inventory item has none
+           if (existingMapItem && poItem.unit && !existingMapItem.unit) { 
                existingMapItem.unit = poItem.unit;
+           }
+           if (existingMapItem && poItem.description && !existingMapItem.description) {
+              existingMapItem.description = poItem.description;
            }
         }
       }
     });
     return Array.from(itemsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [inventoryItems, poItemsBeingEdited]);
+  }, [inventoryItems, watchedItemNamesAndUnits]);
 
   const handleAddNewSupplierSubmit = (values: NewSupplierFormValues) => {
     const result = addSupplier(values.name.trim());
@@ -135,7 +140,7 @@ export function PurchaseOrderForm({
     }
     const result = addUnit(newUnitName.trim());
     if (result.success) {
-      form.setValue(`items.${index}.unit`, newUnitName.trim());
+      form.setValue(`items.${index}.unit`, newUnitName.trim(), { shouldValidate: true });
       toast({ title: "Unit Added", description: result.message });
       setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: false }));
       setNewUnitName('');
@@ -241,9 +246,21 @@ export function PurchaseOrderForm({
                     <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
                       <Command>
                         <CommandInput
-                          {...itemNameField}
                           value={itemNameField.value || ''}
-                          onValueChange={(val) => { itemNameField.onChange(val); }}
+                          onValueChange={(val) => {
+                            itemNameField.onChange(val);
+                            const existingItem = inventoryItems.find(i => i.name.toLowerCase() === val.toLowerCase());
+                            if (!existingItem && form.getValues(`items.${index}.itemId`)) {
+                                form.setValue(`items.${index}.itemId`, undefined, { shouldValidate: false });
+                                form.setValue(`items.${index}.itemDescription`, "", { shouldValidate: false });
+                                form.setValue(`items.${index}.itemUnit`, "", { shouldValidate: false });
+                            } else if (existingItem) {
+                                // If an existing item is matched by typing, pre-fill its unit/desc but not ID yet
+                                // ID is set on explicit selection from CommandItem
+                                 if (!form.getValues(`items.${index}.itemUnit`)) form.setValue(`items.${index}.itemUnit`, existingItem.unit || "", { shouldValidate: false });
+                                 if (!form.getValues(`items.${index}.itemDescription`)) form.setValue(`items.${index}.itemDescription`, existingItem.description || "", { shouldValidate: false });
+                            }
+                          }}
                           placeholder="Search item or type new..."
                         />
                         <CommandList>
@@ -254,9 +271,10 @@ export function PurchaseOrderForm({
                                 value={item.name}
                                 key={item.id || item.name}
                                 onSelect={() => {
-                                  form.setValue(`items.${index}.itemName`, item.name);
-                                  form.setValue(`items.${index}.itemId`, !item.isNew && item.id ? item.id : undefined);
-                                  form.setValue(`items.${index}.unit`, item.unit || "");
+                                  form.setValue(`items.${index}.itemName`, item.name, { shouldValidate: true });
+                                  form.setValue(`items.${index}.itemId`, !item.isNew && item.id ? item.id : undefined, { shouldValidate: true });
+                                  form.setValue(`items.${index}.description`, item.description || "", { shouldValidate: true });
+                                  form.setValue(`items.${index}.unit`, item.unit || "", { shouldValidate: true });
                                   setOpenComboboxIndex(null);
                                 }}
                               >

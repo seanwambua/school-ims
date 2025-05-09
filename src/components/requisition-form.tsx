@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -43,7 +42,7 @@ import type { RequisitionFormValues } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { useSettingsStore } from '@/lib/store';
-import { useToast } from '@/hooks/use-toast'; // Added import for useToast
+import { useToast } from '@/hooks/use-toast'; 
 
 const requesterTypes = [
     { value: 'Staff', label: 'Staff Member' },
@@ -74,7 +73,11 @@ export function RequisitionForm({
   });
 
   const selectedRequesterType = form.watch("requesterType");
-  const formItemsWatch = form.watch('items'); // Watch all items for combobox logic
+  const watchedItems = form.watch('items'); 
+  const watchedItemNamesAndUnits = React.useMemo(() => 
+    watchedItems.map(i => `${i.itemName?.toLowerCase()}-${i.itemUnit?.toLowerCase()}`).join(','),
+  [watchedItems]);
+
 
   const [openComboboxIndex, setOpenComboboxIndex] = React.useState<number | null>(null);
   const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState<Record<number, boolean>>({});
@@ -87,23 +90,27 @@ export function RequisitionForm({
     inventoryItems.forEach(item => {
       itemsMap.set(item.name.toLowerCase(), { id: item.id, name: item.name, unit: item.unit, description: item.description, stock: item.quantity, isNew: false });
     });
-    // Also include items already typed in the form, marking them as new if not in inventory
-    formItemsWatch.forEach(formItem => {
+    watchedItems.forEach(formItem => {
       if (formItem.itemName && formItem.itemName.trim() !== "") {
         const lowerCaseName = formItem.itemName.trim().toLowerCase();
         if (!itemsMap.has(lowerCaseName)) {
           itemsMap.set(lowerCaseName, { name: formItem.itemName.trim(), unit: formItem.itemUnit || "", description: formItem.itemDescription || "", isNew: true });
         } else {
-           // If item exists, ensure its details are up-to-date from inventory for display
            const invItem = itemsMap.get(lowerCaseName);
            if (invItem && !invItem.isNew) {
-             itemsMap.set(lowerCaseName, { ...invItem, unit: invItem.unit || formItem.itemUnit, description: invItem.description || formItem.itemDescription });
+             // Ensure inventory item details are preferred, but form can supplement if inventory is missing info
+             const updatedInvItem = {
+               ...invItem,
+               unit: invItem.unit || formItem.itemUnit || "",
+               description: invItem.description || formItem.itemDescription || "",
+             };
+             itemsMap.set(lowerCaseName, updatedInvItem);
            }
         }
       }
     });
     return Array.from(itemsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [inventoryItems, formItemsWatch]);
+  }, [inventoryItems, watchedItemNamesAndUnits]);
 
 
   const handleAddNewUnit = (index: number) => {
@@ -113,7 +120,7 @@ export function RequisitionForm({
     }
     const result = addUnit(newUnitName.trim());
     if (result.success) {
-      form.setValue(`items.${index}.itemUnit`, newUnitName.trim());
+      form.setValue(`items.${index}.itemUnit`, newUnitName.trim(), { shouldValidate: true });
       toast({ title: "Unit Added", description: result.message || `Successfully added unit "${newUnitName.trim()}".` });
       setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: false }));
       setNewUnitName('');
@@ -245,13 +252,14 @@ export function RequisitionForm({
                           value={itemNameField.value || ''}
                           onValueChange={(val) => {
                             itemNameField.onChange(val);
-                            const existing = inventoryItems.find(i => i.name.toLowerCase() === val.toLowerCase());
-                            if (existing) {
-                              form.setValue(`items.${index}.itemId`, existing.id);
-                              form.setValue(`items.${index}.itemDescription`, existing.description || "");
-                              form.setValue(`items.${index}.itemUnit`, existing.unit || "");
-                            } else {
-                              form.setValue(`items.${index}.itemId`, undefined); // Clear itemId if it's a new item
+                            const existingItem = inventoryItems.find(i => i.name.toLowerCase() === val.toLowerCase());
+                            if (!existingItem && form.getValues(`items.${index}.itemId`)) {
+                                form.setValue(`items.${index}.itemId`, undefined, { shouldValidate: false });
+                                form.setValue(`items.${index}.itemDescription`, "", { shouldValidate: false });
+                                form.setValue(`items.${index}.itemUnit`, "", { shouldValidate: false });
+                            } else if (existingItem) {
+                                 if (!form.getValues(`items.${index}.itemUnit`)) form.setValue(`items.${index}.itemUnit`, existingItem.unit || "", { shouldValidate: false });
+                                 if (!form.getValues(`items.${index}.itemDescription`)) form.setValue(`items.${index}.itemDescription`, existingItem.description || "", { shouldValidate: false });
                             }
                           }}
                           placeholder="Search or type new item..."
@@ -264,10 +272,10 @@ export function RequisitionForm({
                                 value={item.name}
                                 key={item.id || item.name}
                                 onSelect={() => {
-                                  form.setValue(`items.${index}.itemName`, item.name);
-                                  form.setValue(`items.${index}.itemId`, !item.isNew && item.id ? item.id : undefined);
-                                  form.setValue(`items.${index}.itemDescription`, item.description || "");
-                                  form.setValue(`items.${index}.itemUnit`, item.unit || "");
+                                  form.setValue(`items.${index}.itemName`, item.name, { shouldValidate: true });
+                                  form.setValue(`items.${index}.itemId`, !item.isNew && item.id ? item.id : undefined, { shouldValidate: true });
+                                  form.setValue(`items.${index}.itemDescription`, item.description || "", { shouldValidate: true });
+                                  form.setValue(`items.${index}.itemUnit`, item.unit || "", { shouldValidate: true });
                                   setOpenComboboxIndex(null);
                                 }}
                               >
@@ -390,6 +398,4 @@ export function RequisitionForm({
 }
 
 // Re-export Dialog components for internal use by AddUnitDialog if needed.
-// It's generally better practice to import them directly where used if they are standard Shadcn dialogs.
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
-
