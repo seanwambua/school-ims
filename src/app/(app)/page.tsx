@@ -1,3 +1,4 @@
+
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button"; 
@@ -198,7 +199,7 @@ const ClientOnlyRecentActivity = () => {
       <h1 className="text-3xl font-bold">Dashboard</h1>
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
-      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
@@ -262,17 +263,17 @@ const ClientOnlyRecentActivity = () => {
       </div>
 
       {/* Quick Actions & Recent Activity - Adjusted grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:gap-6 md:grid-cols-3">
          <Card className="md:col-span-1">
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col space-y-2 pt-2"> 
+            <CardContent className="flex flex-col space-y-2 pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
               <Link href="/requisitions/new" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition
               </Link>
-              <Link href="/fulfillment/new" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>
+              <Link href="/fulfillment" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>
                 <PackageOpen className="mr-2 h-4 w-4" /> Fulfill Item
               </Link>
               <Link href="/inventory" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>
@@ -285,7 +286,7 @@ const ClientOnlyRecentActivity = () => {
                <CardTitle>Recent Activity</CardTitle>
                  <CardDescription>Latest inventory movements and updates.</CardDescription>
             </CardHeader>
-            <CardContent className="pt-2"> 
+            <CardContent className="pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
               <ClientOnlyRecentActivity />
             </CardContent>
          </Card>
@@ -297,7 +298,7 @@ const ClientOnlyRecentActivity = () => {
              <CardTitle>Fulfillment History</CardTitle>
              <CardDescription>Overview of item fulfillment over selected periods.</CardDescription>
           </CardHeader>
-          <CardContent className="p-6"> {/* Standardized padding */}
+          <CardContent className="p-4 sm:p-6"> {/* Standardized padding */}
             {isClient ? (
               Object.values(fulfillmentData).some(arr => arr.length > 0) || fulfillments.length > 0 ? (
                  <FulfillmentHistoryChart data={fulfillmentData} />
