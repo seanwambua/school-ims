@@ -91,35 +91,17 @@ export function PurchaseOrderForm({
     name: "items",
   });
 
-  const watchedItems = form.watch('items');
-  const watchedItemNamesAndUnits = React.useMemo(() => 
-    watchedItems.map(i => `${i.itemName?.toLowerCase()}-${i.unit?.toLowerCase()}`).join(','),
-  [watchedItems]);
-
-
   const comboboxItems = React.useMemo(() => {
-    const itemsMap = new Map<string, { id?: string; name: string; unit?: string; description?: string; stock?: number; isNew?: boolean }>();
-    inventoryItems.forEach(item => {
-      itemsMap.set(item.name.toLowerCase(), { id: item.id, name: item.name, unit: item.unit, description: item.description, stock: item.quantity, isNew: false });
-    });
-    watchedItems.forEach(poItem => {
-      if (poItem.itemName && poItem.itemName.trim() !== "") {
-        const lowerCaseName = poItem.itemName.trim().toLowerCase();
-        if (!itemsMap.has(lowerCaseName)) {
-          itemsMap.set(lowerCaseName, { name: poItem.itemName.trim(), unit: poItem.unit || "", description: poItem.description || "", isNew: true });
-        } else {
-           const existingMapItem = itemsMap.get(lowerCaseName);
-           if (existingMapItem && poItem.unit && !existingMapItem.unit) { 
-               existingMapItem.unit = poItem.unit;
-           }
-           if (existingMapItem && poItem.description && !existingMapItem.description) {
-              existingMapItem.description = poItem.description;
-           }
-        }
-      }
-    });
-    return Array.from(itemsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [inventoryItems, watchedItemNamesAndUnits]);
+    return inventoryItems.map(item => ({
+      id: item.id,
+      name: item.name,
+      unit: item.unit,
+      description: item.description,
+      stock: item.quantity,
+      isNew: false, // All items in this list are from inventory
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [inventoryItems]);
+
 
   const handleAddNewSupplierSubmit = (values: NewSupplierFormValues) => {
     const result = addSupplier(values.name.trim());
@@ -247,41 +229,38 @@ export function PurchaseOrderForm({
                       <Command>
                         <CommandInput
                           value={itemNameField.value || ''}
-                          onValueChange={(val) => {
-                            itemNameField.onChange(val);
-                            const existingItem = inventoryItems.find(i => i.name.toLowerCase() === val.toLowerCase());
-                            if (!existingItem && form.getValues(`items.${index}.itemId`)) {
+                          onValueChange={(currentInputValue) => {
+                            itemNameField.onChange(currentInputValue);
+                            const currentItemId = form.getValues(`items.${index}.itemId`);
+                            if (currentItemId) {
+                              const inventoryItemWithThisId = inventoryItems.find(invItem => invItem.id === currentItemId);
+                              if (inventoryItemWithThisId && inventoryItemWithThisId.name.toLowerCase() !== currentInputValue.toLowerCase()) {
                                 form.setValue(`items.${index}.itemId`, undefined, { shouldValidate: false });
-                                form.setValue(`items.${index}.itemDescription`, "", { shouldValidate: false });
-                                form.setValue(`items.${index}.itemUnit`, "", { shouldValidate: false });
-                            } else if (existingItem) {
-                                // If an existing item is matched by typing, pre-fill its unit/desc but not ID yet
-                                // ID is set on explicit selection from CommandItem
-                                 if (!form.getValues(`items.${index}.itemUnit`)) form.setValue(`items.${index}.itemUnit`, existingItem.unit || "", { shouldValidate: false });
-                                 if (!form.getValues(`items.${index}.itemDescription`)) form.setValue(`items.${index}.itemDescription`, existingItem.description || "", { shouldValidate: false });
+                                form.setValue(`items.${index}.description`, '', { shouldValidate: false });
+                                form.setValue(`items.${index}.unit`, '', { shouldValidate: false });
+                              }
                             }
                           }}
                           placeholder="Search item or type new..."
                         />
                         <CommandList>
-                          <CommandEmpty>No item found. Type to add as new.</CommandEmpty>
+                          <CommandEmpty>No inventory item found. Type the full name to add as a new item.</CommandEmpty>
                           <CommandGroup>
                             {comboboxItems.map((item) => (
                               <CommandItem
                                 value={item.name}
-                                key={item.id || item.name}
+                                key={item.id} 
                                 onSelect={() => {
                                   form.setValue(`items.${index}.itemName`, item.name, { shouldValidate: true });
-                                  form.setValue(`items.${index}.itemId`, !item.isNew && item.id ? item.id : undefined, { shouldValidate: true });
+                                  form.setValue(`items.${index}.itemId`, item.id, { shouldValidate: true });
                                   form.setValue(`items.${index}.description`, item.description || "", { shouldValidate: true });
                                   form.setValue(`items.${index}.unit`, item.unit || "", { shouldValidate: true });
                                   setOpenComboboxIndex(null);
                                 }}
                               >
-                                <Check className={cn("mr-2 h-4 w-4", (form.getValues(`items.${index}.itemId`) === item.id && item.id) || (form.getValues(`items.${index}.itemName`) === item.name) ? "opacity-100" : "opacity-0")} />
+                                <Check className={cn("mr-2 h-4 w-4", form.getValues(`items.${index}.itemId`) === item.id ? "opacity-100" : "opacity-0")} />
                                 {item.name} {item.unit ? `(${item.unit})` : ''}
                                 {item.stock !== undefined ? ` - Stock: ${item.stock}` : ''}
-                                {item.isNew && <Badge variant="outline" className="ml-2">New</Badge>}
                               </CommandItem>
                             ))}
                           </CommandGroup>
@@ -312,7 +291,7 @@ export function PurchaseOrderForm({
                   {index === 0 && <FormLabel className="sm:hidden md:block">Unit *</FormLabel>}
                   <Select
                     onValueChange={(value) => {
-                      if (value === "__ADD_NEW_UNIT__") {
+                      if (value === "__ADD_NEW_UNIT_PO_FORM__") {
                         setNewUnitName('');
                         setUnitErrorMessage('');
                         setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: true }));
@@ -325,8 +304,8 @@ export function PurchaseOrderForm({
                     <FormControl><SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger></FormControl>
                     <SelectContent position="popper">
                       <SelectGroup>{units.map((unit) => (<SelectItem key={unit} value={unit}>{unit}</SelectItem>))}</SelectGroup>
-                      <SelectGroup><SelectItem value="__ADD_NEW_UNIT__" className="font-semibold text-primary">+ Add New Unit</SelectItem></SelectGroup>
-                      {units.length === 0 && !form.getValues(`items.${index}.itemId`) && (<SelectItem value="NO_UNITS_PLACEHOLDER_PO_FORM" disabled>No units - add one</SelectItem>)}
+                      <SelectGroup><SelectItem value="__ADD_NEW_UNIT_PO_FORM__" className="font-semibold text-primary">+ Add New Unit</SelectItem></SelectGroup>
+                      {units.length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_PO_FORM_ITEM" disabled>No units - add one</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -360,10 +339,12 @@ export function PurchaseOrderForm({
       <SubDialog open={isAddSupplierDialogOpen} onOpenChange={setIsAddSupplierDialogOpen}>
         <SubDialogContent className="sm:max-w-[425px]">
           <SubDialogHeader><SubDialogTitle>Add New Supplier</SubDialogTitle><SubDialogDescription>Enter the name for the new supplier.</SubDialogDescription></SubDialogHeader>
-          <form onSubmit={newSupplierForm.handleSubmit(handleAddNewSupplierSubmit)} className="grid gap-4 py-4">
-            <FormField control={newSupplierForm.control} name="name" render={({ field }) => (<FormItem><FormLabel htmlFor="new-supplier-name-po-form" className="sr-only">Supplier Name</FormLabel><FormControl><Input id="new-supplier-name-po-form" placeholder="e.g., Stationery World Inc." {...field} /></FormControl><FormMessage /></FormItem>)} />
-            <SubDialogFooter><SubDialogClose asChild><Button type="button" variant="outline">Cancel</Button></SubDialogClose><Button type="submit" disabled={newSupplierForm.formState.isSubmitting}>{newSupplierForm.formState.isSubmitting ? "Adding..." : "Add Supplier"}</Button></SubDialogFooter>
-          </form>
+          <Form {...newSupplierForm}>
+            <form onSubmit={newSupplierForm.handleSubmit(handleAddNewSupplierSubmit)} className="grid gap-4 py-4">
+              <FormField control={newSupplierForm.control} name="name" render={({ field }) => (<FormItem><FormLabel htmlFor="new-supplier-name-po-form" className="sr-only">Supplier Name</FormLabel><FormControl><Input id="new-supplier-name-po-form" placeholder="e.g., Stationery World Inc." {...field} /></FormControl><FormMessage /></FormItem>)} />
+              <SubDialogFooter><SubDialogClose asChild><Button type="button" variant="outline">Cancel</Button></SubDialogClose><Button type="submit" disabled={newSupplierForm.formState.isSubmitting}>{newSupplierForm.formState.isSubmitting ? "Adding..." : "Add Supplier"}</Button></SubDialogFooter>
+            </form>
+          </Form>
         </SubDialogContent>
       </SubDialog>
 
