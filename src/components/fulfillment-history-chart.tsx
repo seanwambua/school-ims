@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -59,9 +58,9 @@ export function FulfillmentHistoryChart({ data }: FulfillmentHistoryChartProps) 
       </TabsList>
 
       <TabsContent value={activePeriod}>
-         <ChartContainer config={chartConfig} className="h-[250px] sm:h-[300px] w-full">
+         <ChartContainer config={chartConfig} className="h-[250px] sm:h-[300px] md:h-[350px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                  <BarChart accessibilityLayer data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}> 
+                  <BarChart accessibilityLayer data={chartData} margin={{ top: 5, right: 20, left: 5, bottom: 5 }}> 
                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
                      <XAxis
                         dataKey="period"
@@ -79,6 +78,7 @@ export function FulfillmentHistoryChart({ data }: FulfillmentHistoryChartProps) 
                         cursor={false}
                         content={<ChartTooltipContent indicator="dot" />}
                      />
+                     <Legend />
                      <Bar dataKey="issues" fill="var(--color-issues)" radius={4} />
                   </BarChart>
               </ResponsiveContainer>

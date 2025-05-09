@@ -1,5 +1,3 @@
-
-
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button"; 
@@ -299,7 +297,7 @@ const ClientOnlyRecentActivity = () => {
              <CardTitle>Fulfillment History</CardTitle>
              <CardDescription>Overview of item fulfillment over selected periods.</CardDescription>
           </CardHeader>
-          <CardContent className="pl-2 pr-2 sm:pr-4 md:pr-6 pt-2"> 
+          <CardContent className="p-6"> {/* Standardized padding */}
             {isClient ? (
               Object.values(fulfillmentData).some(arr => arr.length > 0) || fulfillments.length > 0 ? (
                  <FulfillmentHistoryChart data={fulfillmentData} />
@@ -307,12 +305,11 @@ const ClientOnlyRecentActivity = () => {
                 <p className="text-center text-muted-foreground py-10">No fulfillment data available to display chart.</p>
               )
             ) : (
-              <Skeleton className="h-[250px] sm:h-[300px] w-full" />
+              <Skeleton className="h-[250px] sm:h-[300px] md:h-[350px] w-full" />
             )}
           </CardContent>
        </Card>
     </div>
   );
 }
-
 
