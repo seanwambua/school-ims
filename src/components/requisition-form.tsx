@@ -43,6 +43,7 @@ import type { RequisitionFormValues } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { useSettingsStore } from '@/lib/store';
+import { useToast } from '@/hooks/use-toast'; // Added import for useToast
 
 const requesterTypes = [
     { value: 'Staff', label: 'Staff Member' },
@@ -65,7 +66,7 @@ export function RequisitionForm({
   isEditing = false,
 }: RequisitionFormProps) {
   const { units, addUnit } = useSettingsStore();
-  const { toast } = useToast(); // Assuming useToast is available
+  const { toast } = useToast(); 
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -113,12 +114,13 @@ export function RequisitionForm({
     const result = addUnit(newUnitName.trim());
     if (result.success) {
       form.setValue(`items.${index}.itemUnit`, newUnitName.trim());
-      // toast({ title: "Unit Added", description: result.message });
+      toast({ title: "Unit Added", description: result.message || `Successfully added unit "${newUnitName.trim()}".` });
       setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: false }));
       setNewUnitName('');
       setUnitErrorMessage('');
     } else {
       setUnitErrorMessage(result.message || 'Failed to add unit.');
+      toast({ title: "Error Adding Unit", description: result.message || 'Failed to add unit.', variant: "destructive" });
     }
   };
 
@@ -390,3 +392,4 @@ export function RequisitionForm({
 // Re-export Dialog components for internal use by AddUnitDialog if needed.
 // It's generally better practice to import them directly where used if they are standard Shadcn dialogs.
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
+
