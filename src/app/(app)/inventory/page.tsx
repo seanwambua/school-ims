@@ -351,8 +351,14 @@ export default function InventoryPage() {
       Description: item.description || '',
       'Last Updated': item.lastUpdated.toISOString().split('T')[0], // Format date as YYYY-MM-DD
     }));
-    exportDataToCSV(dataToExport, "inventory_export.csv");
-    logAuditEvent('EXPORT_INVENTORY_CSV', `Exported ${items.length} items to CSV.`, 'success');
+    
+    const now = new Date();
+    const dateString = now.toISOString().split('T')[0]; // YYYY-MM-DD
+    const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-'); // HH-MM-SS
+    const filename = `inventory_export_${dateString}_${timeString}.csv`;
+
+    exportDataToCSV(dataToExport, filename);
+    logAuditEvent('EXPORT_INVENTORY_CSV', `Exported ${items.length} items to CSV. Filename: ${filename}`, 'success');
     toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
   };
 
