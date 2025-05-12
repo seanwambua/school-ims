@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore } from '@/lib/store';
+import { useInventoryStore, useUIDialogStore } from '@/lib/store'; // Added useUIDialogStore
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -36,17 +36,19 @@ import {
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
+import { logAuditEvent } from '@/lib/audit-logger';
 
 
 interface InventoryItemsTableProps {
   items: Item[];
-  onEditItem: (itemId: string) => void;
+  // onEditItem: (itemId: string) => void; // Replaced by UI store interaction
   selectedItems: string[];
   onSelectedItemsChange: (selectedIds: string[]) => void;
 }
 
-export default function InventoryItemsTable({ items, onEditItem, selectedItems, onSelectedItemsChange }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
+  const { openEditItemDialog } = useUIDialogStore(); // Get dialog opener from UI store
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
@@ -60,19 +62,37 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
   const itemAboutToBeDeleted = itemToDeleteId ? getItemById(itemToDeleteId) : null;
 
   const handleDeleteConfirmation = (itemId: string) => {
-    setItemToDeleteId(itemId);
-    setIsDeleteItemAlertDialogOpen(true);
+    const item = getItemById(itemId);
+    if (item) {
+        logAuditEvent('DELETE_ITEM_INITIATED', `User initiated delete for item "${item.name}" (ID: ${itemId})`, 'pending');
+        setItemToDeleteId(itemId);
+        setIsDeleteItemAlertDialogOpen(true);
+    }
   };
 
   const executeDeleteItem = () => {
     if (itemAboutToBeDeleted) {
+      const oldItemValue = { ...itemAboutToBeDeleted };
       deleteItem(itemAboutToBeDeleted.id);
+      logAuditEvent('DELETE_ITEM', `Deleted item "${oldItemValue.name}" (ID: ${oldItemValue.id})`, 'success', undefined, oldItemValue.id, oldItemValue);
       toast({
         title: "Item Deleted",
-        description: `"${itemAboutToBeDeleted.name}" has been removed from inventory.`,
+        description: `"${oldItemValue.name}" has been removed from inventory.`,
       });
       setIsDeleteItemAlertDialogOpen(false);
       setItemToDeleteId(null);
+      // If the deleted item was selected, remove it from selection
+      if (selectedItems.includes(oldItemValue.id)) {
+        onSelectedItemsChange(selectedItems.filter(id => id !== oldItemValue.id));
+      }
+    }
+  };
+
+  const handleEditItemInternal = (itemId: string) => {
+    const item = getItemById(itemId);
+    if (item) {
+        logAuditEvent('EDIT_ITEM_INITIATED', `User initiated edit for item "${item.name}" (ID: ${itemId})`, 'pending');
+        openEditItemDialog(itemId);
     }
   };
 
@@ -96,10 +116,12 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
   const isSelectAllChecked = selectedItems.length === items.length && items.length > 0;
 
   let selectAllCheckedState: boolean | 'indeterminate' = false;
-  if (isSelectAllIndeterminate) {
-    selectAllCheckedState = 'indeterminate';
-  } else if (isSelectAllChecked) {
-    selectAllCheckedState = true;
+  if (isClient){ // Ensure this logic only runs client-side
+    if (isSelectAllIndeterminate) {
+        selectAllCheckedState = 'indeterminate';
+    } else if (isSelectAllChecked) {
+        selectAllCheckedState = true;
+    }
   }
 
 
@@ -114,12 +136,14 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
                     checked={selectAllCheckedState}
                     onCheckedChange={(checked) => handleSelectAll(Boolean(checked))}
                     aria-label="Select all items on this page"
+                    disabled={!isClient || items.length === 0} 
                   />
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden md:table-cell">Category</TableHead>
                 <TableHead className="text-right md:text-left">Qty</TableHead>
                 <TableHead className="hidden sm:table-cell">Unit</TableHead>
+                <TableHead className="hidden lg:table-cell">Supplier</TableHead>
                 <TableHead className="hidden lg:table-cell">Location</TableHead>
                 <TableHead className="hidden xl:table-cell">Reorder Pt.</TableHead>
                 <TableHead className="hidden lg:table-cell">Updated</TableHead>
@@ -128,16 +152,17 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!isClient ? ( 
+              {!isClient && items.length === 0 ? ( 
                 Array(5).fill(null).map((_, index) => (
                   <TableRow key={`skeleton-item-${index}`}>
-                    <TableCell padding="checkbox"> {/*Ensured padding prop matches actual cell */}
+                    <TableCell padding="checkbox">
                       <Skeleton className="h-5 w-5 rounded" />
                     </TableCell>
                     <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
                     <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell>
                     <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell>
                     <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell>
+                    <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell> 
                     <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
                     <TableCell className="hidden xl:table-cell"><Skeleton className="h-5 w-12 rounded" /></TableCell>
                     <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
@@ -145,7 +170,7 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
                     <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                   </TableRow>
                 ))
-              ) : items.length > 0 ? (
+              ) : isClient && items.length > 0 ? (
                 items.map((item) => (
                   <TableRow key={item.id} data-state={selectedItems.includes(item.id) ? "selected" : ""}>
                     <TableCell padding="checkbox">
@@ -159,6 +184,7 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
                     <TableCell className="hidden md:table-cell">{item.category}</TableCell>
                     <TableCell className="text-right md:text-left">{item.quantity}</TableCell>
                     <TableCell className="hidden sm:table-cell">{item.unit}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{item.supplier ?? 'N/A'}</TableCell>
                     <TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell>
                     <TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell>
                     <TableCell className="hidden lg:table-cell">
@@ -168,7 +194,7 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
                       {item.quantity <= item.reorderPoint ? (
                         <Badge variant="destructive" className="whitespace-nowrap">Low Stock</Badge>
                       ) : (
-                        <Badge variant="secondary" className="whitespace-nowrap">In Stock</Badge>
+                        <Badge variant="success" className="whitespace-nowrap">In Stock</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
@@ -181,7 +207,7 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                           <DropdownMenuItem onClick={() => onEditItem(item.id)}>
+                           <DropdownMenuItem onClick={() => handleEditItemInternal(item.id)}>
                               <FileEdit className="mr-2 h-4 w-4" />
                               Edit
                            </DropdownMenuItem>
@@ -197,10 +223,10 @@ export default function InventoryItemsTable({ items, onEditItem, selectedItems, 
                     </TableCell>
                   </TableRow>
                 ))
-              ) : (
+              ) : ( // This will only show if isClient is true AND items.length is 0
                 <TableRow>
-                  <TableCell colSpan={10} className="h-24 text-center">
-                    No inventory items found.
+                  <TableCell colSpan={11} className="h-24 text-center"> 
+                    No inventory items found. Add one to get started.
                   </TableCell>
                 </TableRow>
               )}

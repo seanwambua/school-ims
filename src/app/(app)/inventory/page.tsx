@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload } from "lucide-react"; // Added Upload icon
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -40,7 +40,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
@@ -67,7 +66,7 @@ export default function InventoryPage() {
     isEditItemDialogOpen, editingItemId, openEditItemDialog, closeEditItemDialog,
     isAddLocationDialogOpen, openAddLocationDialog, closeAddLocationDialog,
     isEditLocationDialogOpen, editingLocationId, openEditLocationDialog, closeEditLocationDialog,
-    isInventoryImportDialogOpen, openInventoryImportDialog, closeInventoryImportDialog, // Added import dialog state
+    isInventoryImportDialogOpen, openInventoryImportDialog, closeInventoryImportDialog,
   } = useUIDialogStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -351,29 +350,27 @@ export default function InventoryPage() {
   return (
     <div className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold">Inventory</h1>
+        <h1 className="text-3xl font-bold">Inventory Management</h1>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {selectedItemIds.length > 0 && (
             <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full sm:w-auto">
-              <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
+              <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length}) Item(s)
             </Button>
           )}
           <Button onClick={openInventoryImportDialog} variant="outline" className="w-full sm:w-auto">
             <Upload className="mr-2 h-4 w-4" /> Import Items
           </Button>
           <Dialog open={isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddItemDialog() : closeAddItemDialog()}>
-              <DialogTrigger asChild>
-                  <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
-                      <PlusCircle className="mr-2 h-4 w-4" /> Add Item
-                  </Button>
-              </DialogTrigger>
+              <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
+                  <PlusCircle className="mr-2 h-4 w-4" /> Add Item
+              </Button>
               <DialogContent className="sm:max-w-2xl">
                   <DialogHeader>
                       <DialogTitle>Add New Inventory Item</DialogTitle>
                       <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
                   </DialogHeader>
                   <Form {...addItemForm}>
-                      <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
+                      <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0"> {/* Removed space-y-6 for ItemForm internal padding */}
                           <ItemForm
                               form={addItemForm}
                               categories={categories}
@@ -383,7 +380,7 @@ export default function InventoryPage() {
                               addUnit={addUnit}
                               isEditing={false}
                           />
-                          <DialogFooter className="pt-6">
+                          <DialogFooter className="pt-6"> {/* Added pt-6 for spacing */}
                               <DialogClose asChild>
                                   <Button type="button" variant="outline">Cancel</Button>
                               </DialogClose>
@@ -401,12 +398,11 @@ export default function InventoryPage() {
       <Card>
         <CardHeader>
             <CardTitle>Current Stock</CardTitle>
-            <CardDescription>List of all items currently in stock.</CardDescription>
+            <CardDescription>Overview of all items currently in your inventory.</CardDescription>
         </CardHeader>
         <CardContent>
             <InventoryItemsTable 
               items={currentItems} 
-              onEditItem={handleOpenEditItemDialogInternal} 
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
             />
@@ -439,7 +435,7 @@ export default function InventoryPage() {
                     </div>
                 )
             ) : (
-                items.length > 0 && ( // Show skeleton only if there are items to be loaded
+                items.length > 0 && ( 
                     <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                         <Skeleton className="h-5 w-20 rounded-md" />
                         <div className="flex space-x-2">
@@ -454,22 +450,20 @@ export default function InventoryPage() {
 
        <Card>
             <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
-                 <div>
+                 <div className="flex-grow">
                     <CardTitle>Storage Locations</CardTitle>
-                    <CardDescription>Manage where items are stored.</CardDescription>
+                    <CardDescription>Manage where your inventory items are stored.</CardDescription>
                  </div>
-                 <div className="flex gap-2 w-full sm:w-auto">
+                 <div className="flex gap-2 w-full sm:w-auto pt-2 sm:pt-0">
                     {selectedLocationIds.length > 0 && (
                         <Button variant="destructive" size="sm" onClick={() => setIsBatchDeleteLocationDialogOpen(true)} className="w-full sm:w-auto">
-                            <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length})
+                            <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
                         </Button>
                     )}
                     <Dialog open={isAddLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddLocationDialog() : closeAddLocationDialog()}>
-                        <DialogTrigger asChild>
-                            <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal}>
-                                <PlusCircle className="mr-2 h-4 w-4" /> Add Location
-                            </Button>
-                        </DialogTrigger>
+                        <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal}>
+                            <PlusCircle className="mr-2 h-4 w-4" /> Add Location
+                        </Button>
                         <DialogContent className="sm:max-w-[425px]">
                             <DialogHeader>
                             <DialogTitle>Add New Location</DialogTitle>
@@ -537,7 +531,17 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {isClient && locations.length > 0 ? (
+                         {!isClient && locations.length === 0 ? (
+                            Array(3).fill(null).map((_,index) => (
+                              <TableRow key={`skel-loc-${index}`}>
+                                <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
+                                <TableCell><Skeleton className="h-5 w-32 rounded-md"/></TableCell>
+                                <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-48 rounded-md"/></TableCell>
+                                <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
+                              </TableRow>
+                            ))
+                         
+                         ) : isClient && locations.length > 0 ? (
                             locations.map((location) => (
                                 <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : ""}>
                                     <TableCell padding="checkbox">
@@ -575,21 +579,12 @@ export default function InventoryPage() {
                                     </TableCell>
                                 </TableRow>
                             ))
-                         ) : isClient && locations.length === 0 ? (
+                         ) : ( // isClient && locations.length === 0
                             <TableRow>
                                  <TableCell colSpan={4} className="h-24 text-center">
                                     No storage locations defined. Add one to get started.
                                  </TableCell>
                             </TableRow>
-                         ) : (
-                            Array(3).fill(null).map((_,index) => (
-                              <TableRow key={`skel-loc-${index}`}>
-                                <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
-                                <TableCell><Skeleton className="h-5 w-32 rounded-md"/></TableCell>
-                                <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-48 rounded-md"/></TableCell>
-                                <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
-                              </TableRow>
-                            ))
                          )}
                      </TableBody>
                  </Table>
@@ -604,7 +599,7 @@ export default function InventoryPage() {
                 </DialogHeader>
                 {itemToEdit ? (
                     <Form {...editItemForm}>
-                        <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
+                        <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0"> {/* Removed space-y-6 */}
                             <ItemForm
                                 form={editItemForm}
                                 categories={categories}
@@ -614,7 +609,7 @@ export default function InventoryPage() {
                                 addUnit={addUnit}
                                 isEditing={true}
                             />
-                            <DialogFooter className="pt-6">
+                            <DialogFooter className="pt-6"> {/* Added pt-6 */}
                                 <DialogClose asChild>
                                     <Button type="button" variant="outline">Cancel</Button>
                                 </DialogClose>
@@ -726,7 +721,7 @@ export default function InventoryPage() {
                 <AlertDialogTitle>Delete Selected Locations?</AlertDialogTitle>
                 <AlertDialogDescription>
                     Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
-                    Items assigned to these locations will need to be updated.
+                    Locations with items assigned cannot be deleted.
                 </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
