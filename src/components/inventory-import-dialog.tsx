@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -34,8 +35,6 @@ interface InventoryImportDialogProps {
 
 type ParsedItem = Partial<ItemFormValues> & { _originalRow?: any; _importErrors?: string[]; _rowIndex?: number };
 
-// Define expected headers (from user file) and their corresponding ItemFormValues keys (application fields)
-// This is used for initial auto-mapping suggestions.
 const DEFAULT_HEADER_MAPPING_SUGGESTIONS: Record<string, keyof ItemFormValues> = {
   'Name': 'name',
   'Item Name': 'name',
@@ -45,11 +44,16 @@ const DEFAULT_HEADER_MAPPING_SUGGESTIONS: Record<string, keyof ItemFormValues> =
   'Quantity': 'quantity',
   'Qty': 'quantity',
   'Stock': 'quantity',
+  'Current Stock': 'quantity',
+  'Items In Stock': 'quantity',
   'Unit': 'unit',
   'Measurement': 'unit',
   'Reorder Point': 'reorderPoint',
   'Min Stock': 'reorderPoint',
+  'Restock Number': 'reorderPoint',
+  'Minimum Stock Level': 'reorderPoint',
   'Description': 'description',
+  'Item Description': 'description',
   'Details': 'description',
   'Location': 'location',
   'Storage Location': 'location',
@@ -57,14 +61,13 @@ const DEFAULT_HEADER_MAPPING_SUGGESTIONS: Record<string, keyof ItemFormValues> =
   'Vendor': 'supplier',
 };
 
-// Define the application fields that the user needs to map.
 const MAPPABLE_APP_FIELDS: Array<{ key: keyof ItemFormValues; label: string; required: boolean; description?: string }> = [
     { key: 'name', label: 'Item Name', required: true, description: "The primary name of the inventory item." },
+    { key: 'description', label: 'Item Description', required: false, description: "Optional: A brief description of the item." },
     { key: 'category', label: 'Category', required: true, description: "The category the item belongs to (e.g., Stationery, Electronics)." },
-    { key: 'quantity', label: 'Quantity', required: true, description: "The current stock quantity (must be a whole number)." },
+    { key: 'quantity', label: 'Quantity (Items In Stock)', required: true, description: "The current stock quantity (must be a whole number)." },
     { key: 'unit', label: 'Unit', required: true, description: "The unit of measurement (e.g., pcs, box, kg)." },
-    { key: 'reorderPoint', label: 'Reorder Point', required: true, description: "The minimum stock level before reordering (must be a whole number)." },
-    { key: 'description', label: 'Description', required: false, description: "Optional: A brief description of the item." },
+    { key: 'reorderPoint', label: 'Reorder Point (Restock Number)', required: true, description: "The minimum stock level before reordering (must be a whole number)." },
     { key: 'location', label: 'Location', required: false, description: "Optional: The storage location of the item." },
     { key: 'supplier', label: 'Supplier', required: false, description: "Optional: The supplier of the item." },
 ];
@@ -114,7 +117,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    resetState(); // Reset everything when a new file is selected
+    resetState(); 
     if (event.target.files && event.target.files[0]) {
       const selectedFile = event.target.files[0];
       setFile(selectedFile);
@@ -175,13 +178,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         setRawParsedRows(data);
         setFileHeaders(headersFromFile);
         
-        // Attempt auto-mapping
         const newMappings = { ...initialUserColumnMappings };
         MAPPABLE_APP_FIELDS.forEach(appField => {
             const foundHeader = headersFromFile.find(hFileHeader => 
-                DEFAULT_HEADER_MAPPING_SUGGESTIONS[hFileHeader.trim()] === appField.key || // Check against suggested map
-                hFileHeader.trim().toLowerCase() === appField.label.toLowerCase() || // Direct match with label
-                hFileHeader.trim().toLowerCase() === appField.key.toLowerCase() // Direct match with key
+                DEFAULT_HEADER_MAPPING_SUGGESTIONS[hFileHeader.trim()] === appField.key || 
+                hFileHeader.trim().toLowerCase() === appField.label.toLowerCase() || 
+                hFileHeader.trim().toLowerCase() === appField.key.toLowerCase()
             );
             if (foundHeader) {
                 newMappings[appField.key] = foundHeader;
@@ -216,9 +218,8 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       toast({title: "Mapping Incomplete", description: "Please map all required fields.", variant: "destructive"});
       return;
     }
-    setMappingErrors([]); // Clear previous errors
+    setMappingErrors([]); 
 
-    // Process data using the confirmed mappings
     const dataForPreview: ParsedItem[] = rawParsedRows.map((row, rowIndex) => {
       const mappedRow: ParsedItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex };
       MAPPABLE_APP_FIELDS.forEach(appField => {
@@ -229,18 +230,17 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             const numValue = Number(value);
             if (isNaN(numValue) || numValue < 0) {
               mappedRow._importErrors?.push(`${appField.label} ('${value}') must be a non-negative number.`);
-              value = appField.key === 'reorderPoint' ? 0 : 0; // default for reorderPoint can be 0
+              value = appField.key === 'reorderPoint' ? 0 : 0; 
             } else {
               value = Math.floor(numValue);
             }
           } else if (value === null || value === undefined) {
             value = "";
           } else {
-            value = String(value).trim(); // Trim string values
+            value = String(value).trim(); 
           }
           (mappedRow as any)[appField.key] = value;
         } else if (appField.required) {
-            // This case should ideally be caught by mapping validation, but as a fallback
             mappedRow._importErrors?.push(`Missing value for required field: ${appField.label}.`);
         }
       });
@@ -261,10 +261,10 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     let successCount = 0;
     let errorCount = 0;
     const importedItemNames: string[] = [];
-    const finalDataForImport = [...previewData]; // Work on a copy
+    const finalDataForImport = [...previewData]; 
 
     finalDataForImport.forEach((itemData, index) => {
-      const importErrors: string[] = [...(itemData._importErrors || [])]; // Preserve initial mapping/coercion errors
+      const importErrors: string[] = [...(itemData._importErrors || [])]; 
       const finalItemForValidation: Partial<ItemFormValues> = { ...itemData };
       delete finalItemForValidation._originalRow;
       delete finalItemForValidation._importErrors;
@@ -299,7 +299,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         addItemToStore(validatedData);
         successCount++;
         importedItemNames.push(validatedData.name);
-        finalDataForImport[index]._importErrors = []; // Clear errors on success for this item
+        finalDataForImport[index]._importErrors = []; 
       } catch (e: any) {
         errorCount++;
         importErrors.push(`Failed to add: ${e.message}`);
@@ -308,7 +308,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       }
     });
     
-    setPreviewData(finalDataForImport); // Update preview data with any new errors
+    setPreviewData(finalDataForImport); 
     setIsLoading(false);
 
     if (successCount > 0) {
@@ -337,9 +337,9 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     <Dialog open={isOpen} onOpenChange={(open) => {if(!open) onCloseDialog()}}>
       <DialogContent className="sm:max-w-3xl md:max-w-4xl lg:max-w-6xl max-h-[90vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>Import Inventory Items</DialogTitle>
+          <DialogTitle>Import Inventory Data</DialogTitle>
           <DialogDescription>
-            Upload a CSV or Excel file. Map your file columns to the application fields, then review and confirm the import.
+            Upload a CSV or Excel file with your inventory data. Map your file columns to the application fields, then review and confirm the import.
           </DialogDescription>
         </DialogHeader>
 
@@ -464,9 +464,11 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           <DialogClose asChild>
             <Button type="button" variant="outline" onClick={onCloseDialog}>Cancel</Button>
           </DialogClose>
-          {/* Main action buttons are now part of their respective steps */}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+
+
+    
