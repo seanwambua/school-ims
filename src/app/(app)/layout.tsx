@@ -15,15 +15,13 @@ export default function AppLayout({ children }: AppLayoutProps) {
         <SiteHeader />
         <div className="flex flex-1"> {/* Flex container for sidebar and main content */}
           <VerticalNav /> {/* Sidebar and its placeholder space */}
-          {/* Main content area: takes remaining space, responsive padding, vertical scroll */}
+          {/* Main content area: takes remaining space, responsive padding. It does not scroll itself. */}
           <main className={cn(
             "flex flex-1 flex-col", // main takes up remaining space and arranges its children vertically
-            "overflow-y-auto",      // content within main can scroll vertically
             "min-w-0"               // Allows main to shrink if content is narrower, important in flex layouts
-                                    // Replaces min-w-80 to be more flexible.
           )}>
-            {/* This inner div applies consistent padding to all page content and allows content to grow */}
-            <div className="w-full flex-grow p-4 sm:p-6 lg:p-8"> 
+            {/* This inner div applies consistent padding and allows its content to scroll if it overflows */}
+            <div className="w-full flex-grow p-4 sm:p-6 lg:p-8 overflow-y-auto"> 
               {children}
             </div>
           </main>
@@ -32,3 +30,4 @@ export default function AppLayout({ children }: AppLayoutProps) {
     </SidebarProvider>
   );
 }
+
