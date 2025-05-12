@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -60,6 +59,12 @@ import { useRouter as useNextRouter } from 'next/navigation';
 
 
 const ITEMS_PER_PAGE = 10;
+const defaultRequisitionFormValues: RequisitionFormValues = {
+  requesterType: "",
+  requesterId: "",
+  reason: "",
+  items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
+};
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
@@ -90,41 +95,41 @@ export default function RequisitionsPage() {
 
     const addRequisitionForm = useForm<RequisitionFormValues>({
         resolver: zodResolver(requisitionFormSchema),
-        defaultValues: {
-          requesterType: "",
-          requesterId: "",
-          reason: "",
-          items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
-        },
+        defaultValues: defaultRequisitionFormValues,
     });
 
     const editRequisitionForm = useForm<RequisitionFormValues>({
         resolver: zodResolver(requisitionFormSchema),
+         defaultValues: defaultRequisitionFormValues,
     });
 
-    const requisitionToEdit = editingRequisitionId ? getRequisitionById(editingRequisitionId) : null;
 
     React.useEffect(() => {
       setIsClient(true);
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
     
-    React.useEffect(() => {
-        if (requisitionToEdit && isEditRequisitionDialogOpen) {
-            editRequisitionForm.reset({
-                requesterType: requisitionToEdit.requestedBy.type,
-                requesterId: requisitionToEdit.requestedBy.id,
-                reason: requisitionToEdit.reason || "",
-                items: requisitionToEdit.items.map(item => ({
-                    itemId: item.itemId, 
-                    itemName: item.itemName,
-                    itemDescription: item.itemDescription || "",
-                    itemUnit: item.itemUnit || "",
-                    quantityRequested: item.quantityRequested,
-                })),
-            });
+   React.useEffect(() => {
+        if (editingRequisitionId && isEditRequisitionDialogOpen) {
+            const requisitionData = getRequisitionById(editingRequisitionId);
+            if (requisitionData) {
+                editRequisitionForm.reset({
+                    requesterType: requisitionData.requestedBy.type,
+                    requesterId: requisitionData.requestedBy.id,
+                    reason: requisitionData.reason || "",
+                    items: requisitionData.items.map(item => ({
+                        itemId: item.itemId, 
+                        itemName: item.itemName,
+                        itemDescription: item.itemDescription || "",
+                        itemUnit: item.itemUnit || "",
+                        quantityRequested: item.quantityRequested,
+                    })),
+                });
+            }
+        } else if (!isEditRequisitionDialogOpen) {
+             editRequisitionForm.reset(defaultRequisitionFormValues);
         }
-    }, [requisitionToEdit, isEditRequisitionDialogOpen, editRequisitionForm]);
+    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm]);
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -179,12 +184,7 @@ export default function RequisitionsPage() {
     };
 
     const handleOpenAddRequisitionDialog = () => {
-        addRequisitionForm.reset({
-            requesterType: "",
-            requesterId: "",
-            reason: "",
-            items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
-        });
+        addRequisitionForm.reset(defaultRequisitionFormValues);
         openAddRequisitionDialog();
     };
 
@@ -200,8 +200,6 @@ export default function RequisitionsPage() {
         }
         
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
-            // If itemId is present, it's an existing inventory item.
-            // If not, itemName, itemDescription, and itemUnit are for a new item request.
             const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
                 itemId: item.itemId, 
@@ -242,21 +240,31 @@ export default function RequisitionsPage() {
             openEditRequisitionDialog(requisitionId); 
         } else {
             toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
+            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit: ID ${requisitionId}`, 'failure');
         }
     };
 
     const handleEditRequisitionSubmit = (values: RequisitionFormValues) => {
-        if (!requisitionToEdit || !editingRequisitionId) {
-            toast({ title: "Error", description: "Cannot update requisition, original not found.", variant: "destructive" });
+        if (!editingRequisitionId) {
+            toast({ title: "Error", description: "Cannot update requisition, original ID not found.", variant: "destructive" });
+            logAuditEvent('UPDATE_REQUISITION_FAILURE', 'editingRequisitionId not found during submit.', 'failure', undefined, undefined, undefined, values);
             return;
         }
-        const oldValues = { ...requisitionToEdit };
+        const requisitionToUpdate = getRequisitionById(editingRequisitionId);
+        if (!requisitionToUpdate) {
+             toast({ title: "Error", description: "Cannot update requisition, original data not found.", variant: "destructive" });
+             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Original requisition data not found for ID: ${editingRequisitionId}`, 'failure', undefined, editingRequisitionId, undefined, values);
+            return;
+        }
+
+        const oldValues = { ...requisitionToUpdate };
         const requestedBy = values.requesterType === 'Staff'
             ? staffMembers.find(s => s.id === values.requesterId)
             : grades.find(g => g.id === values.requesterId);
 
         if (!requestedBy) {
             toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
+            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Invalid requester for update: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, editingRequisitionId, oldValues, values);
             return;
         }
         
@@ -273,21 +281,21 @@ export default function RequisitionsPage() {
 
         try {
             updateRequisition({
-                ...requisitionToEdit, // Spread existing values
-                id: editingRequisitionId, // Ensure ID is passed
+                ...requisitionToUpdate, 
+                id: editingRequisitionId, 
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: requisitionItems,
                 reason: values.reason,
-                status: 'Pending', // Always reset status to Pending on edit
-                dateApproved: undefined, // Clear approval details
+                status: 'Pending', 
+                dateApproved: undefined, 
                 approvedBy: undefined,
-                dateIssued: undefined, // Clear fulfillment details
+                dateIssued: undefined, 
             });
-            logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToEdit.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
-            toast({ title: "Requisition Updated", description: `Requisition ${requisitionToEdit.requisitionNumber} has been updated and reset to Pending.` });
+            logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: "Requisition Updated", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been updated and reset to Pending.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
-             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to update requisition ${requisitionToEdit.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
+             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to update requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Error", description: "Failed to update requisition. Please try again.", variant: "destructive" });
         }
     };
@@ -546,13 +554,13 @@ export default function RequisitionsPage() {
                             </div>
                         )
                     ) : (
-                       <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
+                       totalPages > 1 && (<div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                            <Skeleton className="h-5 w-20 rounded-md" />
                            <div className="flex space-x-2">
                                <Skeleton className="h-9 w-[90px] rounded-md" />
                                <Skeleton className="h-9 w-[70px] rounded-md" />
                            </div>
-                       </div>
+                       </div>)
                     )}
                 </CardContent>
             </Card>
@@ -588,10 +596,10 @@ export default function RequisitionsPage() {
             <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
-                        <DialogTitle>Edit Requisition {requisitionToEdit?.requisitionNumber}</DialogTitle>
+                        <DialogTitle>Edit Requisition {getRequisitionById(editingRequisitionId || "")?.requisitionNumber}</DialogTitle>
                         <DialogDescription>Update the requested items and details. This will reset the status to 'Pending'.</DialogDescription>
                     </DialogHeader>
-                    {requisitionToEdit ? (
+                    {editingRequisitionId && getRequisitionById(editingRequisitionId) ? (
                         <Form {...editRequisitionForm}>
                             <form onSubmit={editRequisitionForm.handleSubmit(handleEditRequisitionSubmit)}>
                                 <RequisitionForm

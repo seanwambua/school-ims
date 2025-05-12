@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -61,6 +60,12 @@ import Link from 'next/link';
 
 const ITEMS_PER_PAGE = 10;
 
+const defaultPurchaseOrderFormValues: PurchaseOrderFormValues = {
+    supplier: "",
+    notes: "",
+    items: [{ itemName: "", quantity: 1, description: "", unit: "" }],
+};
+
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders, addPurchaseOrder, updatePurchaseOrder } = usePurchaseOrderStore();
@@ -84,15 +89,15 @@ export default function PurchaseOrdersPage() {
     const [isBatchDeletePODialogOpen, setIsBatchDeletePODialogOpen] = React.useState(false);
 
     const poToView = viewingPurchaseOrderId ? getPurchaseOrderById(viewingPurchaseOrderId) : null;
-    const poToEdit = editingPurchaseOrderId ? getPurchaseOrderById(editingPurchaseOrderId) : null;
-
+    
     const addPOForm = useForm<PurchaseOrderFormValues>({
         resolver: zodResolver(purchaseOrderFormSchema),
-        defaultValues: { supplier: "", notes: "", items: [{ itemName: "", quantity: 1, description: "", unit: "" }] },
+        defaultValues: defaultPurchaseOrderFormValues,
     });
 
     const editPOForm = useForm<PurchaseOrderFormValues>({
         resolver: zodResolver(purchaseOrderFormSchema),
+        defaultValues: defaultPurchaseOrderFormValues,
     });
 
     React.useEffect(() => {
@@ -100,21 +105,26 @@ export default function PurchaseOrdersPage() {
       logAuditEvent('VIEW_PO_LIST', 'User viewed purchase order list page.');
     }, []);
     
-    React.useEffect(() => {
-        if (poToEdit && isEditPurchaseOrderDialogOpen) {
-            editPOForm.reset({
-                supplier: poToEdit.supplier || "",
-                notes: poToEdit.notes || "",
-                items: poToEdit.items.map(item => ({
-                    itemId: item.itemId, 
-                    itemName: item.itemName,
-                    quantity: item.quantity,
-                    description: item.description || "",
-                    unit: item.unit || "",
-                })),
-            });
+     React.useEffect(() => {
+        if (editingPurchaseOrderId && isEditPurchaseOrderDialogOpen) {
+            const poData = getPurchaseOrderById(editingPurchaseOrderId);
+            if (poData) {
+                editPOForm.reset({
+                    supplier: poData.supplier || "",
+                    notes: poData.notes || "",
+                    items: poData.items.map(item => ({
+                        itemId: item.itemId, 
+                        itemName: item.itemName,
+                        quantity: item.quantity,
+                        description: item.description || "",
+                        unit: item.unit || "",
+                    })),
+                });
+            }
+        } else if (!isEditPurchaseOrderDialogOpen) {
+            editPOForm.reset(defaultPurchaseOrderFormValues);
         }
-    }, [poToEdit, isEditPurchaseOrderDialogOpen, editPOForm]);
+    }, [editingPurchaseOrderId, isEditPurchaseOrderDialogOpen, getPurchaseOrderById, editPOForm]);
     
     const poAboutToBeDeleted = purchaseOrderToDeleteId ? getPurchaseOrderById(purchaseOrderToDeleteId) : null;
 
@@ -154,7 +164,7 @@ export default function PurchaseOrdersPage() {
     };
 
     const handleOpenAddPODialog = () => {
-        addPOForm.reset({ supplier: "", notes: "", items: [{ itemName: "", quantity: 1, description: "", unit: "" }] });
+        addPOForm.reset(defaultPurchaseOrderFormValues);
         openAddPurchaseOrderDialog();
     };
     
@@ -184,14 +194,23 @@ export default function PurchaseOrdersPage() {
             openEditPurchaseOrderDialog(poId); 
         } else {
             toast({ title: "Error", description: "Purchase Order not found for editing.", variant: "destructive" });
+            logAuditEvent('UPDATE_PO_FAILURE', `Purchase Order not found for edit: ID ${poId}`, 'failure');
         }
     };
 
     const handleEditPOSubmit = (values: PurchaseOrderFormValues) => {
-        if (!poToEdit || !editingPurchaseOrderId) {
-             toast({ title: "Error", description: "Cannot update PO, original not found.", variant: "destructive" });
+        if (!editingPurchaseOrderId) {
+             toast({ title: "Error", description: "Cannot update PO, original ID not found.", variant: "destructive" });
+             logAuditEvent('UPDATE_PO_FAILURE', `editingPurchaseOrderId not found during submit.`, 'failure', undefined, undefined, undefined, values);
             return;
         }
+        const poToEdit = getPurchaseOrderById(editingPurchaseOrderId);
+        if(!poToEdit) {
+            toast({ title: "Error", description: "Cannot update PO, original data not found.", variant: "destructive" });
+            logAuditEvent('UPDATE_PO_FAILURE', `Original PO data not found for ID: ${editingPurchaseOrderId}`, 'failure', undefined, editingPurchaseOrderId, undefined, values);
+            return;
+        }
+
         const oldValues = { ...poToEdit };
         const orderItems: PurchaseOrderItem[] = values.items.map(item => ({
             itemId: item.itemId, itemName: item.itemName, quantity: item.quantity, description: item.description, unit: item.unit,
@@ -300,7 +319,7 @@ export default function PurchaseOrdersPage() {
                         </Table>
                     </div>
                     {isClient ? (totalPages > 1 && ( <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentPage} of {totalPages} </span> <div className="flex space-x-2"> <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> <Button variant="outline" size="sm" onClick={handleNextPage} disabled={currentPage === totalPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> </div> </div> ))
-                    : ( <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
+                    : ( totalPages > 1 && <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
                 </CardContent>
             </Card>
 
@@ -318,8 +337,8 @@ export default function PurchaseOrdersPage() {
 
             <Dialog open={isEditPurchaseOrderDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditPurchaseOrderDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
-                    <DialogHeader><DialogTitle>Edit Purchase Order {poToEdit?.poNumber}</DialogTitle><DialogDescription>Modify the order details. Current status: {poToEdit?.status}</DialogDescription></DialogHeader>
-                    {poToEdit ? (
+                    <DialogHeader><DialogTitle>Edit Purchase Order {getPurchaseOrderById(editingPurchaseOrderId || "")?.poNumber}</DialogTitle><DialogDescription>Modify the order details. Current status: {getPurchaseOrderById(editingPurchaseOrderId || "")?.status}</DialogDescription></DialogHeader>
+                    {editingPurchaseOrderId && getPurchaseOrderById(editingPurchaseOrderId) ? (
                         <Form {...editPOForm}>
                             <form onSubmit={editPOForm.handleSubmit(handleEditPOSubmit)}>
                                 <PurchaseOrderForm form={editPOForm} inventoryItems={inventoryItems} suppliers={suppliers} units={units} addSupplier={addSupplierToStore} addUnit={addUnitToStore} isEditing={true}/>
