@@ -8,11 +8,14 @@ import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
 const initialMockItems: Item[] = [];
 const initialMockStorageLocations: StorageLocation[] = [];
 
+export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
+
 interface InventoryState {
   items: Item[];
   locations: StorageLocation[];
   addItem: (itemData: ItemFormValues) => Item;
   updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => void;
+  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => void;
   deleteItem: (itemId: string) => void;
   deleteMultipleItems: (itemIds: string[]) => void;
   addLocation: (locationData: LocationFormValues) => StorageLocation | null;
@@ -45,6 +48,19 @@ export const useInventoryStore = create(
           items: state.items.map((item) =>
             item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item
           ).sort((a, b) => a.name.localeCompare(b.name)),
+        }));
+      },
+
+      batchUpdateItems: (itemIds, updates) => {
+        set((state) => ({
+          items: state.items.map((item) => {
+            if (itemIds.includes(item.id)) {
+              // Create a new object for the updated item to ensure immutability
+              const updatedItem = { ...item, ...updates, lastUpdated: new Date() };
+              return updatedItem;
+            }
+            return item;
+          }).sort((a,b) => a.name.localeCompare(b.name)),
         }));
       },
 

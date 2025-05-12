@@ -1,4 +1,5 @@
 
+
 export interface Item {
   id: string;
   name: string;
@@ -11,6 +12,9 @@ export interface Item {
   location?: string; 
   lastUpdated: Date;
 }
+
+export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
+
 
 export interface StorageLocation {
     id: string;
@@ -105,7 +109,7 @@ export interface PurchaseOrder {
 
 // Audit Logging Types
 export type AuditLogActionType = 
-  | 'ADD_ITEM' | 'UPDATE_ITEM' | 'DELETE_ITEM' | 'BATCH_DELETE_ITEMS'
+  | 'ADD_ITEM' | 'UPDATE_ITEM' | 'DELETE_ITEM' | 'BATCH_DELETE_ITEMS' | 'BATCH_UPDATE_ITEMS'
   | 'ADD_LOCATION' | 'UPDATE_LOCATION' | 'DELETE_LOCATION' | 'BATCH_DELETE_LOCATIONS'
   | 'ADD_STAFF' | 'UPDATE_STAFF' | 'DELETE_STAFF'
   | 'ADD_GRADE' | 'UPDATE_GRADE' | 'DELETE_GRADE'

@@ -17,6 +17,23 @@ export const itemFormSchema = z.object({
 });
 export type ItemFormValues = z.infer<typeof itemFormSchema>;
 
+export const itemBatchEditFormSchema = z.object({
+  // These booleans indicate which fields the user intends to update
+  updateCategory: z.boolean().optional(),
+  updateUnit: z.boolean().optional(),
+  updateLocation: z.boolean().optional(),
+  updateSupplier: z.boolean().optional(),
+  updateReorderPoint: z.boolean().optional(),
+
+  // These are the actual values for the fields, only considered if the corresponding 'updateX' is true
+  category: z.string().optional(),
+  unit: z.string().optional(),
+  location: z.string().optional(),
+  supplier: z.string().optional(),
+  reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).optional(),
+});
+export type ItemBatchEditFormValues = z.infer<typeof itemBatchEditFormSchema>;
+
 
 export const locationFormSchema = z.object({
   id: z.string().optional(), // Optional for new locations

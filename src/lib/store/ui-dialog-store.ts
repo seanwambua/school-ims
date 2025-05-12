@@ -6,10 +6,13 @@ interface UIDialogState {
   isAddItemDialogOpen: boolean;
   isEditItemDialogOpen: boolean;
   editingItemId: string | null;
+  isBatchEditItemDialogOpen: boolean; // New state for batch edit
   openAddItemDialog: () => void;
   closeAddItemDialog: () => void;
   openEditItemDialog: (itemId: string) => void;
   closeEditItemDialog: () => void;
+  openBatchEditItemDialog: () => void; // New action
+  closeBatchEditItemDialog: () => void; // New action
 
   // Location Dialogs
   isAddLocationDialogOpen: boolean;
@@ -67,10 +70,13 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   isAddItemDialogOpen: false,
   isEditItemDialogOpen: false,
   editingItemId: null,
+  isBatchEditItemDialogOpen: false,
   openAddItemDialog: () => set({ isAddItemDialogOpen: true, editingItemId: null }), 
   closeAddItemDialog: () => set({ isAddItemDialogOpen: false, editingItemId: null }),
   openEditItemDialog: (itemId) => set({ isEditItemDialogOpen: true, editingItemId: itemId }),
   closeEditItemDialog: () => set({ isEditItemDialogOpen: false, editingItemId: null }),
+  openBatchEditItemDialog: () => set({ isBatchEditItemDialogOpen: true }),
+  closeBatchEditItemDialog: () => set({ isBatchEditItemDialogOpen: false }),
 
   // Location Dialogs
   isAddLocationDialogOpen: false,
@@ -120,7 +126,3 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   openFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: true }),
   closeFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: false }),
 }));
-
-
-
-

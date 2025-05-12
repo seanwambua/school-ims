@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -45,14 +45,15 @@ import {
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
-import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues } from '@/lib/schemas';
+import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation } from "@/lib/types";
+import type { Item, StorageLocation, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
+import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV } from '@/lib/utils';
 
 
@@ -60,14 +61,15 @@ const ITEMS_PER_PAGE = 10;
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { items, locations, addItem: addItemToStore, updateItem: updateItemInStore, deleteItem: deleteItemFromStore, deleteMultipleItems, addLocation: addLocationToStore, deleteLocation: deleteLocationFromStore, updateLocation: updateLocationInStore, getLocationById, getItemById, deleteMultipleLocations } = useInventoryStore();
-  const { categories, units, addCategory, addUnit } = useSettingsStore();
+  const { items, locations, addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems, deleteItem: deleteItemFromStore, deleteMultipleItems, addLocation: addLocationToStore, deleteLocation: deleteLocationFromStore, updateLocation: updateLocationInStore, getLocationById, getItemById, deleteMultipleLocations } = useInventoryStore();
+  const { categories, units, addCategory, addUnit, suppliers: settingsSuppliers } = useSettingsStore();
   const { 
     isAddItemDialogOpen, openAddItemDialog, closeAddItemDialog,
     isEditItemDialogOpen, editingItemId, openEditItemDialog, closeEditItemDialog,
     isAddLocationDialogOpen, openAddLocationDialog, closeAddLocationDialog,
     isEditLocationDialogOpen, editingLocationId, openEditLocationDialog, closeEditLocationDialog,
     isInventoryImportDialogOpen, openInventoryImportDialog, closeInventoryImportDialog,
+    isBatchEditItemDialogOpen, openBatchEditItemDialog, closeBatchEditItemDialog,
   } = useUIDialogStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -91,12 +93,23 @@ export default function InventoryPage() {
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
       name: "", description: "", category: "", quantity: 0, unit: "",
-      reorderPoint: 0, location: "", supplier: "", // Default reorderPoint to 0
+      reorderPoint: 0, location: "", supplier: "", 
     },
   });
 
   const editItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
+  });
+
+  const batchEditItemForm = useForm<ItemBatchEditFormValues>({
+    resolver: zodResolver(itemBatchEditFormSchema),
+    defaultValues: {
+      updateCategory: false, category: "",
+      updateUnit: false, unit: "",
+      updateLocation: false, location: "",
+      updateSupplier: false, supplier: "",
+      updateReorderPoint: false, reorderPoint: 0,
+    },
   });
 
   const addLocationForm = useForm<LocationFormValues>({
@@ -139,7 +152,7 @@ export default function InventoryPage() {
   const handleOpenAddItemDialogInternal = () => {
     addItemForm.reset({
         name: "", description: "", category: "", quantity: 0, unit: "",
-        reorderPoint: 0, location: "", supplier: "" // Default reorderPoint to 0
+        reorderPoint: 0, location: "", supplier: "" 
     });
     openAddItemDialog();
   };
@@ -195,6 +208,37 @@ export default function InventoryPage() {
         description: error.message || "Failed to update item. Please try again.",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleBatchEditItemSubmit = (values: ItemBatchEditFormValues) => {
+    if (selectedItemIds.length === 0) {
+      toast({ title: "No Items Selected", description: "Please select items to edit.", variant: "destructive" });
+      return;
+    }
+
+    const updatesToApply: BatchItemUpdatesType = {};
+    if (values.updateCategory && values.category) updatesToApply.category = values.category;
+    if (values.updateUnit && values.unit) updatesToApply.unit = values.unit;
+    if (values.updateLocation && values.location) updatesToApply.location = values.location;
+    if (values.updateSupplier && values.supplier) updatesToApply.supplier = values.supplier;
+    if (values.updateReorderPoint && values.reorderPoint !== undefined) updatesToApply.reorderPoint = values.reorderPoint;
+
+    if (Object.keys(updatesToApply).length === 0) {
+      toast({ title: "No Changes Selected", description: "Please select fields to update and provide new values.", variant: "default" });
+      return;
+    }
+
+    try {
+      batchUpdateItems(selectedItemIds, updatesToApply);
+      logAuditEvent('BATCH_DELETE_ITEMS', `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, 'success', undefined, selectedItemIds.join(', '), undefined, updatesToApply);
+      toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
+      closeBatchEditItemDialog();
+      batchEditItemForm.reset(); // Reset form after successful submission
+      setSelectedItemIds([]); // Clear selection
+    } catch (error: any) {
+      logAuditEvent('BATCH_DELETE_ITEMS', `Failed to batch update items: ${error.message}`, 'failure');
+      toast({ title: "Batch Update Error", description: "An error occurred during batch update.", variant: "destructive" });
     }
   };
 
@@ -381,9 +425,14 @@ export default function InventoryPage() {
         <h1 className="text-3xl font-bold">Inventory Management</h1>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {selectedItemIds.length > 0 && (
-            <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full sm:w-auto">
-              <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length}) Item(s)
-            </Button>
+            <>
+              <Button variant="outline" onClick={openBatchEditItemDialog} className="w-full sm:w-auto">
+                <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
+              </Button>
+              <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full sm:w-auto">
+                <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length}) Item(s)
+              </Button>
+            </>
           )}
           <Button onClick={openInventoryImportDialog} variant="outline" className="w-full sm:w-auto">
             <Upload className="mr-2 h-4 w-4" /> Import Items
@@ -391,38 +440,9 @@ export default function InventoryPage() {
            <Button onClick={handleExportInventory} variant="outline" className="w-full sm:w-auto">
             <FileDown className="mr-2 h-4 w-4" /> Export All Items
           </Button>
-          <Dialog open={isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddItemDialog() : closeAddItemDialog()}>
-              <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
-                  <PlusCircle className="mr-2 h-4 w-4" /> Add Item
-              </Button>
-              <DialogContent className="sm:max-w-2xl">
-                  <DialogHeader>
-                      <DialogTitle>Add New Inventory Item</DialogTitle>
-                      <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
-                  </DialogHeader>
-                  <Form {...addItemForm}>
-                      <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0"> 
-                          <ItemForm
-                              form={addItemForm}
-                              categories={categories}
-                              units={units}
-                              locations={locations}
-                              addCategory={addCategory}
-                              addUnit={addUnit}
-                              isEditing={false}
-                          />
-                          <DialogFooter className="pt-6"> 
-                              <DialogClose asChild>
-                                  <Button type="button" variant="outline">Cancel</Button>
-                              </DialogClose>
-                              <Button type="submit" disabled={addItemForm.formState.isSubmitting}>
-                                  {addItemForm.formState.isSubmitting ? "Adding..." : "Add Item"}
-                              </Button>
-                          </DialogFooter>
-                      </form>
-                  </Form>
-              </DialogContent>
-          </Dialog>
+          <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
+              <PlusCircle className="mr-2 h-4 w-4" /> Add Item
+          </Button>
         </div>
       </div>
 
@@ -493,57 +513,9 @@ export default function InventoryPage() {
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
                         </Button>
                     )}
-                    <Dialog open={isAddLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddLocationDialog() : closeAddLocationDialog()}>
-                        <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal}>
-                            <PlusCircle className="mr-2 h-4 w-4" /> Add Location
-                        </Button>
-                        <DialogContent className="sm:max-w-[425px]">
-                            <DialogHeader>
-                            <DialogTitle>Add New Location</DialogTitle>
-                            <DialogDescription>
-                                Enter the details for the new storage location.
-                            </DialogDescription>
-                            </DialogHeader>
-                            <Form {...addLocationForm}>
-                              <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
-                                <FormField
-                                  control={addLocationForm.control}
-                                  name="name"
-                                  render={({ field }) => (
-                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                                      <FormLabel className="sm:text-right">Name *</FormLabel>
-                                      <FormControl className="sm:col-span-3">
-                                        <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
-                                      </FormControl>
-                                      <FormMessage className="sm:col-span-4 sm:text-right" />
-                                    </FormItem>
-                                  )}
-                                />
-                                <FormField
-                                  control={addLocationForm.control}
-                                  name="description"
-                                  render={({ field }) => (
-                                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                                      <FormLabel className="sm:text-right">Description</FormLabel>
-                                      <FormControl className="sm:col-span-3">
-                                        <Input placeholder="Optional details" {...field} />
-                                      </FormControl>
-                                      <FormMessage className="sm:col-span-4 sm:text-right" />
-                                    </FormItem>
-                                  )}
-                                />
-                                <DialogFooter>
-                                  <DialogClose asChild>
-                                    <Button type="button" variant="outline">Cancel</Button>
-                                  </DialogClose>
-                                  <Button type="submit" disabled={addLocationForm.formState.isSubmitting}>
-                                    {addLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
-                                  </Button>
-                                </DialogFooter>
-                              </form>
-                            </Form>
-                        </DialogContent>
-                    </Dialog>
+                    <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal}>
+                        <PlusCircle className="mr-2 h-4 w-4" /> Add Location
+                    </Button>
                  </div>
             </CardHeader>
             <CardContent>
@@ -626,155 +598,240 @@ export default function InventoryPage() {
                  </Table>
             </CardContent>
        </Card>
+      
+      <Dialog open={isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddItemDialog() : closeAddItemDialog()}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Add New Inventory Item</DialogTitle>
+            <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
+          </DialogHeader>
+          <Form {...addItemForm}>
+            <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
+              <ItemForm
+                form={addItemForm}
+                categories={categories}
+                units={units}
+                locations={locations}
+                addCategory={addCategory}
+                addUnit={addUnit}
+                isEditing={false}
+              />
+              <DialogFooter className="pt-6">
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="submit" disabled={addItemForm.formState.isSubmitting}>
+                  {addItemForm.formState.isSubmitting ? "Adding..." : "Add Item"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
 
-        <Dialog open={isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditItemDialog(); }}>
-            <DialogContent className="sm:max-w-2xl">
-                 <DialogHeader>
-                    <DialogTitle>Edit "{itemToEdit?.name || 'Item'}"</DialogTitle>
-                    <DialogDescription>Modify the details for this inventory item.</DialogDescription>
-                </DialogHeader>
-                {itemToEdit ? (
-                    <Form {...editItemForm}>
-                        <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0"> 
-                            <ItemForm
-                                form={editItemForm}
-                                categories={categories}
-                                units={units}
-                                locations={locations}
-                                addCategory={addCategory}
-                                addUnit={addUnit}
-                                isEditing={true}
-                            />
-                            <DialogFooter className="pt-6"> 
-                                <DialogClose asChild>
-                                    <Button type="button" variant="outline">Cancel</Button>
-                                </DialogClose>
-                                <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
-                                    {editItemForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
-                                </Button>
-                            </DialogFooter>
-                        </form>
-                    </Form>
-                ) : (
-                    <div className="py-10 text-center text-muted-foreground">Loading item details...</div>
-                )}
-            </DialogContent>
-        </Dialog>
-
-        <Dialog open={isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditLocationDialog(); }}>
-            <DialogContent className="sm:max-w-[425px]">
+      <Dialog open={isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditItemDialog(); }}>
+          <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
-                <DialogTitle>Edit Location</DialogTitle>
-                <DialogDescription>
-                    Update the details for "{locationToEdit?.name || 'Location'}".
-                </DialogDescription>
-                </DialogHeader>
-                {locationToEdit ? (
-                    <Form {...editLocationForm}>
-                    <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
-                        <FormField
-                        control={editLocationForm.control}
-                        name="name"
-                        render={({ field }) => (
-                            <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                            <FormLabel className="sm:text-right">Name *</FormLabel>
-                            <FormControl className="sm:col-span-3">
-                                <Input {...field} />
-                            </FormControl>
-                            <FormMessage className="sm:col-span-4 sm:text-right" />
-                            </FormItem>
-                        )}
-                        />
-                        <FormField
-                        control={editLocationForm.control}
-                        name="description"
-                        render={({ field }) => (
-                            <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                            <FormLabel className="sm:text-right">Description</FormLabel>
-                            <FormControl className="sm:col-span-3">
-                                <Input {...field} />
-                            </FormControl>
-                            <FormMessage className="sm:col-span-4 sm:text-right" />
-                            </FormItem>
-                        )}
-                        />
-                        <DialogFooter>
-                        <DialogClose asChild>
-                            <Button type="button" variant="outline">Cancel</Button>
-                        </DialogClose>
-                        <Button type="submit" disabled={editLocationForm.formState.isSubmitting}>
-                            {editLocationForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
-                        </Button>
-                        </DialogFooter>
-                    </form>
-                    </Form>
-                ) : (
-                     <div className="py-10 text-center text-muted-foreground">Loading location details...</div>
-                )}
-            </DialogContent>
-        </Dialog>
+                  <DialogTitle>Edit "{itemToEdit?.name || 'Item'}"</DialogTitle>
+                  <DialogDescription>Modify the details for this inventory item.</DialogDescription>
+              </DialogHeader>
+              {itemToEdit ? (
+                  <Form {...editItemForm}>
+                      <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0"> 
+                          <ItemForm
+                              form={editItemForm}
+                              categories={categories}
+                              units={units}
+                              locations={locations}
+                              addCategory={addCategory}
+                              addUnit={addUnit}
+                              isEditing={true}
+                          />
+                          <DialogFooter className="pt-6"> 
+                              <DialogClose asChild>
+                                  <Button type="button" variant="outline">Cancel</Button>
+                              </DialogClose>
+                              <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
+                                  {editItemForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                              </Button>
+                          </DialogFooter>
+                      </form>
+                  </Form>
+              ) : (
+                  <div className="py-10 text-center text-muted-foreground">Loading item details...</div>
+              )}
+          </DialogContent>
+      </Dialog>
 
-        {locationAboutToBeDeleted && (
-           <AlertDialog open={isDeleteLocationAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteLocationAlertDialogOpen(isOpen); if(!isOpen) setLocationToDeleteId(null);}}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        This action cannot be undone. Deleting "{locationAboutToBeDeleted.name}" will remove it permanently.
-                        Items currently assigned to this location will need to be updated.
-                    </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                        Delete
-                    </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        )}
+      <InventoryBatchEditDialog
+        isOpen={isBatchEditItemDialogOpen}
+        onClose={() => { closeBatchEditItemDialog(); batchEditItemForm.reset(); }}
+        form={batchEditItemForm}
+        onSubmit={handleBatchEditItemSubmit}
+        selectedItemCount={selectedItemIds.length}
+        inventoryLocations={locations}
+      />
 
-        <AlertDialog open={isBatchDeleteItemDialogOpen} onOpenChange={setIsBatchDeleteItemDialogOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                <AlertDialogTitle>Delete Selected Items?</AlertDialogTitle>
-                <AlertDialogDescription>
-                    Are you sure you want to delete {selectedItemIds.length} item(s)? This action cannot be undone.
-                </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                    Delete Items
-                </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+      <Dialog open={isAddLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddLocationDialog() : closeAddLocationDialog()}>
+          <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+              <DialogTitle>Add New Location</DialogTitle>
+              <DialogDescription>
+                  Enter the details for the new storage location.
+              </DialogDescription>
+              </DialogHeader>
+              <Form {...addLocationForm}>
+                <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
+                  <FormField
+                    control={addLocationForm.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                        <FormLabel className="sm:text-right">Name *</FormLabel>
+                        <FormControl className="sm:col-span-3">
+                          <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
+                        </FormControl>
+                        <FormMessage className="sm:col-span-4 sm:text-right" />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={addLocationForm.control}
+                    name="description"
+                    render={({ field }) => (
+                      <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                        <FormLabel className="sm:text-right">Description</FormLabel>
+                        <FormControl className="sm:col-span-3">
+                          <Input placeholder="Optional details" {...field} />
+                        </FormControl>
+                        <FormMessage className="sm:col-span-4 sm:text-right" />
+                      </FormItem>
+                    )}
+                  />
+                  <DialogFooter>
+                    <DialogClose asChild>
+                      <Button type="button" variant="outline">Cancel</Button>
+                    </DialogClose>
+                    <Button type="submit" disabled={addLocationForm.formState.isSubmitting}>
+                      {addLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+          </DialogContent>
+      </Dialog>
 
-        <AlertDialog open={isBatchDeleteLocationDialogOpen} onOpenChange={setIsBatchDeleteLocationDialogOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                <AlertDialogTitle>Delete Selected Locations?</AlertDialogTitle>
-                <AlertDialogDescription>
-                    Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
-                    Locations with items assigned cannot be deleted.
-                </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                    Delete Locations
-                </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-        
-        <InventoryImportDialog
-            isOpen={isInventoryImportDialogOpen}
-            onClose={closeInventoryImportDialog}
-        />
+      <Dialog open={isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditLocationDialog(); }}>
+          <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+              <DialogTitle>Edit Location</DialogTitle>
+              <DialogDescription>
+                  Update the details for "{locationToEdit?.name || 'Location'}".
+              </DialogDescription>
+              </DialogHeader>
+              {locationToEdit ? (
+                  <Form {...editLocationForm}>
+                  <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
+                      <FormField
+                      control={editLocationForm.control}
+                      name="name"
+                      render={({ field }) => (
+                          <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                          <FormLabel className="sm:text-right">Name *</FormLabel>
+                          <FormControl className="sm:col-span-3">
+                              <Input {...field} />
+                          </FormControl>
+                          <FormMessage className="sm:col-span-4 sm:text-right" />
+                          </FormItem>
+                      )}
+                      />
+                      <FormField
+                      control={editLocationForm.control}
+                      name="description"
+                      render={({ field }) => (
+                          <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                          <FormLabel className="sm:text-right">Description</FormLabel>
+                          <FormControl className="sm:col-span-3">
+                              <Input {...field} />
+                          </FormControl>
+                          <FormMessage className="sm:col-span-4 sm:text-right" />
+                          </FormItem>
+                      )}
+                      />
+                      <DialogFooter>
+                      <DialogClose asChild>
+                          <Button type="button" variant="outline">Cancel</Button>
+                      </DialogClose>
+                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting}>
+                          {editLocationForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
+                      </Button>
+                      </DialogFooter>
+                  </form>
+                  </Form>
+              ) : (
+                    <div className="py-10 text-center text-muted-foreground">Loading location details...</div>
+              )}
+          </DialogContent>
+      </Dialog>
+
+      {locationAboutToBeDeleted && (
+          <AlertDialog open={isDeleteLocationAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteLocationAlertDialogOpen(isOpen); if(!isOpen) setLocationToDeleteId(null);}}>
+              <AlertDialogContent>
+                  <AlertDialogHeader>
+                  <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      This action cannot be undone. Deleting "{locationAboutToBeDeleted.name}" will remove it permanently.
+                      Items currently assigned to this location will need to be updated.
+                  </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                  <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                      Delete
+                  </AlertDialogAction>
+                  </AlertDialogFooter>
+              </AlertDialogContent>
+          </AlertDialog>
+      )}
+
+      <AlertDialog open={isBatchDeleteItemDialogOpen} onOpenChange={setIsBatchDeleteItemDialogOpen}>
+          <AlertDialogContent>
+              <AlertDialogHeader>
+              <AlertDialogTitle>Delete Selected Items?</AlertDialogTitle>
+              <AlertDialogDescription>
+                  Are you sure you want to delete {selectedItemIds.length} item(s)? This action cannot be undone.
+              </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                  Delete Items
+              </AlertDialogAction>
+              </AlertDialogFooter>
+          </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={isBatchDeleteLocationDialogOpen} onOpenChange={setIsBatchDeleteLocationDialogOpen}>
+          <AlertDialogContent>
+              <AlertDialogHeader>
+              <AlertDialogTitle>Delete Selected Locations?</AlertDialogTitle>
+              <AlertDialogDescription>
+                  Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
+                  Locations with items assigned cannot be deleted.
+              </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                  Delete Locations
+              </AlertDialogAction>
+              </AlertDialogFooter>
+          </AlertDialogContent>
+      </AlertDialog>
+      
+      <InventoryImportDialog
+          isOpen={isInventoryImportDialogOpen}
+          onClose={closeInventoryImportDialog}
+      />
 
     </div>
   );
 }
-
