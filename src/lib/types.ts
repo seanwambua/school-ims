@@ -1,5 +1,4 @@
 
-
 export interface Item {
   id: string;
   name: string;
@@ -127,7 +126,7 @@ export type AuditLogActionType =
   | 'EDIT_REQUISITION_NOT_ALLOWED' | 'CREATE_REQUISITION_FAILURE' | 'UPDATE_REQUISITION_FAILURE'
   | 'CREATE_FULFILLMENT_FAILURE' | 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' | 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE'
   | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE'
-  | 'IMPORT_ITEMS_SUCCESS' | 'IMPORT_ITEMS_FAILURE' | 'IMPORT_ITEMS_PARTIAL_FAILURE';
+  | 'IMPORT_ITEMS_SUCCESS' | 'IMPORT_ITEMS_FAILURE' | 'IMPORT_ITEMS_PARTIAL_FAILURE' | 'EXPORT_INVENTORY_CSV' | 'IMPORT_ITEM_MAPPED_UPDATE';
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
@@ -142,4 +141,3 @@ export interface AuditLogEntry {
   previousState?: Record<string, any> | any[]; 
   newState?: Record<string, any> | any[];
 }
-
