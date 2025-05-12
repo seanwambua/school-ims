@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 export const itemFormSchema = z.object({
@@ -104,5 +105,22 @@ export const gradeFormSchema = z.object({
     name: z.string().min(1, {message: "Grade/Class name is required."}),
 });
 export type GradeFormValues = z.infer<typeof gradeFormSchema>;
+
+
+// Schema for validating a single row of imported fulfillment data
+export const fulfillmentImportRowSchema = z.object({
+  itemNameOrId: z.string().min(1, "Item Name/ID is required."),
+  quantityIssued: z.coerce.number().int().positive("Quantity issued must be a positive integer."),
+  recipientType: z.enum(["Staff", "Grade"], {
+    errorMap: () => ({ message: "Recipient Type must be 'Staff' or 'Grade'." }),
+  }),
+  recipientNameOrId: z.string().min(1, "Recipient Name/ID is required."),
+  dateIssued: z.string().optional().refine(val => !val || !isNaN(Date.parse(val)), {
+    message: "Date Issued must be a valid date string (e.g., YYYY-MM-DD) or empty (defaults to today).",
+  }).transform(val => val ? new Date(val) : new Date()), // Default to now if not provided or invalid, will be re-validated by preview
+  notes: z.string().optional(),
+  requisitionRef: z.string().optional(), // Can be Requisition ID or Number
+});
+export type FulfillmentImportRowValues = z.infer<typeof fulfillmentImportRowSchema>;
 
 

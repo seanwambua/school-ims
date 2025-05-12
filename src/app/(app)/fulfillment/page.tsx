@@ -1,10 +1,11 @@
 
+
 'use client';
 
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -28,7 +29,7 @@ import { useFulfillmentStore, useInventoryStore, useSettingsStore, useRequisitio
 import type { Fulfillment, FulfillmentType, Item, Requisition, StaffMember, Grade, RequisitionStatus } from "@/lib/types";
 import { ClientOnlyDate } from '@/components/client-only-date'; 
 import { Skeleton } from '@/components/ui/skeleton';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Checkbox } from "@/components/ui/checkbox";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -56,6 +57,7 @@ import { useForm } from "react-hook-form";
 import { fulfillmentFormSchema, type FulfillmentFormValues } from '@/lib/schemas';
 import { FulfillmentForm } from '@/components/fulfillment-form';
 import Link from 'next/link';
+import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
 
 
 const FULFILLMENTS_PER_PAGE = 10;
@@ -67,7 +69,8 @@ export default function FulfillmentPage() {
     const { staffMembers, grades } = useSettingsStore();
     const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
     const { 
-        isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId 
+        isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
+        isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog
     } = useUIDialogStore();
     
     const { toast } = useToast();
@@ -319,7 +322,12 @@ export default function FulfillmentPage() {
         <div className="flex flex-col gap-6 md:gap-8">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
-                 <Button onClick={() => handleOpenAddFulfillmentDialogFromRequisition()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
+                <div className="flex gap-2 w-full sm:w-auto">
+                    <Button onClick={openFulfillmentImportDialog} variant="outline" className="w-full sm:w-auto">
+                        <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
+                    </Button>
+                    <Button onClick={() => handleOpenAddFulfillmentDialogFromRequisition()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
+                </div>
             </div>
 
             {/* Metrics Cards */}
@@ -621,6 +629,12 @@ export default function FulfillmentPage() {
                     </AlertDialogContent>
                 </AlertDialog>
             )}
+
+            <FulfillmentImportDialog
+                isOpen={isFulfillmentImportDialogOpen}
+                onClose={closeFulfillmentImportDialog}
+            />
         </div>
     );
 }
+

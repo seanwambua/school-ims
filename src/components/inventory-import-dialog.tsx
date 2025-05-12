@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -17,7 +18,7 @@ import { useInventoryStore, useSettingsStore } from '@/lib/store';
 import type { ItemFormValues } from '@/lib/schemas';
 import { itemFormSchema } from '@/lib/schemas';
 import * as Papa from 'papaparse';
-import * as XLSX from 'xlsx';
+// XLSX removed as we are focusing on CSV only for inventory import now
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -122,6 +123,13 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     resetState(); 
     if (event.target.files && event.target.files[0]) {
       const selectedFile = event.target.files[0];
+      if (!selectedFile.name.endsWith('.csv')) {
+        toast({ title: "Unsupported File Type", description: "Please upload a CSV file.", variant: "destructive" });
+        setFile(null);
+        setFileName(null);
+        event.target.value = ''; // Reset file input
+        return;
+      }
       setFile(selectedFile);
       setFileName(selectedFile.name);
       parseFile(selectedFile);
@@ -134,7 +142,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
 
     reader.onload = (e) => {
       try {
-        const fileContent = e.target?.result;
+        const fileContent = e.target?.result as string;
         if (!fileContent) {
           toast({ title: "Error Reading File", description: "Could not read file content.", variant: "destructive" });
           setIsLoading(false); return;
@@ -143,47 +151,27 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         let data: any[] = [];
         let headersFromFile: string[] = [];
 
-        if (selectedFile.name.endsWith('.csv')) {
-          const result = Papa.parse(fileContent as string, { header: true, skipEmptyLines: true, dynamicTyping: false });
-          if (result.errors.length > 0) {
-            toast({ title: "CSV Parsing Error", description: result.errors[0].message, variant: "destructive"});
-            setIsLoading(false); return;
-          }
-          data = result.data;
-          headersFromFile = result.meta.fields || [];
-        } else if (selectedFile.name.endsWith('.xlsx') || selectedFile.name.endsWith('.xls')) {
-          const workbook = XLSX.read(fileContent, { type: 'array' });
-          const sheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[sheetName];
-          data = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, defval: "" });
-          
-          if (data.length > 0 && Array.isArray(data[0])) {
-            headersFromFile = data[0].map(String);
-            data = data.slice(1).map((row: any[]) => {
-              const obj: Record<string, any> = {};
-              headersFromFile.forEach((header, index) => {
-                obj[header] = row[index] !== undefined ? String(row[index]) : "";
-              });
-              return obj;
-            });
-          }
-        } else {
-          toast({ title: "Unsupported File Type", description: "Please upload a CSV or Excel (XLS, XLSX) file.", variant: "destructive" });
+        // CSV Parsing
+        const result = Papa.parse(fileContent, { header: true, skipEmptyLines: true, dynamicTyping: false });
+        if (result.errors.length > 0) {
+          toast({ title: "CSV Parsing Error", description: result.errors[0].message, variant: "destructive"});
           setIsLoading(false); return;
         }
+        data = result.data;
+        headersFromFile = result.meta.fields || [];
         
         if (headersFromFile.filter(h => h.trim() !== "").length === 0 && data.length > 0) {
-            toast({ title: "Missing Headers", description: "The uploaded file appears to be missing a header row or all headers are empty. Please ensure your file has valid headers.", variant: "destructive" });
+            toast({ title: "Missing Headers", description: "The uploaded CSV file appears to be missing a header row or all headers are empty.", variant: "destructive" });
             setIsLoading(false); return;
         }
 
         setRawParsedRows(data);
-        setFileHeaders(headersFromFile.filter(h => h.trim() !== "")); // Filter out empty headers here
+        setFileHeaders(headersFromFile.filter(h => h.trim() !== "")); 
         
         const newMappings = { ...initialUserColumnMappings };
         MAPPABLE_APP_FIELDS.forEach(appField => {
             const foundHeader = headersFromFile.find(hFileHeader => 
-                hFileHeader.trim() !== "" && // Ensure we don't match against an empty header
+                hFileHeader.trim() !== "" && 
                 (DEFAULT_HEADER_MAPPING_SUGGESTIONS[hFileHeader.trim()] === appField.key || 
                 hFileHeader.trim().toLowerCase() === appField.label.toLowerCase() || 
                 hFileHeader.trim().toLowerCase() === appField.key.toLowerCase())
@@ -197,15 +185,13 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
 
       } catch (error) {
         console.error("Error parsing file:", error);
-        toast({ title: "Error Parsing File", description: `Could not parse the file. ${ (error as Error).message }`, variant: "destructive" });
+        toast({ title: "Error Parsing File", description: `Could not parse the CSV file. ${ (error as Error).message }`, variant: "destructive" });
         logAuditEvent('IMPORT_ITEMS_FAILURE', `Error parsing file ${selectedFile.name}: ${ (error as Error).message}`, 'failure');
       } finally {
         setIsLoading(false);
       }
     };
-
-    if (selectedFile.name.endsWith('.csv')) reader.readAsText(selectedFile);
-    else reader.readAsArrayBuffer(selectedFile);
+    reader.readAsText(selectedFile);
   };
 
   const handleConfirmMapping = () => {
@@ -251,8 +237,8 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       });
       
       if (mappedRow.name && currentStoreItemNamesLower.includes(mappedRow.name.toLowerCase())) {
-          mappedRow._isDuplicate = true; // Duplicate against existing store items
-          mappedRow._importErrors?.push(`Item name "${mappedRow.name}" already exists in inventory. It will be skipped if 'Skip Duplicates' is chosen.`);
+          mappedRow._isDuplicate = true; 
+          mappedRow._importErrors?.push(`Item name "${mappedRow.name}" already exists in inventory. It will be skipped.`);
       }
 
       return mappedRow;
@@ -389,14 +375,14 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         <DialogHeader>
           <DialogTitle>Import Inventory Data</DialogTitle>
           <DialogDescription>
-            Upload a CSV or Excel file with your inventory data. Map your file columns to the application fields, then review and confirm the import.
+            Upload a CSV file with your inventory data. Map your file columns to the application fields, then review and confirm the import.
           </DialogDescription>
         </DialogHeader>
 
         {!isMappingStep && !isPreviewStep && (
             <div className="grid gap-4 py-4">
-            <Label htmlFor="inventory-file-upload">Upload File</Label>
-            <Input id="inventory-file-upload" type="file" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" onChange={handleFileChange} disabled={isLoading} />
+            <Label htmlFor="inventory-file-upload">Upload CSV File</Label>
+            <Input id="inventory-file-upload" type="file" accept=".csv" onChange={handleFileChange} disabled={isLoading} />
             {fileName && <p className="text-sm text-muted-foreground">Selected file: {fileName}</p>}
             </div>
         )}
@@ -407,7 +393,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           <div className="flex-grow flex flex-col min-h-0 space-y-4 py-4">
             <h3 className="text-lg font-semibold">Map Your File Columns</h3>
             <p className="text-sm text-muted-foreground">
-              Select the column from your uploaded file that corresponds to each application field. Required fields are marked with an asterisk (*).
+              Select the column from your uploaded CSV file that corresponds to each application field. Required fields are marked with an asterisk (*).
             </p>
             {mappingErrors.length > 0 && (
                 <div className="p-3 rounded-md bg-destructive/10 text-destructive text-sm space-y-1">
@@ -430,7 +416,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                         </SelectTrigger>
                         <SelectContent>
                         <SelectItem value="NONE_MAPPABLE_FIELD" className="italic text-muted-foreground">-- Do Not Map --</SelectItem>
-                        {fileHeaders.map(header => ( // fileHeaders is already filtered
+                        {fileHeaders.map(header => ( 
                             <SelectItem key={header} value={header}>{header}</SelectItem>
                         ))}
                         </SelectContent>
@@ -452,7 +438,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           <div className="flex-grow flex flex-col min-h-0 space-y-2 py-4">
             <h3 className="text-lg font-semibold">Reconciliation Preview</h3>
             <p className="text-sm text-muted-foreground">
-              Review the data to be imported. Items with errors (red) or duplicates (yellow) will not be imported. Correct your file or mappings if needed.
+              Review the data to be imported. Items with errors (red) or duplicates (yellow) will be skipped. Correct your file or mappings if needed.
             </p>
             <ScrollArea className="flex-grow border rounded-md">
               <Table>
@@ -482,7 +468,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                         ) : item._importErrors && item._importErrors.length > 0 ? (
                           <Badge variant="destructive" className="text-xs"><AlertCircle className="inline h-3 w-3 mr-1"/>Error</Badge>
                         ) : (
-                          <Badge variant="success" className="text-xs"><CheckCircle className="inline h-3 w-3 mr-1"/>Ready</Badge>
+                          <Badge variant="default" className="text-xs bg-green-600 hover:bg-green-700 text-white"><CheckCircle className="inline h-3 w-3 mr-1"/>Ready</Badge>
                         )}
                       </TableCell>
                     </TableRow>

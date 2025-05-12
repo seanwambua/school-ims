@@ -1,3 +1,4 @@
+
 import { create } from 'zustand';
 
 interface UIDialogState {
@@ -54,6 +55,11 @@ interface UIDialogState {
   openInventoryImportDialog: () => void;
   closeInventoryImportDialog: () => void;
 
+  // Fulfillment Import Dialog
+  isFulfillmentImportDialogOpen: boolean;
+  openFulfillmentImportDialog: () => void;
+  closeFulfillmentImportDialog: () => void;
+
 }
 
 export const useUIDialogStore = create<UIDialogState>((set) => ({
@@ -108,7 +114,13 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   isInventoryImportDialogOpen: false,
   openInventoryImportDialog: () => set({ isInventoryImportDialogOpen: true }),
   closeInventoryImportDialog: () => set({ isInventoryImportDialogOpen: false }),
+
+  // Fulfillment Import Dialog
+  isFulfillmentImportDialogOpen: false,
+  openFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: true }),
+  closeFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: false }),
 }));
+
 
 
 
