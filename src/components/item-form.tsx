@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -238,12 +239,12 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         name="reorderPoint"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Reorder Point *</FormLabel>
+            <FormLabel>Reorder Point</FormLabel>
             <FormControl>
-              <Input type="number" min="0" placeholder="10" {...field} onChange={e => field.onChange(parseInt(e.target.value, 10) || 0)} />
+              <Input type="number" min="0" placeholder="0" {...field} onChange={e => field.onChange(parseInt(e.target.value, 10) || 0)} />
             </FormControl>
             <FormDescription>
-              Minimum quantity before needing to reorder.
+              Optional. Minimum quantity before reordering. Defaults to 0.
             </FormDescription>
             <FormMessage />
           </FormItem>

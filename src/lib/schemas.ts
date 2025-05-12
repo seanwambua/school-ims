@@ -10,7 +10,7 @@ export const itemFormSchema = z.object({
   category: z.string().min(1, { message: "Please select a category." }),
   quantity: z.coerce.number().int().min(0, { message: "Quantity cannot be negative." }),
   unit: z.string().min(1, { message: "Please select a unit." }),
-  reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).default(0),
+  reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).optional().default(0),
   location: z.string().optional().default(""),
   supplier: z.string().optional().default(""),
   lastUpdated: z.date().optional(), // Optional as it's set by the store
@@ -122,5 +122,3 @@ export const fulfillmentImportRowSchema = z.object({
   requisitionRef: z.string().optional(), // Can be Requisition ID or Number
 });
 export type FulfillmentImportRowValues = z.infer<typeof fulfillmentImportRowSchema>;
-
-

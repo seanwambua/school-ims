@@ -67,7 +67,7 @@ const MAPPABLE_APP_FIELDS: Array<{ key: keyof ItemFormValues; label: string; req
     { key: 'category', label: 'Category', required: true, description: "The category the item belongs to (e.g., Stationery, Electronics)." },
     { key: 'quantity', label: 'Quantity (Items In Stock)', required: true, description: "The current stock quantity (must be a whole number)." },
     { key: 'unit', label: 'Unit', required: true, description: "The unit of measurement (e.g., pcs, box, kg)." },
-    { key: 'reorderPoint', label: 'Reorder Point (Restock Number)', required: true, description: "The minimum stock level before reordering (must be a whole number)." },
+    { key: 'reorderPoint', label: 'Reorder Point (Restock Number)', required: false, description: "Optional: Minimum stock level before reordering. Defaults to 0." },
     { key: 'location', label: 'Location', required: false, description: "Optional: The storage location of the item." },
     { key: 'supplier', label: 'Supplier', required: false, description: "Optional: The supplier of the item." },
 ];
@@ -219,7 +219,9 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           let value: any = row[fileHeader];
           if (appField.key === 'quantity' || appField.key === 'reorderPoint') {
             const numValue = Number(value);
-            if (isNaN(numValue) || numValue < 0) {
+            if (value === null || value === undefined || String(value).trim() === "" && appField.key === 'reorderPoint') { // Allow empty reorderPoint
+                value = appField.key === 'reorderPoint' ? 0 : 0; // Default reorderPoint to 0 if empty
+            } else if (isNaN(numValue) || numValue < 0) {
               mappedRow._importErrors?.push(`${appField.label} ('${value}') must be a non-negative number.`);
               value = appField.key === 'reorderPoint' ? 0 : 0; 
             } else {
@@ -233,6 +235,8 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           (mappedRow as any)[appField.key] = value;
         } else if (appField.required) {
             mappedRow._importErrors?.push(`Missing value for required field: ${appField.label}.`);
+        } else if (appField.key === 'reorderPoint') { // Ensure reorderPoint has a default if not mapped and optional
+             (mappedRow as any)[appField.key] = 0;
         }
       });
       
@@ -276,6 +280,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         return; 
       }
       
+      // Ensure reorderPoint is a number before validation if it was optional and not provided
+      if (finalItemForValidation.reorderPoint === undefined || finalItemForValidation.reorderPoint === null || String(finalItemForValidation.reorderPoint).trim() === "") {
+        finalItemForValidation.reorderPoint = 0;
+      }
+
+
       const validation = itemFormSchema.safeParse(finalItemForValidation);
       if (!validation.success) {
         validation.error.errors.forEach(err => importErrors.push(`${err.path.join('.') || 'Item'}: ${err.message}`));
@@ -515,4 +525,3 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     </Dialog>
   );
 }
-
