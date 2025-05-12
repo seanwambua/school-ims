@@ -634,19 +634,21 @@ export default function RequisitionsPage() {
                             </div>
                             <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
                             {viewingRequisition.items.length > 0 ? (
-                                <Table>
-                                    <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Description</TableHead><TableHead>Unit</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
-                                    <TableBody>
-                                        {viewingRequisition.items.map((item, idx) => (
-                                            <TableRow key={item.itemId || `new-${idx}`}>
-                                                <TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
-                                                <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
-                                                <TableCell>{item.itemUnit || '-'}</TableCell>
-                                                <TableCell className="text-right">{item.quantityRequested}</TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
+                                <div className="overflow-x-auto">
+                                    <Table>
+                                        <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Description</TableHead><TableHead>Unit</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
+                                        <TableBody>
+                                            {viewingRequisition.items.map((item, idx) => (
+                                                <TableRow key={item.itemId || `new-${idx}`}>
+                                                    <TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                    <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
+                                                    <TableCell>{item.itemUnit || '-'}</TableCell>
+                                                    <TableCell className="text-right">{item.quantityRequested}</TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
                             ) : <p className="text-muted-foreground">No items requested.</p>}
                         </div>
                     ) : <p className="text-muted-foreground">Loading details...</p>}
@@ -698,3 +700,4 @@ export default function RequisitionsPage() {
 }
 
 const useRouter = () => ({ push: (path: string) => console.log(`Navigating to ${path}`) }); // Mock router for Link in DropdownMenuItem
+

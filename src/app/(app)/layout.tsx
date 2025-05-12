@@ -16,15 +16,18 @@ export default function AppLayout({ children }: AppLayoutProps) {
         <div className="flex flex-1"> {/* Flex container for sidebar and main content */}
           <VerticalNav /> {/* Sidebar and its placeholder space */}
           {/* Main content area: takes remaining space, responsive padding, vertical scroll */}
-          <main className={cn("flex flex-1 flex-col overflow-y-auto min-w-80")}> {/* Ensure main itself is a flex col if its child needs to grow */}
-            {/* Adjusted padding for full width: py-8, px-4 md:px-6 lg:px-8. */}
-            <div className="w-full flex-grow px-4 py-8 md:px-6 lg:px-8"> {/* Ensure this div can grow within the main flex container */}
+          <main className={cn(
+            "flex flex-1 flex-col", // main takes up remaining space and arranges its children vertically
+            "overflow-y-auto",      // content within main can scroll vertically
+            "min-w-0"               // Allows main to shrink if content is narrower, important in flex layouts
+                                    // Replaces min-w-80 to be more flexible.
+          )}>
+            {/* This inner div applies consistent padding to all page content and allows content to grow */}
+            <div className="w-full flex-grow p-4 sm:p-6 lg:p-8"> 
               {children}
             </div>
           </main>
         </div>
-        {/* Optional Footer can be added here */}
-        {/* <SiteFooter /> */}
       </div>
     </SidebarProvider>
   );
