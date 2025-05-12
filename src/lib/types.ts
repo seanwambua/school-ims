@@ -3,13 +3,13 @@
 export interface Item {
   id: string;
   name: string;
-  description?: string; // Make optional
-  category: string; // e.g., Stationery, Cleaning Supplies, IT Equipment
+  description?: string; 
+  category: string; 
   quantity: number;
-  unit: string; // e.g., pieces, boxes, reams, liters
+  unit: string; 
   reorderPoint: number;
-  supplier?: string; // Make optional
-  location?: string; // Add location field (e.g., Store A, Shelf B-3)
+  supplier?: string; 
+  location?: string; 
   lastUpdated: Date;
 }
 
@@ -23,45 +23,45 @@ export interface StorageLocation {
 export type RequisitionStatus = 'Pending' | 'Approved' | 'Rejected' | 'Issued' | 'Partially Issued';
 
 export interface RequisitionItem {
-  itemId?: string; // ID of an existing inventory item. If undefined, it's a new item request.
-  itemName: string; // Name of the item (either from inventory for existing, or user-input for new)
-  itemDescription?: string; // Optional description, primarily for new item requests
-  itemUnit?: string; // Optional unit, primarily for new item requests
+  itemId?: string; 
+  itemName: string; 
+  itemDescription?: string; 
+  itemUnit?: string; 
   quantityRequested: number;
-  quantityIssued?: number; // Track issued quantity for partial issues
+  quantityIssued?: number; 
 }
 
 export interface Requisition {
   id: string;
-  requisitionNumber: string; // Human-readable ID
+  requisitionNumber: string; 
   requestedBy: {
     id: string;
     name: string;
-    type: 'Staff' | 'Grade'; // Specify requester type
+    type: 'Staff' | 'Grade'; 
   };
   dateRequested: Date;
   items: RequisitionItem[];
   status: RequisitionStatus;
   reason?: string;
-  approvedBy?: string; // Staff ID of approver
+  approvedBy?: string; 
   dateApproved?: Date;
-  dateIssued?: Date; // Date fully issued
+  dateIssued?: Date; 
   notes?: string;
 }
 
 export interface StaffMember {
   id: string;
   name: string;
-  department?: string; // e.g., Teaching, Admin, Maintenance
-  role: string; // e.g., Teacher, Secretary, Janitor
+  department?: string; 
+  role: string; 
   email?: string;
   phone?: string;
 }
 
 export interface Grade {
   id: string;
-  name: string; // e.g., Grade 1, Grade 5A
-  teacherInCharge?: string; // Staff ID
+  name: string; 
+  teacherInCharge?: string; 
 }
 
 export type FulfillmentType = 'Requisition' | 'Impromptu';
@@ -69,7 +69,7 @@ export type FulfillmentType = 'Requisition' | 'Impromptu';
 export interface Fulfillment {
   id: string;
   itemId: string;
-  itemName: string; // For display
+  itemName: string; 
   quantityIssued: number;
   issuedTo: {
     id: string;
@@ -77,31 +77,31 @@ export interface Fulfillment {
     type: 'Staff' | 'Grade';
   };
   dateIssued: Date;
-  issuedBy: string; // Staff ID of issuer
+  issuedBy: string; 
   type: FulfillmentType;
-  requisitionId?: string; // Link to requisition if applicable
+  requisitionId?: string; 
   notes?: string;
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
 
 export interface PurchaseOrderItem {
-  itemId?: string; // Optional if it's a newly typed item not yet in inventory
-  itemName: string; // Name of the item, either from inventory or typed
+  itemId?: string; 
+  itemName: string; 
   description?: string; 
-  unit?: string; // Unit for the purchase order item
+  unit?: string; 
   quantity: number;
 }
 
 export interface PurchaseOrder {
   id: string;
-  poNumber: string; // Human-readable ID
+  poNumber: string; 
   dateGenerated: Date;
   supplier?: string;
   items: PurchaseOrderItem[];
   status: PurchaseOrderStatus;
   notes?: string;
-  createdBy: string; // Staff ID
+  createdBy: string; 
 }
 
 // Audit Logging Types
@@ -118,7 +118,7 @@ export type AuditLogActionType =
   | 'PROCESS_REQUISITION_FULFILLMENT' | 'CREATE_IMPROMPTU_FULFILLMENT'
   | 'CREATE_PO' | 'UPDATE_PO' | 'APPROVE_PO' | 'ORDER_PO' | 'RECEIVE_PO' | 'CANCEL_PO' | 'DELETE_PO' | 'BATCH_DELETE_POS'
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
-  | 'SETTINGS_UPDATE' // Generic for other settings changes
+  | 'SETTINGS_UPDATE' 
   | 'UNKNOWN_ACTION'
   | 'API_ERROR'
   | 'VIEW_INVENTORY_PAGE' | 'VIEW_REQUISITION_LIST' | 'VIEW_FULFILLMENT_LOG' | 'VIEW_PO_LIST' | 'VIEW_REPORTS_PAGE' | 'VIEW_SETTINGS_PAGE' | 'VIEW_DASHBOARD'
@@ -126,7 +126,8 @@ export type AuditLogActionType =
   | 'BATCH_DELETE_LOCATIONS_FAILURE' | 'EDIT_PO_NOT_ALLOWED' | 'RECEIVE_PO_ITEM_ADDED' | 'CREATE_PO_FAILURE' | 'UPDATE_PO_FAILURE' | 'BATCH_DELETE_POS_NO_ACTION'
   | 'EDIT_REQUISITION_NOT_ALLOWED' | 'CREATE_REQUISITION_FAILURE' | 'UPDATE_REQUISITION_FAILURE'
   | 'CREATE_FULFILLMENT_FAILURE' | 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' | 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE'
-  | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE';
+  | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE'
+  | 'IMPORT_ITEMS_SUCCESS' | 'IMPORT_ITEMS_FAILURE' | 'IMPORT_ITEMS_PARTIAL_FAILURE';
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
@@ -134,13 +135,14 @@ export interface AuditLogEntry {
   id: string;
   timestamp: Date;
   action: AuditLogActionType;
-  details: string; // e.g., "Added item 'Microscope Slides' (ID: item-123)" or "Error: Insufficient stock for item X"
-  user: string; // For now, can be a mocked user like "Admin User" or "System"
+  details: string; 
+  user: string; 
   status: AuditLogStatus;
-  targetId?: string; // Optional ID of the entity being acted upon (e.g., item.id, requisition.id)
+  targetId?: string; 
   previousState?: Record<string, any> | any[]; 
   newState?: Record<string, any> | any[];
 }
+
 
 
 

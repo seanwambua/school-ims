@@ -49,6 +49,11 @@ interface UIDialogState {
   closeAddFulfillmentDialog: () => void;
   fulfillingRequisitionId: string | null; 
 
+  // Inventory Import Dialog
+  isInventoryImportDialogOpen: boolean;
+  openInventoryImportDialog: () => void;
+  closeInventoryImportDialog: () => void;
+
 }
 
 export const useUIDialogStore = create<UIDialogState>((set) => ({
@@ -99,6 +104,11 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   openAddFulfillmentDialog: (requisitionId) => set({ isAddFulfillmentDialogOpen: true, fulfillingRequisitionId: requisitionId || null }),
   closeAddFulfillmentDialog: () => set({ isAddFulfillmentDialogOpen: false, fulfillingRequisitionId: null }),
 
+  // Inventory Import Dialog
+  isInventoryImportDialogOpen: false,
+  openInventoryImportDialog: () => set({ isInventoryImportDialogOpen: true }),
+  closeInventoryImportDialog: () => set({ isInventoryImportDialogOpen: false }),
 }));
+
 
 

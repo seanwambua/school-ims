@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload } from "lucide-react"; // Added Upload icon
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -53,6 +53,7 @@ import type { Item, StorageLocation } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
+import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 
 
 const ITEMS_PER_PAGE = 10;
@@ -65,7 +66,8 @@ export default function InventoryPage() {
     isAddItemDialogOpen, openAddItemDialog, closeAddItemDialog,
     isEditItemDialogOpen, editingItemId, openEditItemDialog, closeEditItemDialog,
     isAddLocationDialogOpen, openAddLocationDialog, closeAddLocationDialog,
-    isEditLocationDialogOpen, editingLocationId, openEditLocationDialog, closeEditLocationDialog
+    isEditLocationDialogOpen, editingLocationId, openEditLocationDialog, closeEditLocationDialog,
+    isInventoryImportDialogOpen, openInventoryImportDialog, closeInventoryImportDialog, // Added import dialog state
   } = useUIDialogStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -152,7 +154,7 @@ export default function InventoryPage() {
       });
       closeAddItemDialog();
     } catch (error: any) {
-      logAuditEvent('ADD_ITEM', `Failed to add item "${values.name}": ${error.message}`, 'failure', undefined, undefined, undefined, values);
+      logAuditEvent('ADD_ITEM_FAILURE', `Failed to add item "${values.name}": ${error.message}`, 'failure', undefined, undefined, undefined, values);
       toast({
         title: "Error Adding Item",
         description: error.message || "Failed to add item. Please try again.",
@@ -164,7 +166,7 @@ export default function InventoryPage() {
   const handleOpenEditItemDialogInternal = (itemId: string) => {
     const currentItem = getItemById(itemId);
     if (currentItem) {
-      openEditItemDialog(itemId); // Form population is handled by the useEffect
+      openEditItemDialog(itemId); 
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
       logAuditEvent('UPDATE_ITEM_FAILURE', `Attempted to edit non-existent item ID: ${itemId}`, 'failure');
@@ -350,12 +352,15 @@ export default function InventoryPage() {
     <div className="flex flex-col gap-6 md:gap-8">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Inventory</h1>
-        <div className="flex gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {selectedItemIds.length > 0 && (
             <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full sm:w-auto">
               <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
             </Button>
           )}
+          <Button onClick={openInventoryImportDialog} variant="outline" className="w-full sm:w-auto">
+            <Upload className="mr-2 h-4 w-4" /> Import Items
+          </Button>
           <Dialog open={isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddItemDialog() : closeAddItemDialog()}>
               <DialogTrigger asChild>
                   <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
@@ -434,13 +439,15 @@ export default function InventoryPage() {
                     </div>
                 )
             ) : (
-                <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
-                    <Skeleton className="h-5 w-20 rounded-md" />
-                    <div className="flex space-x-2">
-                        <Skeleton className="h-9 w-[90px] rounded-md" />
-                        <Skeleton className="h-9 w-[70px] rounded-md" />
+                items.length > 0 && ( // Show skeleton only if there are items to be loaded
+                    <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
+                        <Skeleton className="h-5 w-20 rounded-md" />
+                        <div className="flex space-x-2">
+                            <Skeleton className="h-9 w-[90px] rounded-md" />
+                            <Skeleton className="h-9 w-[70px] rounded-md" />
+                        </div>
                     </div>
-                </div>
+                )
             )}
         </CardContent>
       </Card>
@@ -730,6 +737,11 @@ export default function InventoryPage() {
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+        
+        <InventoryImportDialog
+            isOpen={isInventoryImportDialogOpen}
+            onClose={closeInventoryImportDialog}
+        />
 
     </div>
   );
