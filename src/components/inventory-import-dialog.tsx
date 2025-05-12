@@ -75,7 +75,10 @@ const MAPPABLE_APP_FIELDS: Array<{ key: keyof ItemFormValues; label: string; req
 
 export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialogProps) {
   const { toast } = useToast();
-  const { addItem: addItemToStore, items: existingItems } = useInventoryStore();
+  const { addItem: addItemToStore, items: storeExistingItems } = useInventoryStore();
+  const existingItems = React.useMemo(() => storeExistingItems || [], [storeExistingItems]);
+
+
   const { categories, units, locations, suppliers, addCategory, addUnit, addLocation: addLocationToStore, addSupplier } = useSettingsStore();
 
   const [file, setFile] = React.useState<File | null>(null);
@@ -220,7 +223,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
     setMappingErrors([]); 
 
-    const existingItemNamesLower = existingItems.map(item => item.name.toLowerCase());
+    const currentStoreItemNamesLower = existingItems.map(item => item.name.toLowerCase());
 
     const dataForPreview: ParsedItem[] = rawParsedRows.map((row, rowIndex) => {
       const mappedRow: ParsedItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex, _isDuplicate: false };
@@ -246,10 +249,10 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             mappedRow._importErrors?.push(`Missing value for required field: ${appField.label}.`);
         }
       });
-      // Check for duplicates after mapping name
-      if (mappedRow.name && existingItemNamesLower.includes(mappedRow.name.toLowerCase())) {
-          mappedRow._isDuplicate = true;
-          mappedRow._importErrors?.push(`Item name "${mappedRow.name}" already exists in inventory. It will be skipped.`);
+      
+      if (mappedRow.name && currentStoreItemNamesLower.includes(mappedRow.name.toLowerCase())) {
+          mappedRow._isDuplicate = true; // Duplicate against existing store items
+          mappedRow._importErrors?.push(`Item name "${mappedRow.name}" already exists in inventory. It will be skipped if 'Skip Duplicates' is chosen.`);
       }
 
       return mappedRow;
@@ -269,22 +272,22 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     let successCount = 0;
     let errorCount = 0;
     let duplicateSkipCount = 0;
-    const importedItemNames: string[] = [];
+    const newlyAddedThisBatchNames: string[] = []; 
+
     const finalDataForImport = [...previewData]; 
 
     finalDataForImport.forEach((itemData, index) => {
-      const importErrors: string[] = [...(itemData._importErrors || [])]; 
+      const importErrors: string[] = [...(itemData._importErrors || [])].filter(err => !err.includes("already exists in inventory"));
       const finalItemForValidation: Partial<ItemFormValues> = { ...itemData };
       delete finalItemForValidation._originalRow;
       delete finalItemForValidation._importErrors;
       delete finalItemForValidation._rowIndex;
-      delete finalItemForValidation._isDuplicate;
+      delete finalItemForValidation._isDuplicate; 
 
       if (itemData._isDuplicate) {
         duplicateSkipCount++;
-        // Error message for duplicate is already in importErrors from preview step
-        finalDataForImport[index]._importErrors = itemData._importErrors; // Ensure it's set
-        return; // Skip this item
+        finalDataForImport[index]._importErrors = [`Item name "${itemData.name}" already exists in inventory and was skipped.`];
+        return; 
       }
       
       const validation = itemFormSchema.safeParse(finalItemForValidation);
@@ -300,30 +303,53 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       
       const validatedData = validation.data as ItemFormValues;
 
-      if (validatedData.category && !categories.includes(validatedData.category)) addCategory(validatedData.category);
-      if (validatedData.unit && !units.includes(validatedData.unit)) addUnit(validatedData.unit);
-      if (validatedData.location && !locations.some(l => l.name === validatedData.location)) {
-        addLocationToStore({ name: validatedData.location, description: `Imported with ${validatedData.name}`});
-      }
-      if (validatedData.supplier && !suppliers.includes(validatedData.supplier)) addSupplier(validatedData.supplier);
-      
-      // Final server-side style duplicate check, though preview should catch most.
-      if (existingItems.some(existing => existing.name.toLowerCase() === validatedData.name.toLowerCase())) {
-        importErrors.push("Item with this name already exists (final check).");
+      if (validatedData.name && existingItems.some(existing => existing.name.toLowerCase() === validatedData.name.toLowerCase())) {
+        importErrors.push(`Item name "${validatedData.name}" already exists in inventory (final check).`);
         duplicateSkipCount++;
         finalDataForImport[index]._importErrors = importErrors;
         finalDataForImport[index]._isDuplicate = true; 
         return;
       }
 
+      if (validatedData.name && newlyAddedThisBatchNames.includes(validatedData.name.toLowerCase())) {
+        importErrors.push(`Item name "${validatedData.name}" is duplicated within the import file. Only the first instance was added.`);
+        duplicateSkipCount++;
+        finalDataForImport[index]._importErrors = importErrors;
+        finalDataForImport[index]._isDuplicate = true;
+        return;
+      }
+      
+      if (validatedData.category && !categories.includes(validatedData.category)) {
+        const catResult = addCategory(validatedData.category);
+        if (!catResult.success) importErrors.push(`Failed to add new category: ${catResult.message}`);
+      }
+      if (validatedData.unit && !units.includes(validatedData.unit)) {
+        const unitResult = addUnit(validatedData.unit);
+         if (!unitResult.success) importErrors.push(`Failed to add new unit: ${unitResult.message}`);
+      }
+      if (validatedData.location && !locations.some(l => l.name === validatedData.location)) {
+        const locResult = addLocationToStore({ name: validatedData.location, description: `Imported with ${validatedData.name}`});
+        if (!locResult) importErrors.push(`Failed to add new location: ${validatedData.location}`);
+      }
+      if (validatedData.supplier && !suppliers.includes(validatedData.supplier)) {
+        const supResult = addSupplier(validatedData.supplier);
+         if (!supResult.success) importErrors.push(`Failed to add new supplier: ${supResult.message}`);
+      }
+
+      if (importErrors.length > 0) { 
+        errorCount++;
+        finalDataForImport[index]._importErrors = importErrors;
+        return;
+      }
+
       try {
         addItemToStore(validatedData);
         successCount++;
-        importedItemNames.push(validatedData.name);
+        if(validatedData.name) newlyAddedThisBatchNames.push(validatedData.name.toLowerCase()); 
         finalDataForImport[index]._importErrors = []; 
       } catch (e: any) {
         errorCount++;
-        importErrors.push(`Failed to add: ${e.message}`);
+        importErrors.push(`Failed to add item to store: ${e.message}`);
         finalDataForImport[index]._importErrors = importErrors;
         logAuditEvent('IMPORT_ITEMS_FAILURE', `Failed to add item "${validatedData.name}" during import: ${e.message}`, 'failure', undefined, undefined, validatedData);
       }
@@ -334,7 +360,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
 
     if (successCount > 0) {
       toast({ title: "Import Processed", description: `${successCount} item(s) imported successfully.` });
-      logAuditEvent('IMPORT_ITEMS_SUCCESS', `${successCount} items imported. Names: ${importedItemNames.slice(0,5).join(', ')}${importedItemNames.length > 5 ? '...' : ''}`, 'success');
+      logAuditEvent('IMPORT_ITEMS_SUCCESS', `${successCount} items imported. Names: ${newlyAddedThisBatchNames.slice(0,5).join(', ')}${newlyAddedThisBatchNames.length > 5 ? '...' : ''}`, 'success');
     }
     if (duplicateSkipCount > 0) {
         toast({ title: "Duplicates Skipped", description: `${duplicateSkipCount} duplicate item(s) were skipped.`, variant: "default", duration: 7000 });
@@ -503,6 +529,3 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     </Dialog>
   );
 }
-
-
-    
