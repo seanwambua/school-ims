@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore } from '@/lib/store';
+import { useInventoryStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -49,6 +49,7 @@ interface InventoryItemsTableProps {
 
 export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, onEditItem, startIndex = 0 }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
+  const { openEditItemDialog } = useUIDialogStore();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
@@ -109,7 +110,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
   const isSelectAllChecked = selectedItems.length === items.length && items.length > 0;
 
   let selectAllCheckedState: boolean | 'indeterminate' = false;
-  if (isClient){ 
+  if (isClient){
     if (isSelectAllIndeterminate) {
         selectAllCheckedState = 'indeterminate';
     } else if (isSelectAllChecked) {
@@ -129,11 +130,12 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     checked={selectAllCheckedState}
                     onCheckedChange={(checked) => handleSelectAll(Boolean(checked))}
                     aria-label="Select all items on this page"
-                    disabled={!isClient || items.length === 0} 
+                    disabled={!isClient || items.length === 0}
                   />
                 </TableHead>
                 <TableHead className="w-[50px]">No.</TableHead>
                 <TableHead>Name</TableHead>
+                <TableHead className="hidden md:table-cell">Description</TableHead>
                 <TableHead className="hidden md:table-cell">Category</TableHead>
                 <TableHead className="text-right md:text-left">Qty</TableHead>
                 <TableHead className="hidden sm:table-cell">Unit</TableHead>
@@ -146,7 +148,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!isClient && items.length === 0 ? ( 
+              {!isClient && items.length === 0 ? (
                 Array(5).fill(null).map((_, index) => (
                   <TableRow key={`skeleton-item-${index}`}>
                     <TableCell padding="checkbox">
@@ -154,10 +156,11 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     </TableCell>
                     <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
+                    <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-40 rounded" /></TableCell> {/* Description Skeleton */}
                     <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell>
                     <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell>
                     <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell>
-                    <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell> 
+                    <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
                     <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
                     <TableCell className="hidden xl:table-cell"><Skeleton className="h-5 w-12 rounded" /></TableCell>
                     <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell>
@@ -177,6 +180,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     </TableCell>
                     <TableCell>{startIndex + index + 1}</TableCell>
                     <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="hidden md:table-cell truncate max-w-xs">{item.description || '-'}</TableCell>
                     <TableCell className="hidden md:table-cell">{item.category}</TableCell>
                     <TableCell className="text-right md:text-left">{item.quantity}</TableCell>
                     <TableCell className="hidden sm:table-cell">{item.unit}</TableCell>
@@ -219,9 +223,9 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     </TableCell>
                   </TableRow>
                 ))
-              ) : ( 
+              ) : (
                 <TableRow>
-                  <TableCell colSpan={12} className="h-24 text-center"> 
+                  <TableCell colSpan={13} className="h-24 text-center"> {/* Adjusted colSpan */}
                     No inventory items found. Add one to get started.
                   </TableCell>
                 </TableRow>
