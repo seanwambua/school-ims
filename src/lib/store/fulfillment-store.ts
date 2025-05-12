@@ -8,7 +8,7 @@ const initialMockFulfillments: Fulfillment[] = [];
 
 interface FulfillmentState {
   fulfillments: Fulfillment[];
-  addFulfillment: (fulfillmentData: Omit<Fulfillment, 'id' | 'dateIssued'>) => Fulfillment;
+  addFulfillment: (fulfillmentData: Omit<Fulfillment, 'id' | 'dateIssued'>, dateIssued?: Date) => Fulfillment;
   deleteFulfillment: (fulfillmentId: string) => void; 
   deleteMultipleFulfillments: (fulfillmentIds: string[]) => void;
   getFulfillmentsByPeriod: (startDate: Date, endDate: Date, type?: FulfillmentType) => Fulfillment[];
@@ -20,11 +20,11 @@ export const useFulfillmentStore = create(
     (set, get) => ({
       fulfillments: initialMockFulfillments,
 
-      addFulfillment: (fulfillmentData) => {
+      addFulfillment: (fulfillmentData, dateIssued) => {
         const newFulfillment: Fulfillment = {
           ...fulfillmentData,
           id: generateId('fulfill'),
-          dateIssued: new Date(),
+          dateIssued: dateIssued || new Date(), // Use provided date or default to now
         };
         set((state) => ({ fulfillments: [newFulfillment, ...state.fulfillments].sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()) }));
         return newFulfillment;
@@ -73,14 +73,15 @@ export const useFulfillmentStore = create(
       },
       deserialize: (str) => {
         const data = JSON.parse(str);
+        const state = data.state || {}; // Ensure state exists
         return {
           ...data,
           state: {
-            ...data.state,
-            fulfillments: data.state.fulfillments.map((fulfillment: Fulfillment & { dateIssued: string }) => ({
+            ...state,
+            fulfillments: Array.isArray(state.fulfillments) ? state.fulfillments.map((fulfillment: Fulfillment & { dateIssued: string | Date }) => ({
               ...fulfillment,
               dateIssued: new Date(fulfillment.dateIssued),
-            })),
+            })) : initialMockFulfillments,
           },
         };
       },

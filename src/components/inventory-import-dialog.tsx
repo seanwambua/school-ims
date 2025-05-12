@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -218,7 +219,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         } else if (appField.required) {
             mappedRow._importErrors?.push(`Missing value for required field: ${appField.label}.`);
         } else if (appField.key === 'reorderPoint') {
-             (mappedRow as any)[appField.key] = 0;
+             (mappedRow as any)[appField.key] = 0; // Ensure reorderPoint has a default if not mapped and optional
         }
       });
       
@@ -322,7 +323,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
              try {
                 updateItem(existingItemToUpdate.id, { quantity: existingItemToUpdate.quantity + quantityToAdd });
                 successCount++;
-                logAuditEvent('UPDATE_ITEM', `Updated stock for mapped item "${existingItemToUpdate.name}" (ID: ${existingItemToUpdate.id}) by ${quantityToAdd} via import.`, 'success', undefined, existingItemToUpdate.id, {quantity: existingItemToUpdate.quantity}, {quantity: existingItemToUpdate.quantity + quantityToAdd});
+                logAuditEvent('IMPORT_ITEM_MAPPED_UPDATE', `Updated stock for mapped item "${existingItemToUpdate.name}" (ID: ${existingItemToUpdate.id}) by ${quantityToAdd} via import.`, 'success', undefined, existingItemToUpdate.id, {quantity: existingItemToUpdate.quantity}, {quantity: existingItemToUpdate.quantity + quantityToAdd});
              } catch (e: any) {
                 currentItemErrors.push(`Failed to update item "${existingItemToUpdate.name}": ${e.message}`);
              }
@@ -392,7 +393,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         successCount++;
         newlyAddedThisBatchIdentifiers.push(itemIdentifier); 
         finalDataForImportProcessing[index]._importErrors = []; 
-        logAuditEvent('ADD_ITEM', `Imported item "${newItem.name}" (ID: ${newItem.id})`, 'success', undefined, newItem.id, undefined, validatedData);
+        logAuditEvent('IMPORT_ITEMS_SUCCESS', `Imported item "${newItem.name}" (ID: ${newItem.id})`, 'success', undefined, newItem.id, undefined, validatedData);
 
       } catch (e: any) {
         errorCount++;
@@ -518,7 +519,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                                 <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Resolve duplicate..." /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="import_as_new">Import as New Item</SelectItem>
-                                    <SelectItem value="map_to_existing">Map to Existing Item</SelectItem>
+                                    <SelectItem value="map_to_existing">Map to Existing Item (Update Stock)</SelectItem>
                                     <SelectItem value="skip_import">Skip This Row</SelectItem>
                                 </SelectContent>
                             </Select>
@@ -580,3 +581,4 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     </Dialog>
   );
 }
+

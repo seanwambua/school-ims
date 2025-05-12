@@ -15,8 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { useInventoryStore, useFulfillmentStore, useSettingsStore, useRequisitionStore } from '@/lib/store';
-import type { FulfillmentFormValues, FulfillmentImportRowValues } from '@/lib/schemas';
-import { fulfillmentImportRowSchema } from '@/lib/schemas';
+import type { FulfillmentImportRowValues } from '@/lib/schemas';
+// fulfillmentImportRowSchema is not directly used for validation here, parsing/validation is manual
 import * as Papa from 'papaparse';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -204,6 +204,12 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
                         value = new Date().toISOString(); 
                     } else value = dateValue.toISOString();
                 } else value = new Date().toISOString(); // Default to today if blank
+            } else if (appField.key === 'recipientType') {
+                if (value && (String(value).trim().toLowerCase() === 'staff' || String(value).trim().toLowerCase() === 'grade')) {
+                    value = String(value).trim().charAt(0).toUpperCase() + String(value).trim().slice(1).toLowerCase(); // Normalize to Staff or Grade
+                } else {
+                     mappedRow._importErrors?.push(`${appField.label} ('${value}') must be 'Staff' or 'Grade'.`);
+                }
             } else if (value === null || value === undefined) {
                  value = "";
             } else {
@@ -225,11 +231,11 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         const recipientType = mappedRow.recipientType;
         const recipientRef = mappedRow.recipientNameOrId;
         let recipient: StaffMember | Grade | undefined = undefined;
-        if (recipientType && recipientRef) {
+        if (recipientType && recipientRef && (recipientType === 'Staff' || recipientType === 'Grade')) {
             if (recipientType === 'Staff') recipient = staffMembers.find(s => s.id === recipientRef || s.name.toLowerCase() === recipientRef.toLowerCase());
             else if (recipientType === 'Grade') recipient = grades.find(g => g.id === recipientRef || g.name.toLowerCase() === recipientRef.toLowerCase());
         }
-        if (!recipient && recipientType && recipientRef) mappedRow._importErrors?.push(`${recipientType} "${recipientRef}" not found.`);
+        if (!recipient && recipientType && recipientRef && (recipientType === 'Staff' || recipientType === 'Grade')) mappedRow._importErrors?.push(`${recipientType} "${recipientRef}" not found.`);
         else if (recipient) mappedRow._resolvedRecipientId = recipient.id;
 
         // Resolve Requisition (optional)
@@ -258,7 +264,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     if (previewData.length === 0) { toast({ title: "No Data to Import", variant: "destructive" }); return; }
     setIsLoading(true);
     let successCount = 0, errorCount = 0;
-    const fulfillmentsToAdd: Omit<Fulfillment, 'id' | 'dateIssued'>[] = [];
+    const fulfillmentsToAdd: Omit<Fulfillment, 'id' | 'dateIssued'> & { dateIssuedValue?: Date }[] = [];
     const inventoryUpdates: {itemId: string, newQuantity: number}[] = [];
 
     previewData.forEach(itemData => {
@@ -266,21 +272,21 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         if (!itemData._resolvedItemId || !itemData._resolvedRecipientId || !itemData.quantityIssued || !itemData.recipientType ) { errorCount++; return; }
 
         const inventoryItem = getInventoryItemById(itemData._resolvedItemId);
-        if (!inventoryItem) { errorCount++; return;} // Should have been caught in preview
+        if (!inventoryItem) { errorCount++; return;} 
 
         const recipient = itemData.recipientType === 'Staff' ? staffMembers.find(s=>s.id === itemData._resolvedRecipientId) : grades.find(g=>g.id === itemData._resolvedRecipientId);
-        if(!recipient) { errorCount++; return; } // Should have been caught in preview
+        if(!recipient) { errorCount++; return; }
 
         fulfillmentsToAdd.push({
             itemId: itemData._resolvedItemId,
             itemName: inventoryItem.name,
             quantityIssued: itemData.quantityIssued,
             issuedTo: { id: recipient.id, name: recipient.name, type: itemData.recipientType as 'Staff' | 'Grade' },
-            issuedBy: "Imported Data", // Or a specific user if available
+            issuedBy: "Imported Data",
             type: itemData._resolvedRequisitionId ? 'Requisition' : 'Impromptu',
             requisitionId: itemData._resolvedRequisitionId,
             notes: itemData.notes,
-            // dateIssued will be set by addFulfillment to current date, or use itemData.dateIssued if parsed
+            dateIssuedValue: itemData.dateIssued ? new Date(itemData.dateIssued) : new Date(),
         });
         inventoryUpdates.push({itemId: itemData._resolvedItemId, newQuantity: inventoryItem.quantity - itemData.quantityIssued });
         successCount++;
@@ -288,7 +294,8 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     
     // Batch apply changes
     fulfillmentsToAdd.forEach(f => {
-        const newFulfillment = addFulfillment(f); // This already adds and sets dateIssued
+        const {dateIssuedValue, ...restOfFulfillment} = f;
+        const newFulfillment = addFulfillment(restOfFulfillment, dateIssuedValue); // Pass date
         logAuditEvent('CREATE_FULFILLMENT', `Imported fulfillment for item ${f.itemName}. ID: ${newFulfillment.id}`, 'success');
     });
     inventoryUpdates.forEach(upd => updateInventoryItem(upd.itemId, { quantity: upd.newQuantity }));
@@ -321,7 +328,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
             </div>
         )}
         
-        {isLoading && <div className="flex justify-center items-center py-10"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing...</p></div>}
+        {isLoading && <div className="flex justify-center items-center py-10 flex-grow"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing...</p></div>}
 
         {isMappingStep && !isLoading && fileHeaders.length > 0 && (
           <div className="flex-grow flex flex-col min-h-0 space-y-4 py-4">
@@ -382,7 +389,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
                         )}
                     >
                       {MAPPABLE_APP_FIELDS_FULFILLMENT.map(appField => (
-                         <TableCell key={appField.key} className="truncate max-w-[150px] text-xs">{(item as any)[appField.key] ? (appField.key === 'dateIssued' ? new Date((item as any)[appField.key]).toLocaleDateString() : (item as any)[appField.key]) : '-'}</TableCell>
+                         <TableCell key={appField.key} className="truncate max-w-[150px] text-xs">{(item as any)[appField.key] ? (appField.key === 'dateIssued' && (item as any)[appField.key] ? new Date((item as any)[appField.key]).toLocaleDateString() : (item as any)[appField.key]) : '-'}</TableCell>
                       ))}
                       <TableCell>
                         {item._insufficientStock ? (
@@ -421,7 +428,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
           </div>
         )}
          {isPreviewStep && !isLoading && previewData.length === 0 && (
-            <div className="py-10 text-center text-muted-foreground">
+            <div className="py-10 text-center text-muted-foreground flex-grow">
                 <p>No data rows to import. Check file or mappings.</p>
             </div>
         )}
