@@ -193,6 +193,11 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     };
     reader.readAsText(selectedFile);
   };
+  
+  const getItemIdentifier = (name?: string, description?: string) => {
+    return `${(name || '').toLowerCase()}|||${(description || '').toLowerCase()}`;
+  };
+
 
   const handleConfirmMapping = () => {
     const currentMappingErrors: string[] = [];
@@ -209,7 +214,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
     setMappingErrors([]); 
 
-    const currentStoreItemNamesLower = existingItems.map(item => item.name.toLowerCase());
+    const currentStoreItemIdentifiers = existingItems.map(item => getItemIdentifier(item.name, item.description));
 
     const dataForPreview: ParsedItem[] = rawParsedRows.map((row, rowIndex) => {
       const mappedRow: ParsedItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex, _isDuplicate: false };
@@ -240,9 +245,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         }
       });
       
-      if (mappedRow.name && currentStoreItemNamesLower.includes(mappedRow.name.toLowerCase())) {
-          mappedRow._isDuplicate = true; 
-          mappedRow._importErrors?.push(`Item name "${mappedRow.name}" already exists in inventory. It will be skipped.`);
+      if (mappedRow.name) {
+        const itemIdentifier = getItemIdentifier(mappedRow.name, mappedRow.description);
+        if (currentStoreItemIdentifiers.includes(itemIdentifier)) {
+            mappedRow._isDuplicate = true; 
+            mappedRow._importErrors?.push(`Item with name "${mappedRow.name}" and description "${mappedRow.description || ''}" already exists in inventory. It will be skipped.`);
+        }
       }
 
       return mappedRow;
@@ -262,7 +270,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     let successCount = 0;
     let errorCount = 0;
     let duplicateSkipCount = 0;
-    const newlyAddedThisBatchNames: string[] = []; 
+    const newlyAddedThisBatchIdentifiers: string[] = []; 
 
     const finalDataForImport = [...previewData]; 
 
@@ -276,11 +284,13 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
 
       if (itemData._isDuplicate) {
         duplicateSkipCount++;
-        finalDataForImport[index]._importErrors = [`Item name "${itemData.name}" already exists in inventory and was skipped.`];
+        // Ensure the specific duplicate error message is kept if it exists
+        if (!finalDataForImport[index]._importErrors?.some(e => e.includes("already exists"))) {
+            finalDataForImport[index]._importErrors = [...(finalDataForImport[index]._importErrors || []), `Item with name "${itemData.name}" and description "${itemData.description || ''}" already exists in inventory and was skipped.`];
+        }
         return; 
       }
       
-      // Ensure reorderPoint is a number before validation if it was optional and not provided
       if (finalItemForValidation.reorderPoint === undefined || finalItemForValidation.reorderPoint === null || String(finalItemForValidation.reorderPoint).trim() === "") {
         finalItemForValidation.reorderPoint = 0;
       }
@@ -298,17 +308,18 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       }
       
       const validatedData = validation.data as ItemFormValues;
+      const itemIdentifier = getItemIdentifier(validatedData.name, validatedData.description);
 
-      if (validatedData.name && existingItems.some(existing => existing.name.toLowerCase() === validatedData.name.toLowerCase())) {
-        importErrors.push(`Item name "${validatedData.name}" already exists in inventory (final check).`);
+      if (existingItems.some(existing => getItemIdentifier(existing.name, existing.description) === itemIdentifier)) {
+        importErrors.push(`Item name "${validatedData.name}" with description "${validatedData.description || ''}" already exists (final check).`);
         duplicateSkipCount++;
         finalDataForImport[index]._importErrors = importErrors;
         finalDataForImport[index]._isDuplicate = true; 
         return;
       }
 
-      if (validatedData.name && newlyAddedThisBatchNames.includes(validatedData.name.toLowerCase())) {
-        importErrors.push(`Item name "${validatedData.name}" is duplicated within the import file. Only the first instance was added.`);
+      if (newlyAddedThisBatchIdentifiers.includes(itemIdentifier)) {
+        importErrors.push(`Item name "${validatedData.name}" with description "${validatedData.description || ''}" is duplicated in the import file.`);
         duplicateSkipCount++;
         finalDataForImport[index]._importErrors = importErrors;
         finalDataForImport[index]._isDuplicate = true;
@@ -341,7 +352,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       try {
         addItemToStore(validatedData);
         successCount++;
-        if(validatedData.name) newlyAddedThisBatchNames.push(validatedData.name.toLowerCase()); 
+        newlyAddedThisBatchIdentifiers.push(itemIdentifier); 
         finalDataForImport[index]._importErrors = []; 
       } catch (e: any) {
         errorCount++;
@@ -356,7 +367,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
 
     if (successCount > 0) {
       toast({ title: "Import Processed", description: `${successCount} item(s) imported successfully.` });
-      logAuditEvent('IMPORT_ITEMS_SUCCESS', `${successCount} items imported. Names: ${newlyAddedThisBatchNames.slice(0,5).join(', ')}${newlyAddedThisBatchNames.length > 5 ? '...' : ''}`, 'success');
+      logAuditEvent('IMPORT_ITEMS_SUCCESS', `${successCount} items imported. Identifiers: ${newlyAddedThisBatchIdentifiers.slice(0,5).join(', ')}${newlyAddedThisBatchIdentifiers.length > 5 ? '...' : ''}`, 'success');
     }
     if (duplicateSkipCount > 0) {
         toast({ title: "Duplicates Skipped", description: `${duplicateSkipCount} duplicate item(s) were skipped.`, variant: "default", duration: 7000 });
@@ -525,3 +536,4 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     </Dialog>
   );
 }
+
