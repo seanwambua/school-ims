@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -173,20 +172,21 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           setIsLoading(false); return;
         }
         
-        if (headersFromFile.length === 0 && data.length > 0) {
-            toast({ title: "Missing Headers", description: "The uploaded file appears to be missing a header row. Please ensure your file has headers.", variant: "destructive" });
+        if (headersFromFile.filter(h => h.trim() !== "").length === 0 && data.length > 0) {
+            toast({ title: "Missing Headers", description: "The uploaded file appears to be missing a header row or all headers are empty. Please ensure your file has valid headers.", variant: "destructive" });
             setIsLoading(false); return;
         }
 
         setRawParsedRows(data);
-        setFileHeaders(headersFromFile);
+        setFileHeaders(headersFromFile.filter(h => h.trim() !== "")); // Filter out empty headers here
         
         const newMappings = { ...initialUserColumnMappings };
         MAPPABLE_APP_FIELDS.forEach(appField => {
             const foundHeader = headersFromFile.find(hFileHeader => 
-                DEFAULT_HEADER_MAPPING_SUGGESTIONS[hFileHeader.trim()] === appField.key || 
+                hFileHeader.trim() !== "" && // Ensure we don't match against an empty header
+                (DEFAULT_HEADER_MAPPING_SUGGESTIONS[hFileHeader.trim()] === appField.key || 
                 hFileHeader.trim().toLowerCase() === appField.label.toLowerCase() || 
-                hFileHeader.trim().toLowerCase() === appField.key.toLowerCase()
+                hFileHeader.trim().toLowerCase() === appField.key.toLowerCase())
             );
             if (foundHeader) {
                 newMappings[appField.key] = foundHeader;
@@ -430,7 +430,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                         </SelectTrigger>
                         <SelectContent>
                         <SelectItem value="NONE_MAPPABLE_FIELD" className="italic text-muted-foreground">-- Do Not Map --</SelectItem>
-                        {fileHeaders.map(header => (
+                        {fileHeaders.map(header => ( // fileHeaders is already filtered
                             <SelectItem key={header} value={header}>{header}</SelectItem>
                         ))}
                         </SelectContent>
@@ -442,7 +442,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             </ScrollArea>
             <div className="pt-4 flex justify-end">
                 <Button onClick={handleConfirmMapping} disabled={!allRequiredFieldsMapped || isLoading}>
-                    Confirm Mappings & Preview
+                    Confirm Mappings &amp; Preview
                 </Button>
             </div>
           </div>
@@ -492,7 +492,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             </ScrollArea>
             {(previewData.some(item => item._importErrors && item._importErrors.length > 0)) && (
                  <ScrollArea className="mt-2 p-2 border rounded-md max-h-28 bg-muted/30 dark:bg-muted/10">
-                    <p className="text-sm font-semibold text-destructive mb-1">Error & Duplicate Details:</p>
+                    <p className="text-sm font-semibold text-destructive mb-1">Error &amp; Duplicate Details:</p>
                     {previewData.filter(item => item._importErrors && item._importErrors.length > 0).slice(0, 10).map((item) => (
                        item._importErrors && item._importErrors.length > 0 && (
                            <div key={`err-${item._rowIndex}`} className={cn("text-xs mb-0.5", item._isDuplicate ? "text-yellow-700 dark:text-yellow-400" : "text-destructive")}>
@@ -529,3 +529,4 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     </Dialog>
   );
 }
+
