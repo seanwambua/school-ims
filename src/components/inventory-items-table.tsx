@@ -43,10 +43,11 @@ interface InventoryItemsTableProps {
   items: Item[];
   selectedItems: string[];
   onSelectedItemsChange: (selectedIds: string[]) => void;
-  onEditItem: (itemId: string) => void; 
+  onEditItem: (itemId: string) => void;
+  startIndex?: number; // For auto-numbering
 }
 
-export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, onEditItem }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, onEditItem, startIndex = 0 }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
@@ -108,7 +109,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
   const isSelectAllChecked = selectedItems.length === items.length && items.length > 0;
 
   let selectAllCheckedState: boolean | 'indeterminate' = false;
-  if (isClient){ // Ensure this logic only runs client-side
+  if (isClient){ 
     if (isSelectAllIndeterminate) {
         selectAllCheckedState = 'indeterminate';
     } else if (isSelectAllChecked) {
@@ -131,6 +132,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     disabled={!isClient || items.length === 0} 
                   />
                 </TableHead>
+                <TableHead className="w-[50px]">No.</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden md:table-cell">Category</TableHead>
                 <TableHead className="text-right md:text-left">Qty</TableHead>
@@ -150,6 +152,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     <TableCell padding="checkbox">
                       <Skeleton className="h-5 w-5 rounded" />
                     </TableCell>
+                    <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
                     <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell>
                     <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell>
@@ -163,7 +166,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                   </TableRow>
                 ))
               ) : isClient && items.length > 0 ? (
-                items.map((item) => (
+                items.map((item, index) => (
                   <TableRow key={item.id} data-state={selectedItems.includes(item.id) ? "selected" : ""}>
                     <TableCell padding="checkbox">
                       <Checkbox
@@ -172,6 +175,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                         aria-label={`Select item ${item.name}`}
                       />
                     </TableCell>
+                    <TableCell>{startIndex + index + 1}</TableCell>
                     <TableCell className="font-medium">{item.name}</TableCell>
                     <TableCell className="hidden md:table-cell">{item.category}</TableCell>
                     <TableCell className="text-right md:text-left">{item.quantity}</TableCell>
@@ -215,9 +219,9 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     </TableCell>
                   </TableRow>
                 ))
-              ) : ( // This will only show if isClient is true AND items.length is 0
+              ) : ( 
                 <TableRow>
-                  <TableCell colSpan={11} className="h-24 text-center"> 
+                  <TableCell colSpan={12} className="h-24 text-center"> 
                     No inventory items found. Add one to get started.
                   </TableCell>
                 </TableRow>

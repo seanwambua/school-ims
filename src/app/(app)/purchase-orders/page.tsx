@@ -147,7 +147,7 @@ export default function PurchaseOrdersPage() {
             case 'Pending Approval': return 'outline';
             case 'Approved': return 'default'; 
             case 'Ordered': return 'default'; 
-            case 'Received': return 'default'; 
+            case 'Received': return 'success'; 
             case 'Cancelled': return 'destructive';
             default: return 'secondary';
         }
@@ -181,7 +181,7 @@ export default function PurchaseOrdersPage() {
                  toast({ title: "Cannot Edit", description: `Purchase Order ${currentPO.poNumber} is ${currentPO.status} and cannot be edited.`, variant: "destructive" });
                 return;
             }
-            openEditPurchaseOrderDialog(poId); // Form population handled by useEffect
+            openEditPurchaseOrderDialog(poId); 
         } else {
             toast({ title: "Error", description: "Purchase Order not found for editing.", variant: "destructive" });
         }
@@ -233,7 +233,7 @@ export default function PurchaseOrdersPage() {
     };
     const handleCancelPO = (poId: string) => { updatePurchaseOrderStatus(poId, 'Cancelled'); logAuditEvent('CANCEL_PO', `Cancelled PO ${purchaseOrders.find(p=>p.id === poId)?.poNumber}`, 'success', undefined, poId); toast({title: "PO Cancelled", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} has been Cancelled.`, variant: "destructive"}); };
     const handleDeleteDraftConfirmation = (poId: string) => { setPurchaseOrderToDeleteId(poId); setIsDeletePurchaseOrderAlertDialogOpen(true); };
-    const executeDeleteDraft = () => { if (poAboutToBeDeleted) { deletePurchaseOrder(poAboutToBeDeleted.id); logAuditEvent('DELETE_PO', `Deleted PO draft ${poAboutToBeDeleted.poNumber}`, 'success', undefined, poAboutToBeDeleted.id, poAboutToBeDeleted); toast({title: "Draft Deleted", description: `PO Draft ${poAboutToBeDeleted.poNumber} has been deleted.`}); setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null); }};
+    const executeDeleteDraft = () => { if (poAboutToBeDeleted) { const oldPOVal = {...poAboutToBeDeleted}; deletePurchaseOrder(poAboutToBeDeleted.id); logAuditEvent('DELETE_PO', `Deleted PO draft ${oldPOVal.poNumber}`, 'success', undefined, oldPOVal.id, oldPOVal); toast({title: "Draft Deleted", description: `PO Draft ${oldPOVal.poNumber} has been deleted.`}); setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null); }};
     const executeBatchDeletePO = () => {
         const deletablePOs = selectedPOIds.filter(id => { const po = getPurchaseOrderById(id); return po && (po.status === 'Draft' || po.status === 'Cancelled'); });
         if (deletablePOs.length > 0) { deleteMultiplePurchaseOrders(deletablePOs); logAuditEvent('BATCH_DELETE_POS', `Deleted ${deletablePOs.length} POs. IDs: ${deletablePOs.join(', ')}`, 'success'); toast({ title: `${deletablePOs.length} Purchase Order(s) Deleted`, description: "Selected draft or cancelled POs have been removed."}); }
@@ -275,12 +275,14 @@ export default function PurchaseOrdersPage() {
                         <Table>
                             <TableHeader><TableRow>
                                 <TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllPOsCheckedState} onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))} aria-label="Select all purchase orders on this page" disabled={!isClient || currentPOs.length === 0}/></TableHead>
+                                <TableHead className="w-[50px]">No.</TableHead>
                                 <TableHead>PO No</TableHead><TableHead>Date</TableHead><TableHead>Supplier</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Units</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
-                                {!isClient && currentPOs.length === 0 && purchaseOrders.length > 0 ? ( Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
-                                ) : currentPOs.length > 0 ? ( currentPOs.map((po) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}>
+                                {!isClient && currentPOs.length === 0 && purchaseOrders.length > 0 ? ( Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
+                                ) : currentPOs.length > 0 ? ( currentPOs.map((po, index) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}>
                                     <TableCell padding="checkbox"><Checkbox checked={selectedPOIds.includes(po.id)} onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))} aria-label={`Select purchase order ${po.poNumber}`}/></TableCell>
+                                    <TableCell>{startIndex + index + 1}</TableCell>
                                     <TableCell className="font-medium">{po.poNumber}</TableCell><TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell><TableCell>{po.supplier ?? 'N/A'}</TableCell>
                                     <TableCell className="hidden md:table-cell">{po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').substring(0,50) + (po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').length > 50 ? '...' : '')}</TableCell>
                                     <TableCell>{po.items.map(item => item.unit || 'N/A').join(', ').substring(0,30) + (po.items.map(item => item.unit || 'N/A').join(', ').length > 30 ? '...' : '')}</TableCell>
@@ -293,7 +295,7 @@ export default function PurchaseOrdersPage() {
                                         {(po.status === 'Draft' || po.status === 'Pending Approval' || po.status === 'Approved') && ( <DropdownMenuItem onClick={() => handleCancelPO(po.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><XCircle className="mr-2 h-4 w-4" /> Cancel PO</DropdownMenuItem> )}
                                         {(po.status === 'Draft') && ( <DropdownMenuItem onSelect={() => handleDeleteDraftConfirmation(po.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Draft</DropdownMenuItem> )}
                                     </DropdownMenuContent> </DropdownMenu> </TableCell> </TableRow> ))
-                                ) : ( <TableRow><TableCell colSpan={8} className="h-24 text-center">No purchase orders found matching your criteria.</TableCell></TableRow> )}
+                                ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No purchase orders found matching your criteria.</TableCell></TableRow> )}
                             </TableBody>
                         </Table>
                     </div>
@@ -302,7 +304,6 @@ export default function PurchaseOrdersPage() {
                 </CardContent>
             </Card>
 
-            {/* Add PO Dialog */}
             <Dialog open={isAddPurchaseOrderDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddPurchaseOrderDialog() : closeAddPurchaseOrderDialog()}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader><DialogTitle>Create New Purchase Order</DialogTitle><DialogDescription>Fill in the details for the new purchase order.</DialogDescription></DialogHeader>
@@ -315,7 +316,6 @@ export default function PurchaseOrdersPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Edit PO Dialog */}
             <Dialog open={isEditPurchaseOrderDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditPurchaseOrderDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader><DialogTitle>Edit Purchase Order {poToEdit?.poNumber}</DialogTitle><DialogDescription>Modify the order details. Current status: {poToEdit?.status}</DialogDescription></DialogHeader>
@@ -330,7 +330,6 @@ export default function PurchaseOrdersPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* PO View Dialog */}
             <Dialog open={isViewPurchaseOrderDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeViewPurchaseOrderDialog(); }}>
                  <DialogContent className={cn("sm:max-w-3xl po-print-dialog")}> <div className="print-content">
                     <DialogHeader> <DialogTitle>Purchase Order Details: {poToView?.poNumber}</DialogTitle> <DialogDescription> Preview of Purchase Order {poToView?.poNumber}. Generated on <ClientOnlyDate date={poToView?.dateGenerated || new Date()} />. </DialogDescription> </DialogHeader>
@@ -347,7 +346,6 @@ export default function PurchaseOrdersPage() {
                 </div></DialogContent>
             </Dialog>
 
-            {/* Alert Dialogs */}
             {poAboutToBeDeleted && ( <AlertDialog open={isDeletePurchaseOrderAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeletePurchaseOrderAlertDialogOpen(isOpen); if (!isOpen) setPurchaseOrderToDeleteId(null);}}> <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete PO draft "{poAboutToBeDeleted.poNumber}".</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteDraft} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> )}
             <AlertDialog open={isBatchDeletePODialogOpen} onOpenChange={setIsBatchDeletePODialogOpen}> <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Selected Purchase Orders?</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete {selectedPOIds.length} purchase order(s)? This action cannot be undone. Only Draft or Cancelled POs will be deleted.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeBatchDeletePO} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete POs</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
         </div>

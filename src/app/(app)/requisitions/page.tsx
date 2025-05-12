@@ -56,14 +56,14 @@ import { useForm } from "react-hook-form";
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
 import { RequisitionForm } from '@/components/requisition-form';
 import Link from 'next/link';
-import { useRouter as useNextRouter } from 'next/navigation'; // Import the actual router
+import { useRouter as useNextRouter } from 'next/navigation';
 
 
 const ITEMS_PER_PAGE = 10;
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
-    const router = useNextRouter(); // Use the actual router
+    const router = useNextRouter(); 
     const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
     const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
@@ -116,7 +116,7 @@ export default function RequisitionsPage() {
                 requesterId: requisitionToEdit.requestedBy.id,
                 reason: requisitionToEdit.reason || "",
                 items: requisitionToEdit.items.map(item => ({
-                    itemId: item.itemId, // Keep itemId if it exists
+                    itemId: item.itemId, 
                     itemName: item.itemName,
                     itemDescription: item.itemDescription || "",
                     itemUnit: item.itemUnit || "",
@@ -202,8 +202,8 @@ export default function RequisitionsPage() {
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
             const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
-                itemId: item.itemId, // Will be undefined for new items
-                itemName: invItem ? invItem.name : item.itemName, // Use inventory name if available, else form name
+                itemId: item.itemId, 
+                itemName: invItem ? invItem.name : item.itemName, 
                 itemDescription: item.itemDescription || (invItem ? invItem.description : undefined),
                 itemUnit: item.itemUnit || (invItem ? invItem.unit : undefined),
                 quantityRequested: item.quantityRequested,
@@ -410,6 +410,7 @@ export default function RequisitionsPage() {
                                         disabled={!isClient || currentRequisitions.length === 0}
                                     />
                                     </TableHead>
+                                    <TableHead className="w-[50px]">No.</TableHead>
                                     <TableHead>Req No</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Requested By</TableHead>
@@ -419,10 +420,11 @@ export default function RequisitionsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {!isClient && requisitions.length === 0 && filteredRequisitions.length === 0 ? ( // Skeletons only if no initial data
+                                {!isClient && requisitions.length === 0 && filteredRequisitions.length === 0 ? ( 
                                     Array(5).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
+                                            <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
@@ -433,18 +435,18 @@ export default function RequisitionsPage() {
                                     ))
                                 ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length > 0 ? ( 
                                      <TableRow>
-                                        <TableCell colSpan={7} className="h-24 text-center">
+                                        <TableCell colSpan={8} className="h-24 text-center">
                                             No requisitions found matching your criteria.
                                         </TableCell>
                                     </TableRow>
                                 ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length === 0 ? ( 
                                     <TableRow>
-                                        <TableCell colSpan={7} className="h-24 text-center">
+                                        <TableCell colSpan={8} className="h-24 text-center">
                                             No requisitions defined. Create one to get started.
                                         </TableCell>
                                     </TableRow>
                                 ) : ( 
-                                    currentRequisitions.map((req) => (
+                                    currentRequisitions.map((req, index) => (
                                         <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}>
                                              <TableCell padding="checkbox">
                                                 <Checkbox
@@ -453,6 +455,7 @@ export default function RequisitionsPage() {
                                                     aria-label={`Select requisition ${req.requisitionNumber}`}
                                                 />
                                             </TableCell>
+                                            <TableCell>{startIndex + index + 1}</TableCell>
                                             <TableCell className="font-medium">{req.requisitionNumber}</TableCell>
                                             <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
                                             <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
@@ -490,7 +493,7 @@ export default function RequisitionsPage() {
                                                                 </DropdownMenuItem>
                                                             </>
                                                         )}
-                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && ( // Allow delete for most non-active states
+                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && ( 
                                                           <>
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem
@@ -551,7 +554,6 @@ export default function RequisitionsPage() {
                 </CardContent>
             </Card>
 
-            {/* Add Requisition Dialog */}
             <Dialog open={isAddRequisitionDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddRequisitionDialog() : closeAddRequisitionDialog()}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
@@ -580,7 +582,6 @@ export default function RequisitionsPage() {
                 </DialogContent>
             </Dialog>
 
-             {/* Edit Requisition Dialog */}
             <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
@@ -613,7 +614,6 @@ export default function RequisitionsPage() {
                 </DialogContent>
             </Dialog>
             
-            {/* View Requisition Dialog */}
             <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
@@ -698,6 +698,3 @@ export default function RequisitionsPage() {
         </div>
     );
 }
-
-const useRouter = () => ({ push: (path: string) => console.log(`Navigating to ${path}`) }); // Mock router for Link in DropdownMenuItem
-

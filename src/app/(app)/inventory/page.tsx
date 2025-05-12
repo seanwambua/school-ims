@@ -48,7 +48,7 @@ import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation } from '@/lib/types';
+import type { Item, StorageLocation } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
@@ -91,7 +91,7 @@ export default function InventoryPage() {
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
       name: "", description: "", category: "", quantity: 0, unit: "",
-      reorderPoint: 10, location: "", supplier: "",
+      reorderPoint: 0, location: "", supplier: "", // Default reorderPoint to 0
     },
   });
 
@@ -120,7 +120,7 @@ export default function InventoryPage() {
         category: itemToEdit.category,
         quantity: itemToEdit.quantity,
         unit: itemToEdit.unit,
-        reorderPoint: itemToEdit.reorderPoint,
+        reorderPoint: itemToEdit.reorderPoint || 0,
         location: itemToEdit.location || "",
         supplier: itemToEdit.supplier || "",
       });
@@ -139,7 +139,7 @@ export default function InventoryPage() {
   const handleOpenAddItemDialogInternal = () => {
     addItemForm.reset({
         name: "", description: "", category: "", quantity: 0, unit: "",
-        reorderPoint: 10, location: "", supplier: ""
+        reorderPoint: 0, location: "", supplier: "" // Default reorderPoint to 0
     });
     openAddItemDialog();
   };
@@ -349,12 +349,12 @@ export default function InventoryPage() {
       Location: item.location || '',
       Supplier: item.supplier || '',
       Description: item.description || '',
-      'Last Updated': item.lastUpdated.toISOString().split('T')[0], // Format date as YYYY-MM-DD
+      'Last Updated': item.lastUpdated.toISOString().split('T')[0], 
     }));
     
     const now = new Date();
-    const dateString = now.toISOString().split('T')[0]; // YYYY-MM-DD
-    const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-'); // HH-MM-SS
+    const dateString = now.toISOString().split('T')[0]; 
+    const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-'); 
     const filename = `inventory_export_${dateString}_${timeString}.csv`;
 
     exportDataToCSV(dataToExport, filename);
@@ -401,7 +401,7 @@ export default function InventoryPage() {
                       <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
                   </DialogHeader>
                   <Form {...addItemForm}>
-                      <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0"> {/* Removed space-y-6 for ItemForm internal padding */}
+                      <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0"> 
                           <ItemForm
                               form={addItemForm}
                               categories={categories}
@@ -411,7 +411,7 @@ export default function InventoryPage() {
                               addUnit={addUnit}
                               isEditing={false}
                           />
-                          <DialogFooter className="pt-6"> {/* Added pt-6 for spacing */}
+                          <DialogFooter className="pt-6"> 
                               <DialogClose asChild>
                                   <Button type="button" variant="outline">Cancel</Button>
                               </DialogClose>
@@ -437,6 +437,7 @@ export default function InventoryPage() {
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
               onEditItem={handleOpenEditItemDialogInternal}
+              startIndex={startIndex} 
             />
             {isClient ? (
                 totalItemPages > 1 && (
@@ -557,16 +558,18 @@ export default function InventoryPage() {
                                     disabled={!isClient || locations.length === 0}
                                 />
                             </TableHead>
+                            <TableHead className="w-[50px]">No.</TableHead>
                              <TableHead>Name</TableHead>
                              <TableHead className="hidden sm:table-cell">Description</TableHead>
                              <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {!isClient && locations.length === 0 && items.length > 0 ? ( // Show skeleton only if there are items but no locations loaded yet
+                         {!isClient && locations.length === 0 && items.length > 0 ? ( 
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
+                                <TableCell><Skeleton className="h-5 w-10 rounded-md"/></TableCell>
                                 <TableCell><Skeleton className="h-5 w-32 rounded-md"/></TableCell>
                                 <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-48 rounded-md"/></TableCell>
                                 <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
@@ -574,7 +577,7 @@ export default function InventoryPage() {
                             ))
                          
                          ) : isClient && locations.length > 0 ? (
-                            locations.map((location) => (
+                            locations.map((location, index) => (
                                 <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : ""}>
                                     <TableCell padding="checkbox">
                                       <Checkbox
@@ -583,6 +586,7 @@ export default function InventoryPage() {
                                         aria-label={`Select location ${location.name}`}
                                       />
                                     </TableCell>
+                                    <TableCell>{index + 1}</TableCell>
                                     <TableCell className="font-medium">{location.name}</TableCell>
                                     <TableCell className="hidden sm:table-cell">{location.description ?? '-'}</TableCell>
                                     <TableCell className="text-right">
@@ -611,9 +615,9 @@ export default function InventoryPage() {
                                     </TableCell>
                                 </TableRow>
                             ))
-                         ) : ( // isClient && locations.length === 0
+                         ) : ( 
                             <TableRow>
-                                 <TableCell colSpan={4} className="h-24 text-center">
+                                 <TableCell colSpan={5} className="h-24 text-center">
                                     No storage locations defined. Add one to get started.
                                  </TableCell>
                             </TableRow>
@@ -631,7 +635,7 @@ export default function InventoryPage() {
                 </DialogHeader>
                 {itemToEdit ? (
                     <Form {...editItemForm}>
-                        <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0"> {/* Removed space-y-6 */}
+                        <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0"> 
                             <ItemForm
                                 form={editItemForm}
                                 categories={categories}
@@ -641,7 +645,7 @@ export default function InventoryPage() {
                                 addUnit={addUnit}
                                 isEditing={true}
                             />
-                            <DialogFooter className="pt-6"> {/* Added pt-6 */}
+                            <DialogFooter className="pt-6"> 
                                 <DialogClose asChild>
                                     <Button type="button" variant="outline">Cancel</Button>
                                 </DialogClose>
