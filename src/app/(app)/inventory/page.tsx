@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -53,6 +53,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { logAuditEvent } from '@/lib/audit-logger';
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
+import { exportDataToCSV } from '@/lib/utils';
 
 
 const ITEMS_PER_PAGE = 10;
@@ -334,6 +335,27 @@ export default function InventoryPage() {
     }
   };
 
+  const handleExportInventory = () => {
+    if (items.length === 0) {
+      toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
+      return;
+    }
+    const dataToExport = items.map(item => ({
+      Name: item.name,
+      Category: item.category,
+      Quantity: item.quantity,
+      Unit: item.unit,
+      'Reorder Point': item.reorderPoint,
+      Location: item.location || '',
+      Supplier: item.supplier || '',
+      Description: item.description || '',
+      'Last Updated': item.lastUpdated.toISOString().split('T')[0], // Format date as YYYY-MM-DD
+    }));
+    exportDataToCSV(dataToExport, "inventory_export.csv");
+    logAuditEvent('EXPORT_INVENTORY_CSV', `Exported ${items.length} items to CSV.`, 'success');
+    toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
+  };
+
   const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locations.length;
   const isSelectAllLocationsChecked = selectedLocationIds.length === locations.length && locations.length > 0;
   
@@ -359,6 +381,9 @@ export default function InventoryPage() {
           )}
           <Button onClick={openInventoryImportDialog} variant="outline" className="w-full sm:w-auto">
             <Upload className="mr-2 h-4 w-4" /> Import Items
+          </Button>
+           <Button onClick={handleExportInventory} variant="outline" className="w-full sm:w-auto">
+            <FileDown className="mr-2 h-4 w-4" /> Export All Items
           </Button>
           <Dialog open={isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? openAddItemDialog() : closeAddItemDialog()}>
               <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
@@ -405,6 +430,7 @@ export default function InventoryPage() {
               items={currentItems} 
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
+              onEditItem={handleOpenEditItemDialogInternal}
             />
             {isClient ? (
                 totalItemPages > 1 && (
@@ -531,7 +557,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {!isClient && locations.length === 0 ? (
+                         {!isClient && locations.length === 0 && items.length > 0 ? ( // Show skeleton only if there are items but no locations loaded yet
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>

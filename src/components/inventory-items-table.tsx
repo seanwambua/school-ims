@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore, useUIDialogStore } from '@/lib/store'; // Added useUIDialogStore
+import { useInventoryStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -41,14 +41,13 @@ import { logAuditEvent } from '@/lib/audit-logger';
 
 interface InventoryItemsTableProps {
   items: Item[];
-  // onEditItem: (itemId: string) => void; // Replaced by UI store interaction
   selectedItems: string[];
   onSelectedItemsChange: (selectedIds: string[]) => void;
+  onEditItem: (itemId: string) => void; 
 }
 
-export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, onEditItem }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
-  const { openEditItemDialog } = useUIDialogStore(); // Get dialog opener from UI store
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
@@ -88,13 +87,6 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
     }
   };
 
-  const handleEditItemInternal = (itemId: string) => {
-    const item = getItemById(itemId);
-    if (item) {
-        logAuditEvent('EDIT_ITEM_INITIATED', `User initiated edit for item "${item.name}" (ID: ${itemId})`, 'pending');
-        openEditItemDialog(itemId);
-    }
-  };
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
@@ -207,7 +199,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                           <DropdownMenuItem onClick={() => handleEditItemInternal(item.id)}>
+                           <DropdownMenuItem onClick={() => onEditItem(item.id)}>
                               <FileEdit className="mr-2 h-4 w-4" />
                               Edit
                            </DropdownMenuItem>
