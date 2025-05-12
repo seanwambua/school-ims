@@ -6,16 +6,8 @@ import type { StaffFormValues, GradeFormValues } from '@/lib/schemas';
 
 const initialCategories: string[] = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "Lab Equipment", "Sports Gear", "Art Supplies"];
 const initialUnits: string[] = ["Pieces", "Boxes", "Reams", "Litres", "Packets", "Set", "Each", "Roll", "Gallon"];
-const initialStaff: StaffMember[] = [
-    { id: generateId('staff'), name: "Alice Wonderland", role: "Head Teacher" },
-    { id: generateId('staff'), name: "Bob The Builder", role: "Maintenance Lead" },
-    { id: generateId('staff'), name: "Charlie Brown", role: "Librarian" },
-];
-const initialGrades: Grade[] = [
-    { id: generateId('grade'), name: "Grade 1A" },
-    { id: generateId('grade'), name: "Grade 5B" },
-    { id: generateId('grade'), name: "Form 3 East" },
-];
+const initialStaff: StaffMember[] = [];
+const initialGrades: Grade[] = [];
 const initialSuppliers: string[] = ["School Supplies Inc.", "Office Depot", "EduMax Solutions", "TechPro Ltd."];
 
 
@@ -209,6 +201,21 @@ export const useSettingsStore = create(
     {
       name: 'settings-storage',
       storage: createJSONStorage(() => localStorage),
+      deserialize: (str) => {
+        const data = JSON.parse(str);
+        const state = data.state || {}; // Ensure state exists
+        return {
+          ...data,
+          state: {
+            ...state,
+            categories: Array.isArray(state.categories) ? state.categories.filter((c: unknown): c is string => typeof c === 'string' && c.trim() !== "").sort() : initialCategories,
+            units: Array.isArray(state.units) ? state.units.filter((u: unknown): u is string => typeof u === 'string' && u.trim() !== "").sort() : initialUnits,
+            suppliers: Array.isArray(state.suppliers) ? state.suppliers.filter((s: unknown): s is string => typeof s === 'string' && s.trim() !== "").sort() : initialSuppliers,
+            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.filter((s: StaffMember) => s && typeof s.id === 'string' && s.id.trim() !== "" && typeof s.name === 'string' && s.name.trim() !== "").sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
+            grades: Array.isArray(state.grades) ? state.grades.filter((g: Grade) => g && typeof g.id === 'string' && g.id.trim() !== "" && typeof g.name === 'string' && g.name.trim() !== "").sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
+          },
+        };
+      },
     }
   )
 );

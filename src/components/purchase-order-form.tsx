@@ -158,7 +158,7 @@ export function PurchaseOrderForm({
               </FormControl>
               <SelectContent>
                 <SelectGroup>
-                  {suppliers.map((supplier) => (
+                  {suppliers.filter(s => typeof s === 'string' && s.trim() !== "").map((supplier) => (
                     <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
                   ))}
                 </SelectGroup>
@@ -167,7 +167,7 @@ export function PurchaseOrderForm({
                     + Add New Supplier
                   </SelectItem>
                 </SelectGroup>
-                {suppliers.length === 0 && (
+                {suppliers.filter(s => typeof s === 'string' && s.trim() !== "").length === 0 && (
                     <SelectItem value="NO_SUPPLIERS_PLACEHOLDER_PO_FORM" disabled>No suppliers available - add one</SelectItem>
                 )}
               </SelectContent>
@@ -303,9 +303,9 @@ export function PurchaseOrderForm({
                   >
                     <FormControl><SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger></FormControl>
                     <SelectContent position="popper">
-                      <SelectGroup>{units.map((unit) => (<SelectItem key={unit} value={unit}>{unit}</SelectItem>))}</SelectGroup>
+                      <SelectGroup>{units.filter(u => typeof u === 'string' && u.trim() !== "").map((unit) => (<SelectItem key={unit} value={unit}>{unit}</SelectItem>))}</SelectGroup>
                       <SelectGroup><SelectItem value="__ADD_NEW_UNIT_PO_FORM__" className="font-semibold text-primary">+ Add New Unit</SelectItem></SelectGroup>
-                      {units.length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_PO_FORM_ITEM" disabled>No units - add one</SelectItem>)}
+                      {units.filter(u => typeof u === 'string' && u.trim() !== "").length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_PO_FORM_ITEM" disabled>No units - add one</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <FormMessage />

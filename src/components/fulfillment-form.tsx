@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -135,13 +134,13 @@ export function FulfillmentForm({
                     </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                        {selectedRecipientType === 'Staff' && staffMembers.map((staff) => (
+                        {selectedRecipientType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").map((staff) => (
                             <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
                         ))}
-                        {selectedRecipientType === 'Grade' && grades.map((grade) => (
+                        {selectedRecipientType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").map((grade) => (
                             <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                         ))}
-                        {(!selectedRecipientType || (selectedRecipientType === 'Staff' && staffMembers.length === 0) || (selectedRecipientType === 'Grade' && grades.length === 0)) && (
+                        {(!selectedRecipientType || (selectedRecipientType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").length === 0) || (selectedRecipientType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").length === 0)) && (
                             <SelectItem value="NO_OPTIONS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No {selectedRecipientType?.toLowerCase() || 'recipient'}s available</SelectItem>
                         )}
                     </SelectContent>
@@ -199,7 +198,7 @@ export function FulfillmentForm({
                             </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                            {inventoryItems.length > 0 ? inventoryItems.map((item) => (
+                            {inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").length > 0 ? inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").map((item) => (
                             <SelectItem key={item.id} value={item.id}>
                                 {item.name} ({item.unit}) - Stock: {item.quantity}
                             </SelectItem>

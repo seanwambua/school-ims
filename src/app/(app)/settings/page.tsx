@@ -175,7 +175,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
               </div>
             </div>
           ))
-        ) : items.length > 0 ? items.map((item) => (
+        ) : items.filter(item => typeof item === 'string' && item.trim() !== "").length > 0 ? items.filter(item => typeof item === 'string' && item.trim() !== "").map((item) => (
           <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
             <span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span>
             <div className="space-x-1 shrink-0">
@@ -274,7 +274,7 @@ const StaffManagementPopoverContent: React.FC = () => {
     React.useEffect(() => setIsClient(true), []);
 
     React.useEffect(() => {
-        if (isStaffFormDialogOpen) { // Only reset form when dialog is explicitly managed for staff
+        if (isStaffFormDialogOpen) { 
             if (staffToEdit && editingStaffId === staffToEdit.id) {
                 form.reset({ name: staffToEdit.name, role: staffToEdit.role });
             } else if (!editingStaffId) {
@@ -337,6 +337,9 @@ const StaffManagementPopoverContent: React.FC = () => {
             setStaffToDeleteId(null);
         }
     };
+    
+    const validStaffMembers = staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "" && typeof s.name === 'string' && s.name.trim() !== "");
+
 
     return (
         <div className="p-4">
@@ -354,7 +357,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {!isClient && staffMembers.length === 0 ? (
+                        {!isClient && validStaffMembers.length === 0 ? (
                             Array(2).fill(null).map((_, index) => (
                                 <TableRow key={`skel-staff-pop-${index}`}>
                                     <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
@@ -362,8 +365,8 @@ const StaffManagementPopoverContent: React.FC = () => {
                                     <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
                                 </TableRow>
                             ))
-                        ) : staffMembers.length > 0 ? (
-                            staffMembers.map((s) => (
+                        ) : validStaffMembers.length > 0 ? (
+                            validStaffMembers.map((s) => (
                                 <TableRow key={s.id}>
                                     <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs">{s.name}</TableCell>
                                     <TableCell className="truncate max-w-[100px] sm:max-w-xs">{s.role}</TableCell>
@@ -412,11 +415,11 @@ const GradesManagementPopoverContent: React.FC = () => {
     const { toast } = useToast();
     const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, getGradeById } = useSettingsStore();
     const {
-        isAddLocationDialogOpen: isGradeFormDialogOpen,
+        isAddLocationDialogOpen: isGradeFormDialogOpen, // Re-using location dialog state slices for grades for simplicity here
         openAddLocationDialog: openGradeFormDialog,
         closeAddLocationDialog: closeGradeFormDialog,
-        editingLocationId: editingGradeId,
-        openEditLocationDialog: openEditGradeDialog,
+        editingLocationId: editingGradeId, // Re-using
+        openEditLocationDialog: openEditGradeDialog, // Re-using
     } = useUIDialogStore();
 
     const [isClient, setIsClient] = React.useState(false);
@@ -434,7 +437,7 @@ const GradesManagementPopoverContent: React.FC = () => {
     React.useEffect(() => setIsClient(true), []);
 
     React.useEffect(() => {
-        if (isGradeFormDialogOpen) { // Only reset form when dialog is explicitly managed for grades
+        if (isGradeFormDialogOpen) { 
             if (gradeToEdit && editingGradeId === gradeToEdit.id) {
                 form.reset({ name: gradeToEdit.name });
             } else if (!editingGradeId) {
@@ -497,6 +500,8 @@ const GradesManagementPopoverContent: React.FC = () => {
             setGradeToDeleteId(null);
         }
     };
+    
+    const validGrades = grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "" && typeof g.name === 'string' && g.name.trim() !== "");
 
     return (
         <div className="p-4">
@@ -513,17 +518,17 @@ const GradesManagementPopoverContent: React.FC = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {!isClient && grades.length === 0 ? (
+                        {!isClient && validGrades.length === 0 ? (
                             Array(2).fill(null).map((_, index) => (
                                 <TableRow key={`skel-grade-pop-${index}`}>
                                     <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
                                     <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
                                 </TableRow>
                             ))
-                        ) : grades.length > 0 ? (
-                            grades.map((g) => (
+                        ) : validGrades.length > 0 ? (
+                            validGrades.map((g) => (
                                 <TableRow key={g.id}>
-                                                                        <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{g.name}</TableCell>
+                                    <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{g.name}</TableCell>
                                     <TableCell className="text-right space-x-1">
                                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenGradeFormDialogInternal(g.id)} aria-label={`Edit ${g.name}`}><Edit className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}><Trash2 className="h-4 w-4" /></Button>
@@ -653,4 +658,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-

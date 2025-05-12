@@ -162,13 +162,13 @@ export function RequisitionForm({
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {selectedRequesterType === 'Staff' && staffMembers.map((staff) => (
+                  {selectedRequesterType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").map((staff) => (
                     <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
                   ))}
-                  {selectedRequesterType === 'Grade' && grades.map((grade) => (
+                  {selectedRequesterType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").map((grade) => (
                     <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                   ))}
-                  {(!selectedRequesterType || (selectedRequesterType === 'Staff' && staffMembers.length === 0) || (selectedRequesterType === 'Grade' && grades.length === 0)) && (
+                  {(!selectedRequesterType || (selectedRequesterType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").length === 0) || (selectedRequesterType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").length === 0)) && (
                     <SelectItem value="NO_OPTIONS_PLACEHOLDER_REQ_FORM" disabled>No {selectedRequesterType?.toLowerCase() || 'requester'}s available</SelectItem>
                   )}
                 </SelectContent>
@@ -309,9 +309,9 @@ export function RequisitionForm({
                   >
                     <FormControl><SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger></FormControl>
                     <SelectContent position="popper">
-                      <SelectGroup>{units.map((unit) => (<SelectItem key={unit} value={unit}>{unit}</SelectItem>))}</SelectGroup>
+                      <SelectGroup>{units.filter(u => typeof u === 'string' && u.trim() !== "").map((unit) => (<SelectItem key={unit} value={unit}>{unit}</SelectItem>))}</SelectGroup>
                       <SelectGroup><SelectItem value="__ADD_NEW_UNIT_REQ_FORM__" className="font-semibold text-primary">+ Add New Unit</SelectItem></SelectGroup>
-                      {units.length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_REQ_FORM_ITEM" disabled>No units - add one</SelectItem>)}
+                      {units.filter(u => typeof u === 'string' && u.trim() !== "").length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_REQ_FORM_ITEM" disabled>No units - add one</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <FormMessage />

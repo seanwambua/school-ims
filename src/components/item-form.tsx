@@ -2,13 +2,13 @@
 
 import * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import type { ItemFormValues, LocationFormValues } from '@/lib/schemas'; // Added LocationFormValues
-import { locationFormSchema } from '@/lib/schemas'; // Added locationFormSchema
-import { zodResolver } from '@hookform/resolvers/zod'; // Added zodResolver
-import { useForm as useReactHookForm } from "react-hook-form"; // Added useReactHookForm
+import type { ItemFormValues, LocationFormValues } from '@/lib/schemas'; 
+import { locationFormSchema } from '@/lib/schemas'; 
+import { zodResolver } from '@hookform/resolvers/zod'; 
+import { useForm as useReactHookForm } from "react-hook-form"; 
 
 import {
-  Form, // Import Form from react-hook-form
+  Form, 
   FormControl,
   FormDescription,
   FormField,
@@ -38,7 +38,7 @@ import {
 import type { StorageLocation } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { useInventoryStore } from '@/lib/store'; // Import useInventoryStore for adding locations
+import { useInventoryStore, useSettingsStore } from '@/lib/store'; 
 
 interface ItemFormProps {
   form: UseFormReturn<ItemFormValues>;
@@ -48,12 +48,11 @@ interface ItemFormProps {
   isEditing?: boolean;
   addCategory: (category: string) => { success: boolean, message?: string };
   addUnit: (unit: string) => { success: boolean, message?: string };
-  // No need for addLocation prop here, we'll use the store directly
 }
 
 export function ItemForm({ form, categories, units, locations, isEditing = false, addCategory, addUnit }: ItemFormProps) {
   const { toast } = useToast();
-  const { addLocation: addLocationToStore } = useInventoryStore(); // Get addLocation from inventory store
+  const { addLocation: addLocationToStore } = useInventoryStore(); 
 
   const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
   const [newCategoryName, setNewCategoryName] = React.useState('');
@@ -109,7 +108,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
     try {
       const newLocation = addLocationToStore({ name: values.name, description: values.description });
       if (newLocation) {
-        form.setValue('location', newLocation.name); // Use newLocation.name as it's the value stored in ItemForm
+        form.setValue('location', newLocation.name); 
         toast({ title: "Location Added", description: `"${newLocation.name}" has been added.` });
         setIsAddLocationDialogOpen(false);
         newLocationForm.reset({ name: "", description: "" });
@@ -163,7 +162,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {categories.map((cat) => (
+                  {categories.filter(cat => typeof cat === 'string' && cat.trim() !== "").map((cat) => (
                     <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                   ))}
                 </SelectGroup>
@@ -218,7 +217,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </FormControl>
               <SelectContent position="popper">
                  <SelectGroup>
-                  {units.map((unit) => (
+                  {units.filter(unit => typeof unit === 'string' && unit.trim() !== "").map((unit) => (
                     <SelectItem key={unit} value={unit}>{unit}</SelectItem>
                   ))}
                 </SelectGroup>
@@ -275,7 +274,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {locations.map((loc) => (
+                  {locations.filter(loc => loc && typeof loc.name === 'string' && loc.name.trim() !== "").map((loc) => (
                     <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                   ))}
                 </SelectGroup>
@@ -297,9 +296,26 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
         render={({ field }) => (
           <FormItem>
             <FormLabel>Supplier</FormLabel>
-            <FormControl>
-              <Input placeholder="Supplier Name (optional)" {...field} value={field.value ?? ''} />
-            </FormControl>
+             <Select 
+              onValueChange={(value) => field.onChange(value)} 
+              value={field.value ?? ''}
+            >
+              <FormControl>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a supplier (optional)" />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent position="popper">
+                <SelectGroup>
+                  {useSettingsStore.getState().suppliers.filter(s => typeof s === 'string' && s.trim() !== "").map((supplier) => (
+                    <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                  ))}
+                   {useSettingsStore.getState().suppliers.length === 0 && (
+                     <SelectItem value="NO_SUPPLIERS_PLACEHOLDER_ITEM_FORM" disabled>No suppliers available</SelectItem>
+                   )}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
             <FormMessage />
           </FormItem>
         )}

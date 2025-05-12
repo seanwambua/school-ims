@@ -130,14 +130,16 @@ export const useInventoryStore = create(
       },
       deserialize: (str) => {
         const data = JSON.parse(str);
+        const state = data.state || {}; // Ensure state exists
         return {
           ...data,
           state: {
-            ...data.state,
-            items: data.state.items.map((item: Item & { lastUpdated: string | Date }) => ({ 
+            ...state,
+            items: Array.isArray(state.items) ? state.items.map((item: Item & { lastUpdated: string | Date }) => ({ 
               ...item,
               lastUpdated: new Date(item.lastUpdated),
-            })),
+            })) : initialMockItems,
+            locations: Array.isArray(state.locations) ? state.locations.filter((loc: StorageLocation) => loc && typeof loc.id === 'string' && loc.id.trim() !== "" && typeof loc.name === 'string' && loc.name.trim() !== "").sort((a: StorageLocation, b: StorageLocation) => a.name.localeCompare(b.name)) : initialMockStorageLocations,
           },
         };
       },
