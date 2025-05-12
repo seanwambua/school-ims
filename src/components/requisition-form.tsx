@@ -251,7 +251,7 @@ export function RequisitionForm({
                             {comboboxItems.map((item) => (
                               <CommandItem
                                 value={item.name}
-                                key={item.id} // Use inventory item ID as key
+                                key={item.id} 
                                 onSelect={() => {
                                   form.setValue(`items.${index}.itemName`, item.name, { shouldValidate: true });
                                   form.setValue(`items.${index}.itemId`, item.id, { shouldValidate: true });
@@ -327,7 +327,7 @@ export function RequisitionForm({
                 <FormItem className="sm:col-span-2 md:col-span-1">
                   {index === 0 && <FormLabel className="sm:hidden md:block">Qty *</FormLabel>}
                   <FormControl>
-                    <Input type="number" min="1" placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
+                    <Input type="number" min="1" placeholder="Qty" {...quantityField} className="w-full min-w-[70px] md:w-20" onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

@@ -94,7 +94,7 @@ export default function RequisitionsPage() {
           requesterType: "",
           requesterId: "",
           reason: "",
-          items: [{ itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
+          items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
         },
     });
 
@@ -183,7 +183,7 @@ export default function RequisitionsPage() {
             requesterType: "",
             requesterId: "",
             reason: "",
-            items: [{ itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
+            items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
         });
         openAddRequisitionDialog();
     };
@@ -200,6 +200,8 @@ export default function RequisitionsPage() {
         }
         
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
+            // If itemId is present, it's an existing inventory item.
+            // If not, itemName, itemDescription, and itemUnit are for a new item request.
             const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
                 itemId: item.itemId, 
@@ -271,14 +273,15 @@ export default function RequisitionsPage() {
 
         try {
             updateRequisition({
-                ...requisitionToEdit,
+                ...requisitionToEdit, // Spread existing values
+                id: editingRequisitionId, // Ensure ID is passed
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: requisitionItems,
                 reason: values.reason,
-                status: 'Pending', 
-                dateApproved: undefined, 
+                status: 'Pending', // Always reset status to Pending on edit
+                dateApproved: undefined, // Clear approval details
                 approvedBy: undefined,
-                dateIssued: undefined, 
+                dateIssued: undefined, // Clear fulfillment details
             });
             logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToEdit.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Updated", description: `Requisition ${requisitionToEdit.requisitionNumber} has been updated and reset to Pending.` });
