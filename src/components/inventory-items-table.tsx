@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore, useUIDialogStore } from '@/lib/store';
+import { useInventoryStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -49,7 +49,6 @@ interface InventoryItemsTableProps {
 
 export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, onEditItem, startIndex = 0 }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
-  const { openEditItemDialog } = useUIDialogStore();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
@@ -65,7 +64,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
   const handleDeleteConfirmation = (itemId: string) => {
     const item = getItemById(itemId);
     if (item) {
-        logAuditEvent('DELETE_ITEM_INITIATED', `User initiated delete for item "${item.name}" (ID: ${itemId})`, 'pending');
+        logAuditEvent('DELETE_ITEM_INITIATED', `User initiated delete for item "${item.name}" (ID: ${itemId})`, 'pending', undefined, itemId);
         setItemToDeleteId(itemId);
         setIsDeleteItemAlertDialogOpen(true);
     }
@@ -156,7 +155,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                     </TableCell>
                     <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
                     <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
-                    <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-40 rounded" /></TableCell> {/* Description Skeleton */}
+                    <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-40 rounded" /></TableCell>
                     <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell>
                     <TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell>
                     <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell>
@@ -225,7 +224,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={13} className="h-24 text-center"> {/* Adjusted colSpan */}
+                  <TableCell colSpan={13} className="h-24 text-center">
                     No inventory items found. Add one to get started.
                   </TableCell>
                 </TableRow>
