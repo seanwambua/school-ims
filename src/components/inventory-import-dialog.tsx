@@ -25,7 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { logAuditEvent } from '@/lib/audit-logger';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertCircle, CheckCircle, HelpCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle, HelpCircle, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface InventoryImportDialogProps {
@@ -33,7 +33,7 @@ interface InventoryImportDialogProps {
   onClose: () => void;
 }
 
-type ParsedItem = Partial<ItemFormValues> & { _originalRow?: any; _importErrors?: string[]; _rowIndex?: number };
+type ParsedItem = Partial<ItemFormValues> & { _originalRow?: any; _importErrors?: string[]; _rowIndex?: number; _isDuplicate?: boolean };
 
 const DEFAULT_HEADER_MAPPING_SUGGESTIONS: Record<string, keyof ItemFormValues> = {
   'Name': 'name',
@@ -76,7 +76,7 @@ const MAPPABLE_APP_FIELDS: Array<{ key: keyof ItemFormValues; label: string; req
 export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialogProps) {
   const { toast } = useToast();
   const { addItem: addItemToStore, items: existingItems } = useInventoryStore();
-  const { categories, units, locations, addCategory, addUnit, addLocation: addLocationToStore } = useSettingsStore();
+  const { categories, units, locations, suppliers, addCategory, addUnit, addLocation: addLocationToStore, addSupplier } = useSettingsStore();
 
   const [file, setFile] = React.useState<File | null>(null);
   const [fileName, setFileName] = React.useState<string | null>(null);
@@ -220,8 +220,10 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
     setMappingErrors([]); 
 
+    const existingItemNamesLower = existingItems.map(item => item.name.toLowerCase());
+
     const dataForPreview: ParsedItem[] = rawParsedRows.map((row, rowIndex) => {
-      const mappedRow: ParsedItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex };
+      const mappedRow: ParsedItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex, _isDuplicate: false };
       MAPPABLE_APP_FIELDS.forEach(appField => {
         const fileHeader = userColumnMappings[appField.key];
         if (fileHeader && Object.prototype.hasOwnProperty.call(row, fileHeader)) {
@@ -244,6 +246,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             mappedRow._importErrors?.push(`Missing value for required field: ${appField.label}.`);
         }
       });
+      // Check for duplicates after mapping name
+      if (mappedRow.name && existingItemNamesLower.includes(mappedRow.name.toLowerCase())) {
+          mappedRow._isDuplicate = true;
+          mappedRow._importErrors?.push(`Item name "${mappedRow.name}" already exists in inventory. It will be skipped.`);
+      }
+
       return mappedRow;
     });
     
@@ -260,6 +268,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     setIsLoading(true);
     let successCount = 0;
     let errorCount = 0;
+    let duplicateSkipCount = 0;
     const importedItemNames: string[] = [];
     const finalDataForImport = [...previewData]; 
 
@@ -269,12 +278,20 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       delete finalItemForValidation._originalRow;
       delete finalItemForValidation._importErrors;
       delete finalItemForValidation._rowIndex;
+      delete finalItemForValidation._isDuplicate;
 
+      if (itemData._isDuplicate) {
+        duplicateSkipCount++;
+        // Error message for duplicate is already in importErrors from preview step
+        finalDataForImport[index]._importErrors = itemData._importErrors; // Ensure it's set
+        return; // Skip this item
+      }
+      
       const validation = itemFormSchema.safeParse(finalItemForValidation);
       if (!validation.success) {
         validation.error.errors.forEach(err => importErrors.push(`${err.path.join('.') || 'Item'}: ${err.message}`));
       }
-
+      
       if (importErrors.length > 0) {
         errorCount++;
         finalDataForImport[index]._importErrors = importErrors;
@@ -288,10 +305,14 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       if (validatedData.location && !locations.some(l => l.name === validatedData.location)) {
         addLocationToStore({ name: validatedData.location, description: `Imported with ${validatedData.name}`});
       }
+      if (validatedData.supplier && !suppliers.includes(validatedData.supplier)) addSupplier(validatedData.supplier);
+      
+      // Final server-side style duplicate check, though preview should catch most.
       if (existingItems.some(existing => existing.name.toLowerCase() === validatedData.name.toLowerCase())) {
-        importErrors.push("Item with this name already exists.");
-        errorCount++;
+        importErrors.push("Item with this name already exists (final check).");
+        duplicateSkipCount++;
         finalDataForImport[index]._importErrors = importErrors;
+        finalDataForImport[index]._isDuplicate = true; 
         return;
       }
 
@@ -315,16 +336,19 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       toast({ title: "Import Processed", description: `${successCount} item(s) imported successfully.` });
       logAuditEvent('IMPORT_ITEMS_SUCCESS', `${successCount} items imported. Names: ${importedItemNames.slice(0,5).join(', ')}${importedItemNames.length > 5 ? '...' : ''}`, 'success');
     }
+    if (duplicateSkipCount > 0) {
+        toast({ title: "Duplicates Skipped", description: `${duplicateSkipCount} duplicate item(s) were skipped.`, variant: "default", duration: 7000 });
+    }
     if (errorCount > 0) {
       toast({ title: "Import Errors", description: `${errorCount} item(s) had errors and were not imported. Check table for details.`, variant: "destructive", duration: 7000 });
-      logAuditEvent('IMPORT_ITEMS_PARTIAL_FAILURE', `${errorCount} items failed to import.`, 'failure');
+      logAuditEvent('IMPORT_ITEMS_PARTIAL_FAILURE', `${errorCount} items failed to import due to errors. ${duplicateSkipCount} duplicates skipped.`, 'failure');
     }
     
-    if (successCount > 0 && errorCount === 0) {
+    if (successCount > 0 && errorCount === 0 && duplicateSkipCount === 0) {
       onCloseDialog(); 
-    } else if (successCount === 0 && errorCount === 0 && previewData.length > 0){
+    } else if (successCount === 0 && errorCount === 0 && duplicateSkipCount === 0 && previewData.length > 0){
       toast({ title: "No Items Imported", description: "No items were imported. Please check your file and mappings.", variant: "destructive" });
-    } else if (successCount === 0 && errorCount === 0 && previewData.length === 0) {
+    } else if (successCount === 0 && errorCount === 0 && duplicateSkipCount === 0 && previewData.length === 0) {
        toast({ title: "No Data", description: "The file had no data rows to import after headers.", variant: "destructive" });
     }
   };
@@ -402,7 +426,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           <div className="flex-grow flex flex-col min-h-0 space-y-2 py-4">
             <h3 className="text-lg font-semibold">Reconciliation Preview</h3>
             <p className="text-sm text-muted-foreground">
-              Review the data to be imported. Items with errors (highlighted in red) will not be imported. Correct your file or mappings if needed.
+              Review the data to be imported. Items with errors (red) or duplicates (yellow) will not be imported. Correct your file or mappings if needed.
             </p>
             <ScrollArea className="flex-grow border rounded-md">
               <Table>
@@ -414,12 +438,22 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                 </TableHeader>
                 <TableBody>
                   {previewData.map((item, index) => (
-                    <TableRow key={item._rowIndex ?? index} className={item._importErrors && item._importErrors.length > 0 ? 'bg-destructive/10 hover:bg-destructive/15' : ''}>
+                    <TableRow 
+                        key={item._rowIndex ?? index} 
+                        className={cn(
+                            item._importErrors && item._importErrors.length > 0 && !item._isDuplicate && 'bg-destructive/10 hover:bg-destructive/15',
+                            item._isDuplicate && 'bg-yellow-100/50 dark:bg-yellow-900/30 hover:bg-yellow-200/50 dark:hover:bg-yellow-800/40'
+                        )}
+                    >
                       {MAPPABLE_APP_FIELDS.map(appField => (
                          <TableCell key={appField.key} className="truncate max-w-[150px] text-xs">{(item as any)[appField.key] ?? '-'}</TableCell>
                       ))}
                       <TableCell>
-                        {item._importErrors && item._importErrors.length > 0 ? (
+                        {item._isDuplicate ? (
+                             <Badge variant="outline" className="text-xs border-yellow-500 text-yellow-600 dark:border-yellow-400 dark:text-yellow-300">
+                                <AlertTriangle className="inline h-3 w-3 mr-1"/>Duplicate
+                             </Badge>
+                        ) : item._importErrors && item._importErrors.length > 0 ? (
                           <Badge variant="destructive" className="text-xs"><AlertCircle className="inline h-3 w-3 mr-1"/>Error</Badge>
                         ) : (
                           <Badge variant="success" className="text-xs"><CheckCircle className="inline h-3 w-3 mr-1"/>Ready</Badge>
@@ -430,24 +464,24 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                 </TableBody>
               </Table>
             </ScrollArea>
-            {previewData.some(item => item._importErrors && item._importErrors.length > 0) && (
-                 <ScrollArea className="mt-2 p-2 border rounded-md max-h-28 bg-destructive/5">
-                    <p className="text-sm font-semibold text-destructive mb-1">Error Details:</p>
+            {(previewData.some(item => item._importErrors && item._importErrors.length > 0)) && (
+                 <ScrollArea className="mt-2 p-2 border rounded-md max-h-28 bg-muted/30 dark:bg-muted/10">
+                    <p className="text-sm font-semibold text-destructive mb-1">Error & Duplicate Details:</p>
                     {previewData.filter(item => item._importErrors && item._importErrors.length > 0).slice(0, 10).map((item) => (
                        item._importErrors && item._importErrors.length > 0 && (
-                           <div key={`err-${item._rowIndex}`} className="text-xs text-destructive mb-0.5">
+                           <div key={`err-${item._rowIndex}`} className={cn("text-xs mb-0.5", item._isDuplicate ? "text-yellow-700 dark:text-yellow-400" : "text-destructive")}>
                                <span className="font-medium">Row { (item._rowIndex ?? 0) + 2 }</span> ({item.name || 'Unknown Item'}): {item._importErrors.join(', ')}
                            </div>
                        )
                     ))}
                     {previewData.filter(item => item._importErrors && item._importErrors.length > 0).length > 10 && (
-                        <p className="text-xs text-destructive mt-1">...and more errors not shown.</p>
+                        <p className="text-xs text-muted-foreground mt-1">...and more issues not shown.</p>
                     )}
                  </ScrollArea>
             )}
             <div className="pt-4 flex justify-end">
-                <Button onClick={handleImportConfirm} disabled={isLoading || previewData.length === 0 || previewData.every(item => item._importErrors && item._importErrors.length > 0)}>
-                    {isLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => !item._importErrors || item._importErrors.length === 0).length} valid rows)`}
+                <Button onClick={handleImportConfirm} disabled={isLoading || previewData.length === 0 || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._isDuplicate)}>
+                    {isLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => (!item._importErrors || item._importErrors.length === 0) && !item._isDuplicate).length} valid rows)`}
                 </Button>
             </div>
           </div>

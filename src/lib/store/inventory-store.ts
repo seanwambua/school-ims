@@ -1,3 +1,4 @@
+
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
@@ -102,7 +103,6 @@ export const useInventoryStore = create(
       },
 
       getItemById: (itemId: string) => {
-        // Returns direct reference; Date conversion is handled by deserialize.
         return get().items.find(item => item.id === itemId);
       },
 
