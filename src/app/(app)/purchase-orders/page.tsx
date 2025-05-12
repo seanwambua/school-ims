@@ -250,7 +250,7 @@ export default function PurchaseOrdersPage() {
     if (isClient && currentPOs.length > 0) { if (isSelectAllPOsIndeterminate) selectAllPOsCheckedState = 'indeterminate'; else if (isSelectAllPOsChecked) selectAllPOsCheckedState = true; }
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8">
+        <div className="flex flex-col gap-6 md:gap-8 w-full">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Purchase Orders</h1>
                 <div className="flex gap-2 w-full sm:w-auto">

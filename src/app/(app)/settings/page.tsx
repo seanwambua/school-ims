@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -586,7 +587,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8">
+    <div className="flex flex-col gap-6 md:gap-8 w-full">
       <h1 className="text-3xl font-bold">Settings</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -658,3 +659,4 @@ export default function SettingsPage() {
     </div>
   );
 }
+

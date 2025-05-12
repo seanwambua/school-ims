@@ -420,7 +420,7 @@ export default function InventoryPage() {
 
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8">
+    <div className="flex flex-col gap-6 md:gap-8 w-full">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Inventory Management</h1>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
@@ -835,3 +835,4 @@ export default function InventoryPage() {
     </div>
   );
 }
+

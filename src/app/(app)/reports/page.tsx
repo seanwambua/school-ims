@@ -76,7 +76,7 @@ export default function ReportsPage() {
 
 
     return (
-        <>
+        <div className="flex flex-col gap-6 md:gap-8 w-full">
             <h1 className="text-3xl font-bold mb-6">Analysis & Reports</h1>
 
             <Card className="mb-6 md:mb-8"> 
@@ -219,6 +219,7 @@ export default function ReportsPage() {
 
                 </CardContent>
             </Card>
-        </>
+        </div>
     );
 }
+
