@@ -41,7 +41,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogClose,
@@ -60,7 +59,6 @@ import { useRouter as useNextRouter } from 'next/navigation';
 
 
 const ITEMS_PER_PAGE = 10;
-// Removed defaultRequisitionFormValues definition from here as it's imported
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
@@ -105,11 +103,10 @@ export default function RequisitionsPage() {
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
 
-    // Memoize the requisition object being edited to stabilize its reference
     const requisitionToEdit = React.useMemo(() => {
         if (!editingRequisitionId) return null;
         return getRequisitionById(editingRequisitionId);
-    }, [editingRequisitionId, getRequisitionById, requisitions]); // Add requisitions dependency
+    }, [editingRequisitionId, getRequisitionById, requisitions]); 
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -206,7 +203,7 @@ export default function RequisitionsPage() {
                 });
                 return;
             }
-            openEditRequisitionDialog(requisitionId); // This sets editingRequisitionId
+            openEditRequisitionDialog(requisitionId); 
         } else {
             toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit: ID ${requisitionId}`, 'failure');
@@ -219,7 +216,7 @@ export default function RequisitionsPage() {
             logAuditEvent('UPDATE_REQUISITION_FAILURE', 'editingRequisitionId not found during submit.', 'failure', undefined, undefined, undefined, values);
             return;
         }
-        const requisitionToUpdate = getRequisitionById(editingRequisitionId); // Get the original for oldValues
+        const requisitionToUpdate = getRequisitionById(editingRequisitionId); 
         if (!requisitionToUpdate) {
              toast({ title: "Error", description: "Cannot update requisition, original data not found.", variant: "destructive" });
              logAuditEvent('UPDATE_REQUISITION_FAILURE', `Original requisition data not found for ID: ${editingRequisitionId}`, 'failure', undefined, editingRequisitionId, undefined, values);
@@ -239,7 +236,7 @@ export default function RequisitionsPage() {
 
         try {
             updateRequisition({
-                id: editingRequisitionId, // Ensure ID is passed for update
+                id: editingRequisitionId, 
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: values.items, 
                 reason: values.reason,
@@ -367,14 +364,7 @@ export default function RequisitionsPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
-                                    <Checkbox
-                                        checked={selectAllRequisitionsCheckedState}
-                                        onCheckedChange={handleSelectAllRequisitions}
-                                        aria-label="Select all requisitions on this page"
-                                        disabled={!isClient || currentRequisitions.length === 0}
-                                    />
-                                    </TableHead>
+                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllRequisitionsCheckedState} onCheckedChange={handleSelectAllRequisitions} aria-label="Select all requisitions on this page" disabled={!isClient || currentRequisitions.length === 0}/></TableHead>
                                     <TableHead className="w-[50px]">No.</TableHead>
                                     <TableHead>Req No</TableHead>
                                     <TableHead>Date</TableHead>
@@ -387,92 +377,18 @@ export default function RequisitionsPage() {
                             <TableBody>
                                 {!isClient && requisitions.length === 0 && filteredRequisitions.length === 0 ? (
                                     Array(5).fill(null).map((_, index) => (
-                                        <TableRow key={`skeleton-req-${index}`}>
-                                            <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
-                                            <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
-                                            <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell>
-                                            <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
-                                            <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell>
-                                            <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell>
-                                            <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
-                                            <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
-                                        </TableRow>
+                                        <TableRow key={`skeleton-req-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
                                     ))
                                 ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length > 0 ? (
-                                     <TableRow>
-                                        <TableCell colSpan={8} className="h-24 text-center">
-                                            No requisitions found matching your criteria.
-                                        </TableCell>
-                                    </TableRow>
+                                     <TableRow><TableCell colSpan={8} className="h-24 text-center">No requisitions found matching your criteria.</TableCell></TableRow>
                                 ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={8} className="h-24 text-center">
-                                            No requisitions defined. Create one to get started.
-                                        </TableCell>
-                                    </TableRow>
+                                    <TableRow><TableCell colSpan={8} className="h-24 text-center">No requisitions defined. Create one to get started.</TableCell></TableRow>
                                 ) : (
                                     currentRequisitions.map((req, index) => (
-                                        <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}>
-                                             <TableCell padding="checkbox">
-                                                <Checkbox
-                                                    checked={selectedRequisitionIds.includes(req.id)}
-                                                    onCheckedChange={(checked) => handleSelectRequisition(req.id, Boolean(checked))}
-                                                    aria-label={`Select requisition ${req.requisitionNumber}`}
-                                                />
-                                            </TableCell>
-                                            <TableCell>{startIndex + index + 1}</TableCell>
-                                            <TableCell className="font-medium">{req.requisitionNumber}</TableCell>
-                                            <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
-                                            <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
-                                            <TableCell className="hidden md:table-cell">
-                                                {req.items.map(item => `${item.itemName} (${item.quantityRequested}${item.itemUnit ? ` ${item.itemUnit}`: ''})`).join(', ').substring(0,50) + (req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}
-                                            </TableCell>
-                                            <TableCell>
-                                                <Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">
-                                                    {req.status}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell className="text-right">
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button aria-haspopup="true" size="icon" variant="ghost">
-                                                            <MoreHorizontal className="h-4 w-4" />
-                                                            <span className="sr-only">Toggle menu</span>
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}>
-                                                            <Eye className="mr-2 h-4 w-4" /> View Details
-                                                        </DropdownMenuItem>
-                                                        {(req.status === 'Pending' || req.status === 'Rejected') && (
-                                                          <DropdownMenuItem onClick={() => handleOpenEditRequisitionDialog(req.id)}>
-                                                              <FileEdit className="mr-2 h-4 w-4" /> Amend/Edit
-                                                          </DropdownMenuItem>
-                                                        )}
-                                                         {(req.status === 'Approved' || req.status === 'Partially Issued') && (
-                                                            <>
-                                                               <DropdownMenuSeparator />
-                                                                <DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}>
-                                                                  <Truck className="mr-2 h-4 w-4" /> Fulfill Items
-                                                                </DropdownMenuItem>
-                                                            </>
-                                                        )}
-                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && (
-                                                          <>
-                                                            <DropdownMenuSeparator />
-                                                            <DropdownMenuItem
-                                                              onSelect={() => handleDeleteConfirmation(req.id)}
-                                                              className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                                                            >
-                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete
-                                                            </DropdownMenuItem>
-                                                          </>
-                                                        )}
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            </TableCell>
-                                        </TableRow>
+                                        <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedRequisitionIds.includes(req.id)} onCheckedChange={(checked) => handleSelectRequisition(req.id, Boolean(checked))} aria-label={`Select requisition ${req.requisitionNumber}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{req.requisitionNumber}</TableCell><TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell><TableCell className="hidden md:table-cell">{req.items.map(item => `${item.itemName} (${item.quantityRequested}${item.itemUnit ? ` ${item.itemUnit}`: ''})`).join(', ').substring(0,50) + (req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                                        {(req.status === 'Pending' || req.status === 'Rejected') && (<DropdownMenuItem onClick={() => handleOpenEditRequisitionDialog(req.id)}><FileEdit className="mr-2 h-4 w-4" /> Amend/Edit</DropdownMenuItem>)}
+                                                         {(req.status === 'Approved' || req.status === 'Partially Issued') && (<><DropdownMenuSeparator /><DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem></>)}
+                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && (<><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => handleDeleteConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem></>)}</DropdownMenuContent></DropdownMenu></TableCell></TableRow>
                                     ))
                                 )}
                             </TableBody>
@@ -605,12 +521,7 @@ export default function RequisitionsPage() {
                                         <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Description</TableHead><TableHead>Unit</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
                                         <TableBody>
                                             {viewingRequisition.items.map((item, idx) => (
-                                                <TableRow key={item.itemId || `new-${idx}`}>
-                                                    <TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
-                                                    <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
-                                                    <TableCell>{item.itemUnit || '-'}</TableCell>
-                                                    <TableCell className="text-right">{item.quantityRequested}</TableCell>
-                                                </TableRow>
+                                                <TableRow key={item.itemId || `new-${idx}`}><TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell><TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell><TableCell>{item.itemUnit || '-'}</TableCell><TableCell className="text-right">{item.quantityRequested}</TableCell></TableRow>
                                             ))}
                                         </TableBody>
                                     </Table>
@@ -664,4 +575,3 @@ export default function RequisitionsPage() {
         </div>
     );
 }
-

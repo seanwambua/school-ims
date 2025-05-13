@@ -33,16 +33,12 @@ import { Badge } from '@/components/ui/badge';
 
 const LOGS_PER_PAGE = 15;
 
-// Mock function to get logs - replace with actual API call or store access
 const fetchAuditLogs = (): AuditLogEntry[] => {
-  // In a real app, this would fetch from a backend or a more persistent store.
-  // For now, we'll try to get it from localStorage or return empty.
   if (typeof window !== 'undefined') {
-    const logsString = localStorage.getItem('audit-logs'); // Assuming logs are stored here for demo
+    const logsString = localStorage.getItem('audit-logs'); 
     if (logsString) {
       try {
         const parsedLogs = JSON.parse(logsString);
-        // Ensure dates are actual Date objects
         return parsedLogs.map((log: any) => ({
           ...log,
           timestamp: new Date(log.timestamp),
@@ -197,41 +193,14 @@ export default function AuditLogPage() {
               <TableBody>
                 {!isClient && allLogs.length === 0 ? (
                   Array(5).fill(null).map((_, index) => (
-                    <TableRow key={`skel-log-${index}`}>
-                      <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
-                      <TableCell><Skeleton className="h-5 w-36 rounded" /></TableCell>
-                      <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell>
-                      <TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell>
-                      <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-48 rounded" /></TableCell>
-                      <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
-                      <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
-                    </TableRow>
+                    <TableRow key={`skel-log-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-48 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
                   ))
                 ) : currentLogs.length > 0 ? (
                   currentLogs.map((log, index) => (
-                    <TableRow key={log.id}>
-                      <TableCell>{startIndex + index + 1}</TableCell>
-                      <TableCell>
-                        <ClientOnlyDate date={log.timestamp} options={{ year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }} />
-                      </TableCell>
-                      <TableCell>{log.user}</TableCell>
-                      <TableCell><Badge variant="secondary" className="whitespace-nowrap">{log.action}</Badge></TableCell>
-                      <TableCell className="hidden md:table-cell truncate max-w-sm">{log.details}</TableCell>
-                      <TableCell><Badge variant={getStatusBadgeVariant(log.status)}>{log.status}</Badge></TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" onClick={() => handleOpenViewLogDialog(log)}>
-                          <Eye className="h-4 w-4" />
-                          <span className="sr-only">View Log Details</span>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
+                    <TableRow key={log.id}><TableCell>{startIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={log.timestamp} options={{ year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }} /></TableCell><TableCell>{log.user}</TableCell><TableCell><Badge variant="secondary" className="whitespace-nowrap">{log.action}</Badge></TableCell><TableCell className="hidden md:table-cell truncate max-w-sm">{log.details}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(log.status)}>{log.status}</Badge></TableCell><TableCell className="text-right"><Button variant="ghost" size="icon" onClick={() => handleOpenViewLogDialog(log)}><Eye className="h-4 w-4" /><span className="sr-only">View Log Details</span></Button></TableCell></TableRow>
                   ))
                 ) : (
-                  <TableRow>
-                    <TableCell colSpan={7} className="h-24 text-center">
-                      No audit logs found matching your criteria.
-                    </TableCell>
-                  </TableRow>
+                  <TableRow><TableCell colSpan={7} className="h-24 text-center">No audit logs found matching your criteria.</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>

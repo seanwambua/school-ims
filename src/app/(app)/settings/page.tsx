@@ -70,15 +70,15 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 }) => {
   const { toast } = useToast();
   const {
-    isAddItemDialogOpen: isFormDialogOpen, // This will be specific to the component's active type
+    isAddItemDialogOpen: isFormDialogOpen, 
     openAddItemDialog: openFormDialog,
     closeAddItemDialog: closeFormDialog,
-    editingItemId: currentEditingName, // This will be specific to the component's active type
+    editingItemId: currentEditingName, 
     openEditItemDialog: openEditDialog,
   } = useUIDialogStore();
 
   const [dialogMode, setDialogMode] = React.useState<'add' | 'edit' | null>(null);
-  const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null); // To ensure dialogs are specific to the list type
+  const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null); 
 
   const [alertOpen, setAlertOpen] = React.useState(false);
   const [nameToDelete, setNameToDelete] = React.useState<string | null>(null);
@@ -99,21 +99,21 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   }, [dialogMode, currentEditingName, activeDialogType, itemType, form]);
 
   const handleOpenDialog = (name?: string) => {
-    setActiveDialogType(itemType); // Mark this list type as active for dialog
+    setActiveDialogType(itemType); 
     if (name) {
       setDialogMode('edit');
       openEditDialog(name); 
     } else {
       setDialogMode('add');
-      form.reset({ name: "" }); // Ensure form is clean for add
+      form.reset({ name: "" }); 
       openFormDialog();
     }
   };
 
   const handleCloseDialog = () => {
     setDialogMode(null);
-    setActiveDialogType(null); // Deactivate
-    closeFormDialog(); // This closes the generic dialog
+    setActiveDialogType(null); 
+    closeFormDialog(); 
     form.reset({ name: "" });
   };
 
@@ -156,7 +156,6 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     closeDeleteConfirmation();
   };
   
-  // Check if the dialog should be open for *this specific* list type
   const isThisListDialogActive = isFormDialogOpen && activeDialogType === itemType;
 
   return (
@@ -173,26 +172,10 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
       <CardContent className="space-y-2 flex-grow overflow-y-auto pr-1 max-h-[200px] sm:max-h-[250px] md:max-h-[300px]">
         {isLoading ? (
           Array(3).fill(null).map((_, index) => (
-            <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-              <Skeleton className="h-5 w-2/3 rounded-md" />
-              <div className="space-x-1">
-                <Skeleton className="h-8 w-8 rounded-md" />
-                <Skeleton className="h-8 w-8 rounded-md" />
-              </div>
-            </div>
+            <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><Skeleton className="h-5 w-2/3 rounded-md" /><div className="space-x-1"><Skeleton className="h-8 w-8 rounded-md" /><Skeleton className="h-8 w-8 rounded-md" /></div></div>
           ))
         ) : items.filter(item => typeof item === 'string' && item.trim() !== "").length > 0 ? items.filter(item => typeof item === 'string' && item.trim() !== "").map((item) => (
-          <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50">
-            <span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span>
-            <div className="space-x-1 shrink-0">
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}>
-                <Edit className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${item}`}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
+          <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span><div className="space-x-1 shrink-0"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${item}`}><Trash2 className="h-4 w-4" /></Button></div></div>
         )) : <p className="text-sm text-muted-foreground text-center py-4">No {itemType}s defined. Add one to get started.</p>}
       </CardContent>
 
@@ -290,7 +273,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                     email: staffToEdit.email || "",
                     phone: staffToEdit.phone || "",
                 });
-            } else if (!editingStaffId) { // Adding new
+            } else if (!editingStaffId) { 
                  form.reset({ name: "", role: "", department: "", email: "", phone: "" });
             }
         }
@@ -298,16 +281,16 @@ const StaffManagementPopoverContent: React.FC = () => {
 
     const handleOpenStaffFormDialogInternal = (staffId?: string) => {
         if (staffId) {
-            openEditStaffDialog(staffId); // This will trigger the useEffect above to populate the form
+            openEditStaffDialog(staffId); 
         } else {
-            form.reset({ name: "", role: "", department: "", email: "", phone: "" }); // Explicitly reset for "Add"
+            form.reset({ name: "", role: "", department: "", email: "", phone: "" }); 
             openStaffFormDialog();
         }
     };
 
     const handleCloseStaffFormDialogInternal = () => {
-        closeStaffFormDialog(); // Closes generic add dialog
-        closeEditStaffDialog(); // Closes generic edit dialog and clears editingStaffId
+        closeStaffFormDialog(); 
+        closeEditStaffDialog(); 
         form.reset({ name: "", role: "", department: "", email: "", phone: "" });
     }
 
@@ -400,51 +383,15 @@ const StaffManagementPopoverContent: React.FC = () => {
             </div>
             <div className="max-h-[300px] overflow-y-auto pr-1">
                  <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
-                                <Checkbox
-                                    checked={selectAllStaffCheckedState}
-                                    onCheckedChange={handleSelectAllStaff}
-                                    aria-label="Select all staff members"
-                                    disabled={!isClient || validStaffMembers.length === 0}
-                                />
-                            </TableHead>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Role</TableHead>
-                            <TableHead className="hidden sm:table-cell">Department</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
+                    <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllStaffCheckedState} onCheckedChange={handleSelectAllStaff} aria-label="Select all staff members" disabled={!isClient || validStaffMembers.length === 0}/></TableHead><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead className="hidden sm:table-cell">Department</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
                         {!isClient && validStaffMembers.length === 0 ? (
                             Array(2).fill(null).map((_, index) => (
-                                <TableRow key={`skel-staff-pop-${index}`}>
-                                    <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
-                                    <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
-                                    <TableCell><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
-                                    <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
-                                    <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
-                                </TableRow>
+                                <TableRow key={`skel-staff-pop-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell><TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell><TableCell><Skeleton className="h-5 w-20 rounded-md" /></TableCell><TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-md" /></TableCell><TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell></TableRow>
                             ))
                         ) : validStaffMembers.length > 0 ? (
                             validStaffMembers.map((s) => (
-                                <TableRow key={s.id} data-state={selectedStaffIds.includes(s.id) ? "selected" : ""}>
-                                    <TableCell padding="checkbox">
-                                        <Checkbox
-                                            checked={selectedStaffIds.includes(s.id)}
-                                            onCheckedChange={(checked) => handleSelectStaff(s.id, Boolean(checked))}
-                                            aria-label={`Select staff member ${s.name}`}
-                                        />
-                                    </TableCell>
-                                    <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs">{s.name}</TableCell>
-                                    <TableCell className="truncate max-w-[100px] sm:max-w-xs">{s.role}</TableCell>
-                                    <TableCell className="hidden sm:table-cell truncate max-w-[100px]">{s.department || '-'}</TableCell>
-                                    <TableCell className="text-right space-x-1">
-                                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenStaffFormDialogInternal(s.id)} aria-label={`Edit ${s.name}`}><Edit className="h-4 w-4" /></Button>
-                                         <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s.id)} aria-label={`Delete ${s.name}`}><Trash2 className="h-4 w-4" /></Button>
-                                    </TableCell>
-                                </TableRow>
+                                <TableRow key={s.id} data-state={selectedStaffIds.includes(s.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedStaffIds.includes(s.id)} onCheckedChange={(checked) => handleSelectStaff(s.id, Boolean(checked))} aria-label={`Select staff member ${s.name}`}/></TableCell><TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs">{s.name}</TableCell><TableCell className="truncate max-w-[100px] sm:max-w-xs">{s.role}</TableCell><TableCell className="hidden sm:table-cell truncate max-w-[100px]">{s.department || '-'}</TableCell><TableCell className="text-right space-x-1"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenStaffFormDialogInternal(s.id)} aria-label={`Edit ${s.name}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s.id)} aria-label={`Delete ${s.name}`}><Trash2 className="h-4 w-4" /></Button></TableCell></TableRow>
                             ))
                         ) : (
                              <TableRow><TableCell colSpan={5} className="text-center h-24">No staff members defined.</TableCell></TableRow>
@@ -628,48 +575,15 @@ const GradesManagementPopoverContent: React.FC = () => {
             </div>
              <div className="max-h-[300px] overflow-y-auto pr-1">
                  <Table>
-                    <TableHeader>
-                        <TableRow>
-                             <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
-                                <Checkbox
-                                    checked={selectAllGradesCheckedState}
-                                    onCheckedChange={handleSelectAllGrades}
-                                    aria-label="Select all grades/classes"
-                                    disabled={!isClient || validGrades.length === 0}
-                                />
-                            </TableHead>
-                            <TableHead>Name</TableHead>
-                            <TableHead className="hidden sm:table-cell">Teacher In Charge</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
+                    <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllGradesCheckedState} onCheckedChange={handleSelectAllGrades} aria-label="Select all grades/classes" disabled={!isClient || validGrades.length === 0}/></TableHead><TableHead>Name</TableHead><TableHead className="hidden sm:table-cell">Teacher In Charge</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
                         {!isClient && validGrades.length === 0 ? (
                             Array(2).fill(null).map((_, index) => (
-                                <TableRow key={`skel-grade-pop-${index}`}>
-                                    <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
-                                    <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
-                                    <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
-                                    <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
-                                </TableRow>
+                                <TableRow key={`skel-grade-pop-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell><TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell><TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-md" /></TableCell><TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell></TableRow>
                             ))
                         ) : validGrades.length > 0 ? (
                             validGrades.map((g) => (
-                                <TableRow key={g.id} data-state={selectedGradeIds.includes(g.id) ? "selected" : ""}>
-                                    <TableCell padding="checkbox">
-                                        <Checkbox
-                                            checked={selectedGradeIds.includes(g.id)}
-                                            onCheckedChange={(checked) => handleSelectGrade(g.id, Boolean(checked))}
-                                            aria-label={`Select grade/class ${g.name}`}
-                                        />
-                                    </TableCell>
-                                    <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{g.name}</TableCell>
-                                    <TableCell className="hidden sm:table-cell truncate max-w-[120px]">{g.teacherInCharge || '-'}</TableCell>
-                                    <TableCell className="text-right space-x-1">
-                                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenGradeFormDialogInternal(g.id)} aria-label={`Edit ${g.name}`}><Edit className="h-4 w-4" /></Button>
-                                        <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}><Trash2 className="h-4 w-4" /></Button>
-                                    </TableCell>
-                                </TableRow>
+                                <TableRow key={g.id} data-state={selectedGradeIds.includes(g.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedGradeIds.includes(g.id)} onCheckedChange={(checked) => handleSelectGrade(g.id, Boolean(checked))} aria-label={`Select grade/class ${g.name}`}/></TableCell><TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{g.name}</TableCell><TableCell className="hidden sm:table-cell truncate max-w-[120px]">{g.teacherInCharge || '-'}</TableCell><TableCell className="text-right space-x-1"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenGradeFormDialogInternal(g.id)} aria-label={`Edit ${g.name}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}><Trash2 className="h-4 w-4" /></Button></TableCell></TableRow>
                             ))
                         ) : (
                             <TableRow><TableCell colSpan={4} className="text-center h-24">No grades or classes defined.</TableCell></TableRow>

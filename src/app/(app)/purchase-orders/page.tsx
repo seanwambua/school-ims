@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePurchaseOrderStore, useInventoryStore, useUIDialogStore, useSettingsStore } from '@/lib/store';
-import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus, Item as InventoryItemType } from "@/lib/types";
+import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus, Item as InventoryItemType, AuditLogActionType } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -42,7 +42,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogClose,
@@ -314,10 +313,6 @@ export default function PurchaseOrdersPage() {
     const executeBatchStatusUpdate = () => {
         if (!batchActionTargetStatus || selectedPOIds.length === 0) return;
     
-        // Filter selectedPOIds to only include those that can transition to the targetStatus
-        // This check is now implicitly handled by the store's batchUpdatePurchaseOrderStatus logic
-        // which returns the count of *actually* updated POs.
-    
         const updatedCount = batchUpdatePurchaseOrderStatus(selectedPOIds, batchActionTargetStatus, "staff-current-user-mock"); 
     
         if (updatedCount > 0) {
@@ -477,29 +472,17 @@ export default function PurchaseOrdersPage() {
                 <CardContent>
                     <div className="overflow-x-auto">
                         <Table>
-                            <TableHeader><TableRow>
-                                <TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllPOsCheckedState} onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))} aria-label="Select all purchase orders on this page" disabled={!isClient || currentPOs.length === 0}/></TableHead>
-                                <TableHead className="w-[50px]">No.</TableHead>
-                                <TableHead>PO No</TableHead><TableHead>Date</TableHead><TableHead>Supplier</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Units</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
-                            </TableRow></TableHeader>
+                            <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllPOsCheckedState} onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))} aria-label="Select all purchase orders on this page" disabled={!isClient || currentPOs.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>PO No</TableHead><TableHead>Date</TableHead><TableHead>Supplier</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Units</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                             <TableBody>
                                 {!isClient && purchaseOrders.length === 0 ? ( 
-                                    Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
-                                ) : currentPOs.length > 0 ? ( currentPOs.map((po, index) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}>
-                                    <TableCell padding="checkbox"><Checkbox checked={selectedPOIds.includes(po.id)} onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))} aria-label={`Select purchase order ${po.poNumber}`}/></TableCell>
-                                    <TableCell>{startIndex + index + 1}</TableCell>
-                                    <TableCell className="font-medium">{po.poNumber}</TableCell><TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell><TableCell>{po.supplier ?? 'N/A'}</TableCell>
-                                    <TableCell className="hidden md:table-cell">{po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').substring(0,50) + (po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').length > 50 ? '...' : '')}</TableCell>
-                                    <TableCell>{po.items.map(item => item.unit || 'N/A').join(', ').substring(0,30) + (po.items.map(item => item.unit || 'N/A').join(', ').length > 30 ? '...' : '')}</TableCell>
-                                    <TableCell><Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">{po.status}</Badge></TableCell>
-                                    <TableCell className="text-right"> <DropdownMenu> <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for PO {po.poNumber}</span></Button></DropdownMenuTrigger> <DropdownMenuContent align="end"> <DropdownMenuLabel>Actions</DropdownMenuLabel> <DropdownMenuItem onClick={() => handleOpenViewPODialogInternal(po.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                    Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
+                                ) : currentPOs.length > 0 ? ( currentPOs.map((po, index) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedPOIds.includes(po.id)} onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))} aria-label={`Select purchase order ${po.poNumber}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{po.poNumber}</TableCell><TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell><TableCell>{po.supplier ?? 'N/A'}</TableCell><TableCell className="hidden md:table-cell">{po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').substring(0,50) + (po.items.map(item => `${item.itemName} (${item.quantity})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell>{po.items.map(item => item.unit || 'N/A').join(', ').substring(0,30) + (po.items.map(item => item.unit || 'N/A').join(', ').length > 30 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">{po.status}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for PO {po.poNumber}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewPODialogInternal(po.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
                                         {(po.status === 'Draft' || po.status === 'Pending Approval') && ( <DropdownMenuItem onClick={() => handleOpenEditPODialog(po.id)}><FileEdit className="mr-2 h-4 w-4" /> Edit</DropdownMenuItem> )}
                                         {(po.status === 'Draft' || po.status === 'Pending Approval') && ( <DropdownMenuItem onClick={() => handleSinglePOStatusUpdate(po.id, 'Approved')} className="text-green-600 focus:text-green-700 focus:bg-green-100"><CheckCircle className="mr-2 h-4 w-4" /> Approve PO</DropdownMenuItem> )}
                                         {po.status === 'Approved' && ( <DropdownMenuItem onClick={() => handleSinglePOStatusUpdate(po.id, 'Ordered')}><ShoppingCart className="mr-2 h-4 w-4" /> Mark as Ordered</DropdownMenuItem> )}
                                         {po.status === 'Ordered' && ( <DropdownMenuItem onClick={() => handleSinglePOStatusUpdate(po.id, 'Received')}><CheckCircle className="mr-2 h-4 w-4" /> Mark as Received</DropdownMenuItem> )}
                                         {(po.status === 'Draft' || po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered') && ( <DropdownMenuItem onClick={() => handleSinglePOStatusUpdate(po.id, 'Cancelled')} className="text-destructive focus:text-destructive focus:bg-destructive/10"><XCircle className="mr-2 h-4 w-4" /> Cancel PO</DropdownMenuItem> )}
-                                        {(po.status === 'Draft' || po.status === 'Cancelled') && ( <DropdownMenuItem onSelect={() => handleDeleteDraftConfirmation(po.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem> )}
-                                    </DropdownMenuContent> </DropdownMenu> </TableCell> </TableRow> ))
+                                        {(po.status === 'Draft' || po.status === 'Cancelled') && ( <DropdownMenuItem onSelect={() => handleDeleteDraftConfirmation(po.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem> )}</DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
                                 ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No purchase orders found matching your criteria.</TableCell></TableRow> )}
                             </TableBody>
                         </Table>
@@ -547,7 +530,7 @@ export default function PurchaseOrdersPage() {
                         ) : ( <p className="text-muted-foreground text-center">No items in this purchase order.</p> )}
                     </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Summary & Notes</CardTitle></CardHeader> <CardContent className="space-y-2 text-sm"> <div className="flex justify-between"><span className="font-semibold">Status:</span><Badge variant={getStatusBadgeVariant(poToView.status)}>{poToView.status}</Badge></div> <div className="flex justify-between"><span className="font-semibold">Generated By:</span><span>{poToView.createdBy}</span></div> {poToView.dateApproved && <div className="flex justify-between"><span className="font-semibold">Approved By:</span><span>{poToView.approvedBy || 'N/A'} on <ClientOnlyDate date={poToView.dateApproved}/></span></div>} {poToView.dateOrdered && <div className="flex justify-between"><span className="font-semibold">Date Ordered:</span><span><ClientOnlyDate date={poToView.dateOrdered}/></span></div>} {poToView.dateReceived && <div className="flex justify-between"><span className="font-semibold">Date Received:</span><span><ClientOnlyDate date={poToView.dateReceived}/></span></div>} {poToView.dateCancelled && <div className="flex justify-between"><span className="font-semibold">Date Cancelled:</span><span><ClientOnlyDate date={poToView.dateCancelled}/></span></div>} <Separator className="my-2"/> <p><span className="font-semibold">Notes:</span> {poToView.notes || 'No notes provided.'}</p> </CardContent> </Card> </div>
                     ) : <div className="py-10 text-center"><p className="text-muted-foreground">Loading purchase order details...</p></div>}
-                    <div className="pt-4 flex justify-end space-x-2 dialog-footer-print-hidden"> <Button variant="outline" onClick={() => window.print()} className="w-full sm:w-auto"><Printer className="mr-2 h-4 w-4" /> Print PO</Button> <DialogClose asChild><Button type="button" className="w-full sm:w-auto" onClick={closeViewPurchaseOrderDialog}>Close</Button></DialogClose> </div>
+                    <DialogFooter className="pt-4 flex justify-end space-x-2 dialog-footer-print-hidden"> <Button variant="outline" onClick={() => window.print()} className="w-full sm:w-auto"><Printer className="mr-2 h-4 w-4" /> Print PO</Button> <DialogClose asChild><Button type="button" className="w-full sm:w-auto" onClick={closeViewPurchaseOrderDialog}>Close</Button></DialogClose> </DialogFooter>
                 </div></DialogContent>
             </Dialog>
 
