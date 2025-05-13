@@ -1,10 +1,7 @@
 
 import type { NavItem } from '@/lib/types/nav';
-import type { LucideIcon } from 'lucide-react'; // Import LucideIcon type
-
-// Import icons directly for type safety if needed, or rely on mapping in VerticalNav
-import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart, Settings } from 'lucide-react';
-
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart2 as BarChart, Settings, Users, BookOpen, FileQuestion, FileCheck, ListChecks, FileArchive, LogOut, CloudCog } from 'lucide-react'; // Added more specific icons
+import type { LucideIcon } from 'lucide-react';
 
 export type SiteConfig = typeof siteConfig;
 
@@ -15,54 +12,64 @@ export const siteConfig = {
     {
       title: 'Dashboard',
       href: '/',
-      // icon: LayoutDashboard, 
+      icon: LayoutDashboard,
     },
     {
       title: 'Inventory',
       href: '/inventory',
-      // icon: Package,
+      icon: Package,
     },
     {
-      title: 'Requisitions', // This link is for viewing the list / creating new
+      title: 'Requisitions',
       href: '/requisitions',
-      // icon: FileText,
+      icon: FileText, // Icon for creating/viewing list
     },
     {
-      title: 'Fulfillment', // This page handles actionable requisitions & fulfillment log
-      href: '/fulfillment', 
-      // icon: Truck, 
+      title: 'Fulfillment', 
+      href: '/fulfillment',
+      icon: Truck, // Icon for fulfillment actions
     },
     {
         title: 'Purchase Orders',
         href: '/purchase-orders',
-        // icon: ShoppingCart, 
+        icon: ShoppingCart,
     },
     {
       title: 'Reports',
       href: '/reports',
-      // icon: BarChart,
+      icon: BarChart,
+    },
+    {
+      title: 'Audit Log',
+      href: '/audit-log',
+      icon: FileArchive,
     },
     {
       title: 'Settings',
-      href: '/settings', 
-      // icon: Settings,
+      href: '/settings',
+      icon: Settings,
     },
   ] satisfies NavItem[],
+  userNav: [ // Example user-specific navigation items for UserNav component
+    { title: "Profile", href: "/profile", icon: Users },
+    { title: "Data Sync", href: "/sync-status", icon: CloudCog }, // Example
+    { title: "Logout", action: "logout", icon: LogOut }, // For actions
+  ],
   links: {
     // Add external links if needed, e.g., github, docs
   },
 };
 
-// Define NavItem type with optional icon
+// NavItem definition is in src/lib/types/nav.ts, ensure it matches.
+// Re-exporting or referencing from there is also an option.
 export interface NavItem {
   title: string;
   href?: string;
   disabled?: boolean;
   external?: boolean;
-  icon?: LucideIcon; // Allow Lucide icons
+  icon?: LucideIcon;
   label?: string;
   description?: string;
-  subItems?: NavItem[]; // Add subItems for nested navigation
+  subItems?: NavItem[];
+  action?: string; // For non-link actions like logout
 }
-
-

@@ -42,7 +42,7 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form";
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
@@ -144,7 +144,7 @@ export default function InventoryPage() {
     } else if (!isEditItemDialogOpen) {
         editItemForm.reset(defaultItemFormValues);
     }
-  }, [editingItemId, isEditItemDialogOpen, getItemById, editItemForm.reset]);
+  }, [editingItemId, isEditItemDialogOpen, getItemById, editItemForm]);
 
 
   React.useEffect(() => {
@@ -154,7 +154,7 @@ export default function InventoryPage() {
             description: locationToEdit.description || "",
         });
     }
-  }, [locationToEdit, isEditLocationDialogOpen, editLocationForm]); // editLocationForm is not needed in deps, reset is stable
+  }, [locationToEdit, isEditLocationDialogOpen, editLocationForm]);
 
   const handleOpenAddItemDialogInternal = () => {
     addItemForm.reset(defaultItemFormValues);
@@ -245,8 +245,8 @@ export default function InventoryPage() {
       logAuditEvent('BATCH_UPDATE_ITEMS', `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, 'success', undefined, selectedItemIds.join(', '), undefined, updatesToApply);
       toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
       closeBatchEditItemDialog();
-      batchEditItemForm.reset(); // Reset form after successful submission
-      setSelectedItemIds([]); // Clear selection
+      batchEditItemForm.reset(); 
+      setSelectedItemIds([]); 
     } catch (error: any) {
       logAuditEvent('BATCH_UPDATE_ITEMS_FAILURE', `Failed to batch update items: ${error.message}`, 'failure', undefined, selectedItemIds.join(','), undefined, updatesToApply);
       toast({ title: "Batch Update Error", description: "An error occurred during batch update.", variant: "destructive" });
@@ -431,9 +431,9 @@ export default function InventoryPage() {
 
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-auto">
+    <div className="flex flex-col gap-6 md:gap-8 w-full">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold">Inventory Management</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {selectedItemIds.length > 0 && (
             <>
@@ -499,7 +499,7 @@ export default function InventoryPage() {
                     </div>
                 )
             ) : (
-                items.length > 0 && (
+                items.length > 0 && totalItemPages > 1 && ( 
                     <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                         <Skeleton className="h-5 w-20 rounded-md" />
                         <div className="flex space-x-2">
@@ -548,7 +548,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {!isClient && locations.length === 0 && items.length > 0 ? (
+                         {!isClient && locations.length === 0 && items.length > 0 ? ( // Show skeletons only if items exist but locations are loading
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
@@ -846,4 +846,3 @@ export default function InventoryPage() {
     </div>
   );
 }
-

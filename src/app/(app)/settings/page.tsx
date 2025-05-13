@@ -102,7 +102,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     setActiveDialogType(itemType);
     if (name) {
       setDialogMode('edit');
-      openEditDialog(name);
+      openEditDialog(name); // Pass name as itemId for generic dialog state
     } else {
       setDialogMode('add');
       openFormDialog();
@@ -416,11 +416,11 @@ const GradesManagementPopoverContent: React.FC = () => {
     const { toast } = useToast();
     const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, getGradeById } = useSettingsStore();
     const {
-        isAddLocationDialogOpen: isGradeFormDialogOpen, // Re-using location dialog state slices for grades for simplicity here
+        isAddLocationDialogOpen: isGradeFormDialogOpen, 
         openAddLocationDialog: openGradeFormDialog,
         closeAddLocationDialog: closeGradeFormDialog,
-        editingLocationId: editingGradeId, // Re-using
-        openEditLocationDialog: openEditGradeDialog, // Re-using
+        editingLocationId: editingGradeId, 
+        openEditLocationDialog: openEditGradeDialog, 
     } = useUIDialogStore();
 
     const [isClient, setIsClient] = React.useState(false);
@@ -588,7 +588,7 @@ export default function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 w-full">
-      <h1 className="text-3xl font-bold">Settings</h1>
+      <h1 className="text-2xl sm:text-3xl font-bold">Settings</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Card>
@@ -599,7 +599,7 @@ export default function SettingsPage() {
                   <PopoverTrigger asChild>
                     <Button className="w-full">Manage Staff <Cog className="ml-2 h-4 w-4" /></Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-[400px] sm:w-[500px] md:w-[600px] p-0" align="start">
+                  <PopoverContent className="w-full max-w-md sm:max-w-lg md:max-w-xl p-0" align="start">
                     <StaffManagementPopoverContent />
                   </PopoverContent>
                 </Popover>
@@ -614,7 +614,7 @@ export default function SettingsPage() {
                   <PopoverTrigger asChild>
                     <Button className="w-full">Manage Grades <Cog className="ml-2 h-4 w-4" /></Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-[400px] sm:w-[500px] md:w-[600px] p-0" align="start">
+                  <PopoverContent className="w-full max-w-md sm:max-w-lg md:max-w-xl p-0" align="start">
                      <GradesManagementPopoverContent />
                   </PopoverContent>
                 </Popover>
@@ -659,4 +659,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-

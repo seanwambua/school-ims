@@ -1,35 +1,118 @@
 
-import { siteConfig } from "@/config/site";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button"; 
-import { SidebarTrigger } from "@/components/ui/sidebar"; 
-import { ModeToggle } from "@/components/mode-toggle"; 
-import { UserNav } from "@/components/user-nav"; 
-import Link from "next/link"; 
-import { Icons } from "./icons"; 
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Menu } from 'lucide-react';
+
+import { siteConfig } from '@/config/site';
+import { cn } from '@/lib/utils';
+import { Icons } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { ModeToggle } from '@/components/mode-toggle';
+import { UserNav } from '@/components/user-nav';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
+} from '@/components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  SheetClose,
+} from '@/components/ui/sheet';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 export function SiteHeader() {
+  const pathname = usePathname();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-14 max-w-screen-2xl items-center px-4 md:px-6 lg:px-8"> {/* Adjusted responsive padding */}
-        <div className="flex items-center space-x-2 mr-auto"> 
-          <SidebarTrigger className="md:hidden" /> 
-          <Link href="/" className="flex items-center space-x-2">
-            <Icons.logo className="h-6 w-6" />
-            <span className="hidden sm:inline-block font-bold">
-              {siteConfig.name}
-            </span>
-          </Link>
+      <div className="container flex h-14 max-w-screen-2xl items-center px-4 md:px-6 lg:px-8">
+        {/* Mobile Menu Trigger */}
+        <div className="md:hidden mr-2">
+          <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon">
+                <Menu className="h-6 w-6" />
+                <span className="sr-only">Toggle Menu</span>
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-72 p-0">
+              <SheetHeader className="p-4 border-b">
+                <SheetTitle>
+                  <Link href="/" className="flex items-center gap-2" onClick={() => setIsMobileMenuOpen(false)}>
+                    <Icons.logo className="h-6 w-6" />
+                    <span className="font-bold">{siteConfig.name}</span>
+                  </Link>
+                </SheetTitle>
+              </SheetHeader>
+              <ScrollArea className="h-[calc(100vh-4rem-1px)]"> {/* Adjust height based on header */}
+                <nav className="flex flex-col gap-1 p-4">
+                  {siteConfig.mainNav.map(
+                    (item) =>
+                      item.href && (
+                        <Button
+                          key={item.href}
+                          variant={pathname === item.href ? 'secondary' : 'ghost'}
+                          asChild
+                          className="justify-start"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                        >
+                          <Link href={item.href} className="flex items-center gap-3">
+                            {item.icon && <item.icon className="h-4 w-4" />}
+                            {item.title}
+                          </Link>
+                        </Button>
+                      )
+                  )}
+                </nav>
+              </ScrollArea>
+            </SheetContent>
+          </Sheet>
         </div>
 
-        <div className="flex flex-shrink-0 items-center justify-end space-x-2"> 
-          <nav className="flex items-center">
-             <ModeToggle /> 
-             <UserNav /> 
-          </nav>
+        {/* Logo and Site Name */}
+        <Link href="/" className="flex items-center space-x-2 mr-auto md:mr-6">
+          <Icons.logo className="h-6 w-6" />
+          <span className="hidden sm:inline-block font-bold">
+            {siteConfig.name}
+          </span>
+        </Link>
+
+        {/* Desktop Navigation */}
+        <nav className="hidden md:flex items-center gap-2 mr-auto">
+          {siteConfig.mainNav.map((item) =>
+            item.href ? (
+              <Button
+                key={item.href}
+                variant={pathname.startsWith(item.href) && (item.href !== '/' || pathname === '/') ? 'secondary' : 'ghost'}
+                asChild
+                size="sm"
+              >
+                <Link href={item.href} className="flex items-center gap-1.5">
+                  {item.icon && <item.icon className="h-4 w-4" />}
+                  {item.title}
+                </Link>
+              </Button>
+            ) : null
+          )}
+        </nav>
+
+        {/* Right side actions */}
+        <div className="flex items-center space-x-2">
+          <ModeToggle />
+          <UserNav />
         </div>
       </div>
     </header>
   );
 }
-

@@ -13,6 +13,7 @@ import type { DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
 import { Skeleton } from '@/components/ui/skeleton'; 
 import { logAuditEvent } from '@/lib/audit-logger';
+import { useSettingsStore } from '@/lib/store';
 
 
 const reportTypes = [
@@ -35,13 +36,13 @@ export default function ReportsPage() {
     const [statusFilter, setStatusFilter] = React.useState<string>('all'); 
     const [isGenerating, setIsGenerating] = React.useState<boolean>(false);
     const [isClient, setIsClient] = React.useState(false);
+    const { categories } = useSettingsStore();
 
     React.useEffect(() => {
         setIsClient(true);
         logAuditEvent('VIEW_REPORTS_PAGE', 'User viewed reports page.');
     }, []);
 
-    const categories = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "All"];
     const reqStatuses = ["Pending", "Approved", "Issued", "Rejected", "All"];
     const poStatuses = ["Draft", "Pending Approval", "Approved", "Ordered", "Received", "Cancelled", "All"];
 
@@ -56,6 +57,7 @@ export default function ReportsPage() {
             category: categoryFilter,
             status: statusFilter,
         });
+        logAuditEvent('GENERATE_REPORT', `User generated report: ${selectedReport}`, 'info', undefined, undefined, {type: selectedReport, dateRange, categoryFilter, statusFilter});
         setIsGenerating(true);
         setTimeout(() => {
             setIsGenerating(false);
@@ -77,9 +79,9 @@ export default function ReportsPage() {
 
     return (
         <div className="flex flex-col gap-6 md:gap-8 w-full">
-            <h1 className="text-3xl font-bold mb-6">Analysis & Reports</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold">Analysis & Reports</h1>
 
-            <Card className="mb-6 md:mb-8"> 
+            <Card> 
                 <CardHeader>
                     <CardTitle>Generate Report</CardTitle>
                     <CardDescription>Select report type and filters to generate insights.</CardDescription>
@@ -165,8 +167,9 @@ export default function ReportsPage() {
                                         <SelectValue placeholder="Filter by category" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {categories.map((cat) => (
-                                            <SelectItem key={cat} value={cat.toLowerCase().replace(' ', '_')}>{cat === 'All' ? 'All Categories' : cat}</SelectItem>
+                                        <SelectItem value="all">All Categories</SelectItem>
+                                        {categories.filter(cat => typeof cat === 'string' && cat.trim() !== "").map((cat) => (
+                                            <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
@@ -222,4 +225,3 @@ export default function ReportsPage() {
         </div>
     );
 }
-
