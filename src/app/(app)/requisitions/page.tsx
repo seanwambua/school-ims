@@ -25,7 +25,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRequisitionStore, useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
+import { useRequisitionStore, useInventoryStore, useSettingsStore, useUIDialogStore, useFulfillmentStore } from '@/lib/store';
 import type { Requisition, RequisitionStatus, RequisitionItem, Item as InventoryItem, StaffMember, Grade } from "@/lib/types";
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -68,6 +68,7 @@ export default function RequisitionsPage() {
     const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
     const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
+    const { fulfillments } = useFulfillmentStore();
     const {
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
         isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
@@ -105,7 +106,7 @@ export default function RequisitionsPage() {
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
 
-    const requisitionToEditOrAmend = React.useMemo(() => { // Renamed for clarity
+    const requisitionToEditOrAmend = React.useMemo(() => { 
         if (!editingRequisitionId) return null;
         return getRequisitionById(editingRequisitionId);
     }, [editingRequisitionId, getRequisitionById, requisitions]); 
@@ -114,6 +115,7 @@ export default function RequisitionsPage() {
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
 
     const filteredRequisitions = React.useMemo(() => {
+        if (!isClient) return [];
         return requisitions.filter(req => {
             const matchesSearch = searchTerm === '' ||
                 req.requisitionNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -124,7 +126,7 @@ export default function RequisitionsPage() {
 
             return matchesSearch && matchesStatus;
         }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime());
-    }, [requisitions, searchTerm, statusFilter]);
+    }, [isClient, requisitions, searchTerm, statusFilter]);
 
     const totalPages = Math.ceil(filteredRequisitions.length / ITEMS_PER_PAGE);
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -244,7 +246,6 @@ export default function RequisitionsPage() {
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: values.items, 
                 reason: values.reason,
-                // status is reset to 'Pending' by the updateRequisition store action
             });
             logAuditEvent(operationType === 'Amend' ? 'AMEND_REQUISITION' : 'UPDATE_REQUISITION', `${operationType}ed requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: `Requisition ${operationType}ed`, description: `Requisition ${requisitionToUpdate.requisitionNumber} has been ${operationType.toLowerCase()}ed and reset to Pending for re-approval.` });
@@ -534,11 +535,45 @@ export default function RequisitionsPage() {
                             {viewingRequisition.items.length > 0 ? (
                                 <div className="overflow-x-auto">
                                     <Table>
-                                        <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Description</TableHead><TableHead>Unit</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Item</TableHead>
+                                                <TableHead>Description</TableHead>
+                                                <TableHead>Unit</TableHead>
+                                                <TableHead className="text-right">Requested</TableHead>
+                                                {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
+                                                    <>
+                                                        <TableHead className="text-right">Issued</TableHead>
+                                                        <TableHead className="text-right">Remaining</TableHead>
+                                                    </>
+                                                )}
+                                            </TableRow>
+                                        </TableHeader>
                                         <TableBody>
-                                            {viewingRequisition.items.map((item, idx) => (
-                                                <TableRow key={item.itemId || `new-${idx}`}><TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell><TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell><TableCell>{item.itemUnit || '-'}</TableCell><TableCell className="text-right">{item.quantityRequested}</TableCell></TableRow>
-                                            ))}
+                                            {viewingRequisition.items.map((item, idx) => {
+                                                let totalIssuedForItem = 0;
+                                                if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
+                                                    totalIssuedForItem = fulfillments
+                                                        .filter(f => f.requisitionId === viewingRequisition.id && f.itemId === item.itemId)
+                                                        .reduce((sum, f) => sum + f.quantityIssued, 0);
+                                                }
+                                                const quantityRemaining = item.quantityRequested - totalIssuedForItem;
+
+                                                return (
+                                                    <TableRow key={item.itemId || `new-${idx}`}>
+                                                        <TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                        <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
+                                                        <TableCell>{item.itemUnit || '-'}</TableCell>
+                                                        <TableCell className="text-right">{item.quantityRequested}</TableCell>
+                                                        {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
+                                                            <>
+                                                                <TableCell className="text-right">{totalIssuedForItem}</TableCell>
+                                                                <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
+                                                            </>
+                                                        )}
+                                                    </TableRow>
+                                                );
+                                            })}
                                         </TableBody>
                                     </Table>
                                 </div>
@@ -591,5 +626,6 @@ export default function RequisitionsPage() {
         </div>
     );
 }
+
 
 

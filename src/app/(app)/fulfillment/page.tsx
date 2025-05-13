@@ -608,15 +608,51 @@ export default function FulfillmentPage() {
                                 {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
                             </div>
                             <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
-                            {viewingRequisition.items.length > 0 ? (
-                                <Table>
-                                    <TableHeader><TableRow><TableHead>Item</TableHead><TableHead className="text-right">Quantity</TableHead></TableRow></TableHeader>
-                                    <TableBody>
-                                        {viewingRequisition.items.map(item => (
-                                            <TableRow key={item.itemId || item.itemName}><TableCell>{inventoryItems.find(i => i.id === item.itemId)?.name || item.itemName}</TableCell><TableCell className="text-right">{item.quantityRequested}</TableCell></TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
+                           {viewingRequisition.items.length > 0 ? (
+                                <div className="overflow-x-auto">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Item</TableHead>
+                                                <TableHead>Description</TableHead>
+                                                <TableHead>Unit</TableHead>
+                                                <TableHead className="text-right">Requested</TableHead>
+                                                {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
+                                                    <>
+                                                        <TableHead className="text-right">Issued</TableHead>
+                                                        <TableHead className="text-right">Remaining</TableHead>
+                                                    </>
+                                                )}
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {viewingRequisition.items.map((item, idx) => {
+                                                let totalIssuedForItem = 0;
+                                                if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
+                                                    totalIssuedForItem = fulfillments
+                                                        .filter(f => f.requisitionId === viewingRequisition?.id && f.itemId === item.itemId)
+                                                        .reduce((sum, f) => sum + f.quantityIssued, 0);
+                                                }
+                                                const quantityRemaining = item.quantityRequested - totalIssuedForItem;
+
+                                                return (
+                                                    <TableRow key={item.itemId || `new-${idx}`}>
+                                                        <TableCell>{inventoryItems.find(i => i.id === item.itemId)?.name || item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                        <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
+                                                        <TableCell>{item.itemUnit || '-'}</TableCell>
+                                                        <TableCell className="text-right">{item.quantityRequested}</TableCell>
+                                                        {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
+                                                            <>
+                                                                <TableCell className="text-right">{totalIssuedForItem}</TableCell>
+                                                                <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
+                                                            </>
+                                                        )}
+                                                    </TableRow>
+                                                );
+                                            })}
+                                        </TableBody>
+                                    </Table>
+                                </div>
                             ) : <p className="text-muted-foreground">No items requested.</p>}
                         </div>
                     ) : <p className="text-muted-foreground">Loading details...</p>}
