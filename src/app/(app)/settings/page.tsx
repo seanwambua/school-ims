@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -69,15 +70,15 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 }) => {
   const { toast } = useToast();
   const {
-    isAddItemDialogOpen: isFormDialogOpen,
+    isAddItemDialogOpen: isFormDialogOpen, // This will be specific to the component's active type
     openAddItemDialog: openFormDialog,
     closeAddItemDialog: closeFormDialog,
-    editingItemId: currentEditingName,
+    editingItemId: currentEditingName, // This will be specific to the component's active type
     openEditItemDialog: openEditDialog,
   } = useUIDialogStore();
 
   const [dialogMode, setDialogMode] = React.useState<'add' | 'edit' | null>(null);
-  const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null);
+  const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null); // To ensure dialogs are specific to the list type
 
   const [alertOpen, setAlertOpen] = React.useState(false);
   const [nameToDelete, setNameToDelete] = React.useState<string | null>(null);
@@ -95,24 +96,25 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
         form.reset({ name: "" });
       }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogMode, currentEditingName, activeDialogType, itemType, form.reset]);
+  }, [dialogMode, currentEditingName, activeDialogType, itemType, form]);
 
   const handleOpenDialog = (name?: string) => {
-    setActiveDialogType(itemType);
+    setActiveDialogType(itemType); // Mark this list type as active for dialog
     if (name) {
       setDialogMode('edit');
-      openEditDialog(name); // Pass name as itemId for generic dialog state
+      openEditDialog(name); 
     } else {
       setDialogMode('add');
+      form.reset({ name: "" }); // Ensure form is clean for add
       openFormDialog();
     }
   };
 
   const handleCloseDialog = () => {
     setDialogMode(null);
-    setActiveDialogType(null);
-    closeFormDialog();
+    setActiveDialogType(null); // Deactivate
+    closeFormDialog(); // This closes the generic dialog
+    form.reset({ name: "" });
   };
 
   const handleSubmit = (values: SimpleNameFormValues) => {
@@ -153,6 +155,9 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     }
     closeDeleteConfirmation();
   };
+  
+  // Check if the dialog should be open for *this specific* list type
+  const isThisListDialogActive = isFormDialogOpen && activeDialogType === itemType;
 
   return (
     <Card className="h-full flex flex-col">
@@ -191,8 +196,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
         )) : <p className="text-sm text-muted-foreground text-center py-4">No {itemType}s defined. Add one to get started.</p>}
       </CardContent>
 
-      {activeDialogType === itemType && (
-        <Dialog open={isFormDialogOpen && dialogMode !== null} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDialog(); }}>
+      <Dialog open={isThisListDialogActive && dialogMode !== null} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDialog(); }}>
           <DialogContent className="sm:max-w-[425px]">
             <DialogHeader>
               <DialogTitle>{dialogMode === 'edit' ? 'Edit' : 'Add New'} {itemType.charAt(0).toUpperCase() + itemType.slice(1)}</DialogTitle>
@@ -225,7 +229,6 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
             </Form>
           </DialogContent>
         </Dialog>
-      )}
 
       {nameToDelete && (
         <AlertDialog open={alertOpen} onOpenChange={(isOpen) => { if (!isOpen) closeDeleteConfirmation(); else setAlertOpen(true); }}>
@@ -258,6 +261,7 @@ const StaffManagementPopoverContent: React.FC = () => {
         closeAddItemDialog: closeStaffFormDialog,
         editingItemId: editingStaffId,
         openEditItemDialog: openEditStaffDialog,
+        closeEditItemDialog: closeEditStaffDialog,
     } = useUIDialogStore();
 
     const [isClient, setIsClient] = React.useState(false);
@@ -266,13 +270,12 @@ const StaffManagementPopoverContent: React.FC = () => {
     const [selectedStaffIds, setSelectedStaffIds] = React.useState<string[]>([]);
     const [isBatchDeleteStaffDialogOpen, setIsBatchDeleteStaffDialogOpen] = React.useState(false);
 
-
     const staffToEdit = editingStaffId ? getStaffMemberById(editingStaffId) : null;
     const staffAboutToBeDeleted = staffToDeleteId ? getStaffMemberById(staffToDeleteId) : null;
 
     const form = useForm<StaffFormValues>({
         resolver: zodResolver(staffFormSchema),
-        defaultValues: { name: "", role: "" },
+        defaultValues: { name: "", role: "", department: "", email: "", phone: "" },
     });
 
     React.useEffect(() => setIsClient(true), []);
@@ -280,48 +283,63 @@ const StaffManagementPopoverContent: React.FC = () => {
     React.useEffect(() => {
         if (isStaffFormDialogOpen) { 
             if (staffToEdit && editingStaffId === staffToEdit.id) {
-                form.reset({ name: staffToEdit.name, role: staffToEdit.role });
-            } else if (!editingStaffId) {
-                 form.reset({ name: "", role: "" });
+                form.reset({ 
+                    name: staffToEdit.name, 
+                    role: staffToEdit.role,
+                    department: staffToEdit.department || "",
+                    email: staffToEdit.email || "",
+                    phone: staffToEdit.phone || "",
+                });
+            } else if (!editingStaffId) { // Adding new
+                 form.reset({ name: "", role: "", department: "", email: "", phone: "" });
             }
         }
-    }, [staffToEdit, isStaffFormDialogOpen, editingStaffId, form]); // Added form to dependencies
+    }, [staffToEdit, isStaffFormDialogOpen, editingStaffId, form]);
 
     const handleOpenStaffFormDialogInternal = (staffId?: string) => {
         if (staffId) {
-            openEditStaffDialog(staffId);
+            openEditStaffDialog(staffId); // This will trigger the useEffect above to populate the form
         } else {
+            form.reset({ name: "", role: "", department: "", email: "", phone: "" }); // Explicitly reset for "Add"
             openStaffFormDialog();
         }
     };
 
     const handleCloseStaffFormDialogInternal = () => {
-        closeStaffFormDialog();
+        closeStaffFormDialog(); // Closes generic add dialog
+        closeEditStaffDialog(); // Closes generic edit dialog and clears editingStaffId
+        form.reset({ name: "", role: "", department: "", email: "", phone: "" });
     }
 
     const handleStaffDialogSubmit = (values: StaffFormValues) => {
-        const trimmedName = values.name.trim();
-        const trimmedRole = values.role.trim();
+        const staffPayload = {
+            name: values.name.trim(),
+            role: values.role.trim(),
+            department: values.department?.trim() || undefined,
+            email: values.email?.trim() || undefined,
+            phone: values.phone?.trim() || undefined,
+        };
+
         if (editingStaffId && staffToEdit) {
             const oldValues = { ...staffToEdit };
-            const result = updateStaffMemberInStore(editingStaffId, { name: trimmedName, role: trimmedRole });
-            if(result.success){
-                logAuditEvent('UPDATE_STAFF', `Updated staff member "${trimmedName}" (ID: ${editingStaffId})`, 'success', undefined, editingStaffId, oldValues, values);
-                toast({ title: "Staff Updated", description: `"${trimmedName}" updated.` });
+            const result = updateStaffMemberInStore(editingStaffId, staffPayload);
+            if(result.success && result.data){
+                logAuditEvent('UPDATE_STAFF', `Updated staff member "${result.data.name}" (ID: ${editingStaffId})`, 'success', undefined, editingStaffId, oldValues, result.data);
+                toast({ title: "Staff Updated", description: `"${result.data.name}" updated.` });
                 handleCloseStaffFormDialogInternal();
             } else {
-                form.setError("name", {type: "manual", message: result.message || "Failed to update staff member."});
-                toast({ title: "Error", description: result.message, variant: "destructive"});
+                form.setError(result.message?.toLowerCase().includes("name") ? "name" : "role", {type: "manual", message: result.message || "Failed to update staff member."});
+                toast({ title: "Error", description: result.message || "Failed to update staff member.", variant: "destructive"});
             }
         } else {
-            const result = addStaffMemberToStore({ name: trimmedName, role: trimmedRole });
+            const result = addStaffMemberToStore(staffPayload);
             if(result.success && result.data){
-                logAuditEvent('ADD_STAFF', `Added staff member "${trimmedName}"`, 'success', undefined, result.data.id, undefined, values);
-                toast({ title: "Staff Added", description: `"${trimmedName}" added.` });
+                logAuditEvent('ADD_STAFF', `Added staff member "${result.data.name}"`, 'success', undefined, result.data.id, undefined, result.data);
+                toast({ title: "Staff Added", description: `"${result.data.name}" added.` });
                 handleCloseStaffFormDialogInternal();
             } else {
-                form.setError("name", {type: "manual", message: result.message || "Failed to add staff member."});
-                 toast({ title: "Error", description: result.message, variant: "destructive"});
+                form.setError(result.message?.toLowerCase().includes("name") ? "name" : "role", {type: "manual", message: result.message || "Failed to add staff member."});
+                 toast({ title: "Error", description: result.message || "Failed to add staff member.", variant: "destructive"});
             }
         }
     };
@@ -367,7 +385,6 @@ const StaffManagementPopoverContent: React.FC = () => {
         else if (isSelectAllStaffChecked) selectAllStaffCheckedState = true;
     }
 
-
     return (
         <div className="p-4">
             <div className="flex items-center justify-between mb-4">
@@ -395,6 +412,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                             </TableHead>
                             <TableHead>Name</TableHead>
                             <TableHead>Role</TableHead>
+                            <TableHead className="hidden sm:table-cell">Department</TableHead>
                             <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -405,6 +423,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                                     <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
                                     <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
                                     <TableCell><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
+                                    <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
                                     <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
                                 </TableRow>
                             ))
@@ -420,6 +439,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                                     </TableCell>
                                     <TableCell className="font-medium truncate max-w-[120px] sm:max-w-xs">{s.name}</TableCell>
                                     <TableCell className="truncate max-w-[100px] sm:max-w-xs">{s.role}</TableCell>
+                                    <TableCell className="hidden sm:table-cell truncate max-w-[100px]">{s.department || '-'}</TableCell>
                                     <TableCell className="text-right space-x-1">
                                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenStaffFormDialogInternal(s.id)} aria-label={`Edit ${s.name}`}><Edit className="h-4 w-4" /></Button>
                                          <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteStaffConfirmation(s.id)} aria-label={`Delete ${s.name}`}><Trash2 className="h-4 w-4" /></Button>
@@ -427,13 +447,13 @@ const StaffManagementPopoverContent: React.FC = () => {
                                 </TableRow>
                             ))
                         ) : (
-                             <TableRow><TableCell colSpan={4} className="text-center h-24">No staff members defined.</TableCell></TableRow>
+                             <TableRow><TableCell colSpan={5} className="text-center h-24">No staff members defined.</TableCell></TableRow>
                         )}
                     </TableBody>
                 </Table>
             </div>
-             <Dialog open={isStaffFormDialogOpen && (editingStaffId !== null || staffToEdit === null)} onOpenChange={(isOpen) => {if (!isOpen) handleCloseStaffFormDialogInternal();}}>
-                <DialogContent className="sm:max-w-[425px]">
+             <Dialog open={isStaffFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseStaffFormDialogInternal();}}>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>{editingStaffId ? 'Edit Staff Member' : 'Add New Staff Member'}</DialogTitle>
                         <DialogDescription>
@@ -442,8 +462,11 @@ const StaffManagementPopoverContent: React.FC = () => {
                     </DialogHeader>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(handleStaffDialogSubmit)} className="grid gap-4 py-4">
-                            <FormField control={form.control} name="name" render={({ field }) => (<FormItem className="grid grid-cols-4 items-center gap-4"><FormLabel className="text-right">Name *</FormLabel><FormControl className="col-span-3"><Input placeholder="e.g., John Doe" {...field} /></FormControl><FormMessage className="col-span-4 text-right"/></FormItem>)} />
-                            <FormField control={form.control} name="role" render={({ field }) => (<FormItem className="grid grid-cols-4 items-center gap-4"><FormLabel className="text-right">Role *</FormLabel><FormControl className="col-span-3"><Input placeholder="e.g., Teacher, Administrator" {...field} /></FormControl><FormMessage className="col-span-4 text-right"/></FormItem>)} />
+                            <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name *</FormLabel><FormControl><Input placeholder="e.g., John Doe" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="role" render={({ field }) => (<FormItem><FormLabel>Role *</FormLabel><FormControl><Input placeholder="e.g., Teacher, Administrator" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="department" render={({ field }) => (<FormItem><FormLabel>Department</FormLabel><FormControl><Input placeholder="e.g., Science, Administration" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="email" render={({ field }) => (<FormItem><FormLabel>Email</FormLabel><FormControl><Input type="email" placeholder="e.g., john.doe@school.org" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
+                            <FormField control={form.control} name="phone" render={({ field }) => (<FormItem><FormLabel>Phone</FormLabel><FormControl><Input placeholder="e.g., +1-555-123-4567" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                             <DialogFooter>
                                 <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseStaffFormDialogInternal}>Cancel</Button></DialogClose>
                                 <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? (editingStaffId ? 'Saving...' : 'Adding...') : (editingStaffId ? 'Save Changes' : 'Add Staff')}</Button>
@@ -471,11 +494,8 @@ const GradesManagementPopoverContent: React.FC = () => {
     const { toast } = useToast();
     const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, deleteMultipleGrades, getGradeById } = useSettingsStore();
     const {
-        isAddLocationDialogOpen: isGradeFormDialogOpen, 
-        openAddLocationDialog: openGradeFormDialog,
-        closeAddLocationDialog: closeGradeFormDialog,
-        editingLocationId: editingGradeId, 
-        openEditLocationDialog: openEditGradeDialog, 
+        isAddGradeDialogOpen, openAddGradeDialog, closeAddGradeDialog,
+        isEditGradeDialogOpen, editingGradeId, openEditGradeDialog, closeEditGradeDialog,
     } = useUIDialogStore();
 
     const [isClient, setIsClient] = React.useState(false);
@@ -484,62 +504,69 @@ const GradesManagementPopoverContent: React.FC = () => {
     const [selectedGradeIds, setSelectedGradeIds] = React.useState<string[]>([]);
     const [isBatchDeleteGradeDialogOpen, setIsBatchDeleteGradeDialogOpen] = React.useState(false);
 
-
     const gradeToEdit = editingGradeId ? getGradeById(editingGradeId) : null;
     const gradeAboutToBeDeleted = gradeToDeleteId ? getGradeById(gradeToDeleteId) : null;
 
     const form = useForm<GradeFormValues>({
         resolver: zodResolver(gradeFormSchema),
-        defaultValues: { name: "" },
+        defaultValues: { name: "", teacherInCharge: "" },
     });
 
     React.useEffect(() => setIsClient(true), []);
 
     React.useEffect(() => {
-        if (isGradeFormDialogOpen) { 
-            if (gradeToEdit && editingGradeId === gradeToEdit.id) {
-                form.reset({ name: gradeToEdit.name });
-            } else if (!editingGradeId) {
-                 form.reset({ name: "" });
-            }
+        if (isAddGradeDialogOpen && !editingGradeId) {
+             form.reset({ name: "", teacherInCharge: "" });
+        } else if (isEditGradeDialogOpen && gradeToEdit && editingGradeId === gradeToEdit.id) {
+             form.reset({ 
+                name: gradeToEdit.name,
+                teacherInCharge: gradeToEdit.teacherInCharge || ""
+            });
         }
-    }, [gradeToEdit, isGradeFormDialogOpen, editingGradeId, form]); // Added form to dependencies
+    }, [gradeToEdit, isAddGradeDialogOpen, isEditGradeDialogOpen, editingGradeId, form]);
 
     const handleOpenGradeFormDialogInternal = (gradeId?: string) => {
         if (gradeId) {
             openEditGradeDialog(gradeId);
         } else {
-            openGradeFormDialog();
+            form.reset({ name: "", teacherInCharge: "" });
+            openAddGradeDialog();
         }
     };
 
     const handleCloseGradeFormDialogInternal = () => {
-        closeGradeFormDialog();
+        closeAddGradeDialog();
+        closeEditGradeDialog();
+        form.reset({ name: "", teacherInCharge: "" });
     }
 
     const handleGradeDialogSubmit = (values: GradeFormValues) => {
-        const trimmedName = values.name.trim();
+        const gradePayload = {
+            name: values.name.trim(),
+            teacherInCharge: values.teacherInCharge?.trim() || undefined,
+        };
+        
         if (editingGradeId && gradeToEdit) {
             const oldValues = { ...gradeToEdit };
-            const result = updateGradeInStore(editingGradeId, { name: trimmedName });
-             if(result.success){
-                logAuditEvent('UPDATE_GRADE', `Updated grade/class from "${oldValues.name}" to "${trimmedName}" (ID: ${editingGradeId})`, 'success', undefined, editingGradeId, oldValues, values);
-                toast({ title: "Grade Updated", description: `"${trimmedName}" updated.` });
+            const result = updateGradeInStore(editingGradeId, gradePayload);
+             if(result.success && result.data){
+                logAuditEvent('UPDATE_GRADE', `Updated grade/class from "${oldValues.name}" to "${result.data.name}" (ID: ${editingGradeId})`, 'success', undefined, editingGradeId, oldValues, result.data);
+                toast({ title: "Grade Updated", description: `"${result.data.name}" updated.` });
                 handleCloseGradeFormDialogInternal();
             } else {
                 form.setError("name", {type: "manual", message: result.message || "Failed to update grade/class."});
-                toast({ title: "Error", description: result.message, variant: "destructive"});
+                toast({ title: "Error", description: result.message || "Failed to update grade/class.", variant: "destructive"});
             }
 
         } else {
-            const result = addGradeToStore({ name: trimmedName });
+            const result = addGradeToStore(gradePayload);
             if(result.success && result.data){
-                logAuditEvent('ADD_GRADE', `Added grade/class "${trimmedName}"`, 'success', undefined, result.data.id, undefined, values);
-                toast({ title: "Grade Added", description: `"${trimmedName}" added.` });
+                logAuditEvent('ADD_GRADE', `Added grade/class "${result.data.name}"`, 'success', undefined, result.data.id, undefined, result.data);
+                toast({ title: "Grade Added", description: `"${result.data.name}" added.` });
                 handleCloseGradeFormDialogInternal();
             } else {
                  form.setError("name", {type: "manual", message: result.message || "Failed to add grade/class."});
-                 toast({ title: "Error", description: result.message, variant: "destructive"});
+                 toast({ title: "Error", description: result.message || "Failed to add grade/class.", variant: "destructive"});
             }
         }
     };
@@ -612,6 +639,7 @@ const GradesManagementPopoverContent: React.FC = () => {
                                 />
                             </TableHead>
                             <TableHead>Name</TableHead>
+                            <TableHead className="hidden sm:table-cell">Teacher In Charge</TableHead>
                             <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -621,6 +649,7 @@ const GradesManagementPopoverContent: React.FC = () => {
                                 <TableRow key={`skel-grade-pop-${index}`}>
                                     <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
                                     <TableCell><Skeleton className="h-5 w-24 rounded-md" /></TableCell>
+                                    <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-20 rounded-md" /></TableCell>
                                     <TableCell className="text-right space-x-1"><Skeleton className="h-8 w-8 rounded-md inline-block" /><Skeleton className="h-8 w-8 rounded-md inline-block" /></TableCell>
                                 </TableRow>
                             ))
@@ -635,6 +664,7 @@ const GradesManagementPopoverContent: React.FC = () => {
                                         />
                                     </TableCell>
                                     <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">{g.name}</TableCell>
+                                    <TableCell className="hidden sm:table-cell truncate max-w-[120px]">{g.teacherInCharge || '-'}</TableCell>
                                     <TableCell className="text-right space-x-1">
                                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenGradeFormDialogInternal(g.id)} aria-label={`Edit ${g.name}`}><Edit className="h-4 w-4" /></Button>
                                         <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => handleDeleteGradeConfirmation(g.id)} aria-label={`Delete ${g.name}`}><Trash2 className="h-4 w-4" /></Button>
@@ -642,20 +672,21 @@ const GradesManagementPopoverContent: React.FC = () => {
                                 </TableRow>
                             ))
                         ) : (
-                            <TableRow><TableCell colSpan={3} className="text-center h-24">No grades or classes defined.</TableCell></TableRow>
+                            <TableRow><TableCell colSpan={4} className="text-center h-24">No grades or classes defined.</TableCell></TableRow>
                         )}
                     </TableBody>
                 </Table>
             </div>
-            <Dialog open={isGradeFormDialogOpen && (editingGradeId !== null || gradeToEdit === null)} onOpenChange={(isOpen) => {if (!isOpen) handleCloseGradeFormDialogInternal(); }}>
-                <DialogContent className="sm:max-w-[425px]">
+            <Dialog open={isAddGradeDialogOpen || isEditGradeDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseGradeFormDialogInternal(); }}>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader><DialogTitle>{editingGradeId ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle><DialogDescription>{editingGradeId && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}</DialogDescription></DialogHeader>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(handleGradeDialogSubmit)} className="grid gap-4 py-4">
-                             <FormField control={form.control} name="name" render={({ field }) => (<FormItem className="grid grid-cols-4 items-center gap-4"><FormLabel className="text-right">Name *</FormLabel><FormControl className="col-span-3"><Input placeholder="e.g., Grade 6B, Art Class" {...field} /></FormControl><FormMessage className="col-span-4 text-right" /></FormItem>)} />
+                             <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name *</FormLabel><FormControl><Input placeholder="e.g., Grade 6B, Art Class" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                             <FormField control={form.control} name="teacherInCharge" render={({ field }) => (<FormItem><FormLabel>Teacher In Charge</FormLabel><FormControl><Input placeholder="Optional: e.g., Ms. Davis" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)} />
                             <DialogFooter>
                                 <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseGradeFormDialogInternal}>Cancel</Button></DialogClose>
-                                <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? (editingGradeId ? 'Saving...' : 'Adding...') : (editingGradeId ? 'Save Changes' : 'Add Grade')}</Button>
+                                <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? (editingGradeId ? 'Saving...' : 'Adding...') : (editingGradeId ? 'Save Changes' : 'Add Grade/Class')}</Button>
                             </DialogFooter>
                         </form>
                     </Form>
@@ -710,7 +741,7 @@ export default function SettingsPage() {
                   <PopoverTrigger asChild>
                     <Button className="w-full">Manage Staff <Cog className="ml-2 h-4 w-4" /></Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-full max-w-md sm:max-w-lg md:max-w-xl p-0" align="start">
+                  <PopoverContent className="w-full max-w-lg sm:max-w-xl md:max-w-2xl p-0" align="start">
                     <StaffManagementPopoverContent />
                   </PopoverContent>
                 </Popover>
@@ -770,4 +801,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-

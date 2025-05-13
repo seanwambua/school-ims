@@ -1,9 +1,9 @@
 
 import { z } from "zod";
-import { useInventoryStore } from "./store"; // Import for potential refine logic if needed, though use with caution in schemas
+import { useInventoryStore, useSettingsStore } from "./store"; 
 
 export const itemFormSchema = z.object({
-  id: z.string().optional(), // Optional for new items, required for updates
+  id: z.string().optional(), 
   name: z.string().min(2, {
     message: "Item name must be at least 2 characters.",
   }),
@@ -14,30 +14,45 @@ export const itemFormSchema = z.object({
   reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).optional().default(0),
   location: z.string().optional().default(""),
   supplier: z.string().optional().default(""),
-  lastUpdated: z.date().optional(), // Optional as it's set by the store
+  lastUpdated: z.date().optional(), 
 });
 export type ItemFormValues = z.infer<typeof itemFormSchema>;
 
 export const itemBatchEditFormSchema = z.object({
-  // These booleans indicate which fields the user intends to update
   updateCategory: z.boolean().optional(),
   updateUnit: z.boolean().optional(),
   updateLocation: z.boolean().optional(),
   updateSupplier: z.boolean().optional(),
   updateReorderPoint: z.boolean().optional(),
 
-  // These are the actual values for the fields, only considered if the corresponding 'updateX' is true
   category: z.string().optional(),
   unit: z.string().optional(),
   location: z.string().optional(),
   supplier: z.string().optional(),
   reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).optional(),
+}).refine(data => {
+    const anyUpdateFieldTrue = data.updateCategory || data.updateUnit || data.updateLocation || data.updateSupplier || data.updateReorderPoint;
+    const anyValueFieldProvided = !!data.category || !!data.unit || !!data.location || !!data.supplier || data.reorderPoint !== undefined;
+    if (anyUpdateFieldTrue && !anyValueFieldProvided) {
+        return false; // If an update checkbox is checked, at least one value field must be provided
+    }
+    // Check individual consistency: if updateX is true, X must have a value
+    if (data.updateCategory && !data.category) return false;
+    if (data.updateUnit && !data.unit) return false;
+    if (data.updateLocation && !data.location) return false;
+    if (data.updateSupplier && !data.supplier) return false;
+    if (data.updateReorderPoint && data.reorderPoint === undefined) return false;
+
+    return true;
+}, {
+    message: "If an update field is checked, its corresponding value must be provided. Also, at least one field to update must have a new value.",
+    path: [], // General form error
 });
 export type ItemBatchEditFormValues = z.infer<typeof itemBatchEditFormSchema>;
 
 
 export const locationFormSchema = z.object({
-  id: z.string().optional(), // Optional for new locations
+  id: z.string().optional(), 
   name: z.string().min(1, { message: "Location name is required." }),
   description: z.string().optional().default(""),
 });
@@ -46,8 +61,8 @@ export type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 export const fulfilledItemSchema = z.object({
   itemId: z.string().min(1, { message: "Please select an item." }),
-  itemName: z.string().optional(), // Added for form state consistency, not strictly for validation if ID is key
-  quantityIssued: z.coerce.number().int().min(0, { message: "Quantity must be a non-negative number." }), // Allow 0 initially
+  itemName: z.string().optional(), 
+  quantityIssued: z.coerce.number().int().min(0, { message: "Quantity must be a non-negative number." }), 
 });
 
 export const fulfillmentFormSchema = z.object({
@@ -81,14 +96,16 @@ export type PurchaseOrderFormValues = z.infer<typeof purchaseOrderFormSchema>;
 
 
 export const requisitionItemSchema = z.object({
-  itemId: z.string().optional(), // If not present, it's a new item
+  itemId: z.string().optional(), 
   itemName: z.string().min(1, { message: "Item name is required." }),
-  itemDescription: z.string().optional(),
-  itemUnit: z.string().optional(),
+  itemDescription: z.string().optional().default(""),
+  itemUnit: z.string().optional().default(""),
   quantityRequested: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
 }).refine(data => {
   if (!data.itemId && !data.itemUnit) {
-    // console.warn("New item requested without specifying a unit:", data.itemName);
+    // It's a new item, and no unit is provided, try to find a default or mark for user input.
+    // For now, we'll allow it, but in a real app, you might want to ensure new items get units.
+    // The store logic for consolidation will try to pick up an existing unit if item name matches inventory.
   }
   return true;
 });
@@ -111,15 +128,19 @@ export type NewSupplierFormValues = z.infer<typeof newSupplierFormSchema>;
 
 
 export const staffFormSchema = z.object({
-  id: z.string().optional(), // Optional for new staff
+  id: z.string().optional(), 
   name: z.string().min(1, { message: "Staff name is required." }),
   role: z.string().min(1, { message: "Staff role is required." }),
+  department: z.string().optional().default(""),
+  email: z.string().email({ message: "Invalid email address." }).optional().or(z.literal('')),
+  phone: z.string().optional().default(""),
 });
 export type StaffFormValues = z.infer<typeof staffFormSchema>;
 
 export const gradeFormSchema = z.object({
-    id: z.string().optional(), // Optional for new grades
+    id: z.string().optional(), 
     name: z.string().min(1, {message: "Grade/Class name is required."}),
+    teacherInCharge: z.string().optional().default(""),
 });
 export type GradeFormValues = z.infer<typeof gradeFormSchema>;
 
@@ -135,8 +156,7 @@ export const fulfillmentImportRowSchema = z.object({
   dateIssued: z.string().optional().refine(val => !val || !isNaN(Date.parse(val)), {
     message: "Date Issued must be a valid date string (e.g., YYYY-MM-DD) or empty (defaults to today).",
   }).transform(val => val ? new Date(val) : new Date()), 
-  notes: z.string().optional(),
-  requisitionRef: z.string().optional(), 
+  notes: z.string().optional().default(""),
+  requisitionRef: z.string().optional().default(""), 
 });
 export type FulfillmentImportRowValues = z.infer<typeof fulfillmentImportRowSchema>;
-

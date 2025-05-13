@@ -23,6 +23,15 @@ interface UIDialogState {
   openEditLocationDialog: (locationId: string) => void;
   closeEditLocationDialog: () => void;
 
+  // Grade Dialogs
+  isAddGradeDialogOpen: boolean;
+  isEditGradeDialogOpen: boolean;
+  editingGradeId: string | null;
+  openAddGradeDialog: () => void;
+  closeAddGradeDialog: () => void;
+  openEditGradeDialog: (gradeId: string) => void;
+  closeEditGradeDialog: () => void;
+
   // Requisition Dialogs
   isAddRequisitionDialogOpen: boolean;
   openAddRequisitionDialog: () => void;
@@ -86,6 +95,15 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   closeAddLocationDialog: () => set({ isAddLocationDialogOpen: false, editingLocationId: null }),
   openEditLocationDialog: (locationId) => set({ isEditLocationDialogOpen: true, editingLocationId: locationId }),
   closeEditLocationDialog: () => set({ isEditLocationDialogOpen: false, editingLocationId: null }),
+
+  // Grade Dialogs
+  isAddGradeDialogOpen: false,
+  isEditGradeDialogOpen: false,
+  editingGradeId: null,
+  openAddGradeDialog: () => set({ isAddGradeDialogOpen: true, editingGradeId: null }),
+  closeAddGradeDialog: () => set({ isAddGradeDialogOpen: false, editingGradeId: null }),
+  openEditGradeDialog: (gradeId) => set({ isEditGradeDialogOpen: true, editingGradeId: gradeId }),
+  closeEditGradeDialog: () => set({ isEditGradeDialogOpen: false, editingGradeId: null }),
 
   // Requisition Dialogs
   isAddRequisitionDialogOpen: false,

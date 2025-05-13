@@ -58,6 +58,7 @@ import { FulfillmentForm } from '@/components/fulfillment-form';
 import Link from 'next/link';
 import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
 import { useRouter as useNextRouter } from 'next/navigation';
+import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 
 
 const FULFILLMENTS_PER_PAGE = 10;
@@ -87,6 +88,8 @@ export default function FulfillmentPage() {
     const [statusFilterRequisitions, setStatusFilterRequisitions] = React.useState<RequisitionStatus | 'all'>('all');
 
     const [isClient, setIsClient] = React.useState(false);
+    const [isSummaryLoading, setIsSummaryLoading] = React.useState(true);
+
 
     const [selectedFulfillmentIds, setSelectedFulfillmentIds] = React.useState<string[]>([]);
     const [isBatchDeleteFulfillmentDialogOpen, setIsBatchDeleteFulfillmentDialogOpen] = React.useState(false);
@@ -109,6 +112,7 @@ export default function FulfillmentPage() {
 
     React.useEffect(() => {
         setIsClient(true);
+        setIsSummaryLoading(false); // Assuming data is loaded by now
         logAuditEvent('VIEW_FULFILLMENT_LOG', 'User viewed fulfillment & actionable requisitions page.');
     }, []);
 
@@ -308,8 +312,6 @@ export default function FulfillmentPage() {
                     } else if (isPartiallyIssued) {
                         updateRequisitionStatus(values.requisitionId, 'Partially Issued');
                     }
-                    // If not fully and not partially (e.g., still only approved with 0 items issued from this transaction), status remains as is (e.g., Approved)
-                    // The updateRequisitionStatus in the store handles setting dateIssued if status changes to Issued/Partially Issued.
                 }
             }
             logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetails)}`, 'success', undefined, values.requisitionId, undefined, values);
@@ -419,6 +421,12 @@ export default function FulfillmentPage() {
                     </CardContent>
                 </Card>
             </div>
+
+            <RequisitionSummaryCard 
+                actionableRequisitions={actionableRequisitions} 
+                inventoryItems={inventoryItems}
+                isLoading={isSummaryLoading || !isClient}
+            />
 
             <Card>
                 <CardHeader>
@@ -551,7 +559,7 @@ export default function FulfillmentPage() {
                             <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> 
                             <div className="flex space-x-2"> 
                                 <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> 
-                                <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
+                                <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
                             </div> 
                         </div> 
                     )}
