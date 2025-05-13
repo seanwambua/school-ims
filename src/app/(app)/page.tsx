@@ -34,6 +34,20 @@ const countFulfillmentsByPeriod = (fulfillments: Fulfillment[], startDate: Date,
   }
 };
 
+const formatDateForActivity = (dateInput: Date | string | undefined): string => {
+    if (!dateInput) return 'N/A';
+    const dateObj = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
+    if (!isValid(dateObj)) return 'Invalid Date';
+    return dateObj.toLocaleDateString();
+};
+
+const getDateForSort = (dateInput: Date | string | undefined): Date => {
+    if (!dateInput) return new Date(0); // epoch for sorting if no date
+    const dateObj = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
+    if (!isValid(dateObj)) return new Date(0);
+    return dateObj;
+};
+
 
 export default function DashboardPage() {
   const { toast } = useToast();
@@ -125,32 +139,32 @@ const recentActivities = React.useMemo(() => {
             icon: PackageOpen,
             iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
             text: `Item '${item.name}' stock at ${item.quantity}.`,
-            time: item.lastUpdated ? (typeof item.lastUpdated === 'string' ? parseISO(item.lastUpdated) : item.lastUpdated).toLocaleDateString() : 'N/A', 
-            date: item.lastUpdated ? (typeof item.lastUpdated === 'string' ? parseISO(item.lastUpdated) : item.lastUpdated) : new Date(0)
+            time: formatDateForActivity(item.lastUpdated),
+            date: getDateForSort(item.lastUpdated)
         })),
         ...(requisitions || []).map(req => ({
             id: `req-${req.id}`,
             icon: FileText,
             iconBg: 'bg-blue-100', iconColor: 'text-blue-800', darkIconBg: 'dark:bg-blue-900', darkIconColor: 'dark:text-blue-300',
             text: `Requisition ${req.requisitionNumber} is ${req.status}.`,
-            time: req.dateRequested ? (typeof req.dateRequested === 'string' ? parseISO(req.dateRequested) : req.dateRequested).toLocaleDateString() : 'N/A',
-            date: req.dateRequested ? (typeof req.dateRequested === 'string' ? parseISO(req.dateRequested) : req.dateRequested) : new Date(0)
+            time: formatDateForActivity(req.dateRequested),
+            date: getDateForSort(req.dateRequested)
         })),
         ...(purchaseOrders || []).map(po => ({
             id: `po-${po.id}`,
             icon: ShoppingCart,
             iconBg: 'bg-purple-100', iconColor: 'text-purple-800', darkIconBg: 'dark:bg-purple-900', darkIconColor: 'dark:text-purple-300',
             text: `PO ${po.poNumber} is ${po.status}.`,
-            time: po.dateGenerated ? (typeof po.dateGenerated === 'string' ? parseISO(po.dateGenerated) : po.dateGenerated).toLocaleDateString() : 'N/A',
-            date: po.dateGenerated ? (typeof po.dateGenerated === 'string' ? parseISO(po.dateGenerated) : po.dateGenerated) : new Date(0)
+            time: formatDateForActivity(po.dateGenerated),
+            date: getDateForSort(po.dateGenerated)
         })),
         ...(fulfillments || []).map(fulfillment => ({
             id: `fulfill-${fulfillment.id}`,
             icon: Truck,
             iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
             text: `Item '${fulfillment.itemName}' fulfilled (${fulfillment.quantityIssued} units) to ${fulfillment.issuedTo.name}.`,
-            time: fulfillment.dateIssued ? (typeof fulfillment.dateIssued === 'string' ? parseISO(fulfillment.dateIssued) : fulfillment.dateIssued).toLocaleDateString() : 'N/A',
-            date: fulfillment.dateIssued ? (typeof fulfillment.dateIssued === 'string' ? parseISO(fulfillment.dateIssued) : fulfillment.dateIssued) : new Date(0)
+            time: formatDateForActivity(fulfillment.dateIssued),
+            date: getDateForSort(fulfillment.dateIssued)
         })),
       ];
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
@@ -195,8 +209,7 @@ const ClientOnlyRecentActivity = () => {
 
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full">
-      <h1 className="text-3xl font-bold">Dashboard</h1>
+    <div className="flex flex-col gap-6 md:gap-8 w-full text-pretty text-center">
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
       <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -270,7 +283,7 @@ const ClientOnlyRecentActivity = () => {
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col space-y-2 pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
-              <Link href="/requisitions/new" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
+              <Link href="/requisitions" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition
               </Link>
               <Link href="/fulfillment" className={cn(buttonVariants({ variant: 'secondary' }), "w-full justify-start")}>

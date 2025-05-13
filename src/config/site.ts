@@ -23,13 +23,13 @@ export const siteConfig = {
       // icon: Package,
     },
     {
-      title: 'Requisitions',
+      title: 'Requisitions', // This link is for viewing the list / creating new
       href: '/requisitions',
       // icon: FileText,
     },
     {
-      title: 'Fulfillment',
-      href: '/fulfillment',
+      title: 'Fulfillment', // This page handles actionable requisitions & fulfillment log
+      href: '/fulfillment', 
       // icon: Truck, 
     },
     {

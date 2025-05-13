@@ -366,7 +366,7 @@ export default function RequisitionsPage() {
 
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8 w-full">
+        <div className="flex flex-col gap-6 md:gap-8 w-auto">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Requisitions</h1>
                 <div className="flex gap-2 w-full sm:w-auto">
@@ -413,7 +413,7 @@ export default function RequisitionsPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
+                                    <TableHead padding="checkbox" className="sm:w-auto">
                                     <Checkbox
                                         checked={selectAllRequisitionsCheckedState}
                                         onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
