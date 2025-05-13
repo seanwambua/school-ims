@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -61,6 +62,12 @@ export function FulfillmentForm({
 
   React.useEffect(() => {
     if (linkedRequisition) {
+        form.setValue('recipientType', linkedRequisition.requestedBy.type, { shouldValidate: true });
+        form.setValue('recipientId', linkedRequisition.requestedBy.id, { shouldValidate: true });
+        form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true }); // Keep notes if from req
+        form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
+
+
         const existingFulfillmentsForReq = allFulfillments.filter(f => f.requisitionId === linkedRequisition.id);
 
         const reqItemsForForm = linkedRequisition.items.map(reqItem => {
@@ -89,15 +96,11 @@ export function FulfillmentForm({
             };
         }).filter(item => item.itemId && getItemById(item.itemId)); 
         
-        form.reset({
-            recipientType: linkedRequisition.requestedBy.type,
-            recipientId: linkedRequisition.requestedBy.id,
-            notes: linkedRequisition.reason || '',
-            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 }],
-            requisitionId: linkedRequisition.id,
-        });
+        form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 }], { shouldValidate: true });
     } else {
-        if (form.getValues().requisitionId) { 
+        // If it was linked and now it's not (e.g. dialog closed and re-opened for impromptu)
+        // Or if it's an impromptu fulfillment from the start
+        if (form.getValues().requisitionId || !form.getValues().recipientType) { // Reset if previously linked or fully empty
              form.reset(baseDefaultFulfillmentFormValues);
         }
     }
@@ -119,7 +122,7 @@ export function FulfillmentForm({
                 <Select
                     onValueChange={(value) => {
                         field.onChange(value);
-                        form.setValue('recipientId', '');
+                        form.setValue('recipientId', '', { shouldValidate: true });
                     }}
                     value={field.value ?? ''}
                      disabled={isLinked} 
@@ -149,7 +152,7 @@ export function FulfillmentForm({
                 <Select
                     onValueChange={field.onChange}
                     value={field.value ?? ''}
-                    disabled={!selectedRecipientType || isLinked} 
+                    disabled={isLinked || !selectedRecipientType} 
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -204,7 +207,7 @@ export function FulfillmentForm({
             {fields.map((field, index) => {
                 const currentItemValue = form.watch(`items.${index}.itemId`);
                 const itemDetails = currentItemValue ? getItemById(currentItemValue) : null;
-                const formItemData = form.watch(`items.${index}`); // Get all data for this specific item in the form
+                const formItemData = form.watch(`items.${index}`); 
 
                 const maxIssuableForThisInstance = formItemData?._maxIssuable ?? (itemDetails ? itemDetails.quantity : 0);
                 const requestedQty = formItemData?._requested ?? 0;
