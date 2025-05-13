@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -78,6 +78,7 @@ export default function InventoryPage() {
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isClient, setIsClient] = React.useState(false);
+  const [searchTerm, setSearchTerm] = React.useState('');
 
   const [isDeleteLocationAlertDialogOpen, setIsDeleteLocationAlertDialogOpen] = React.useState(false);
   const [locationToDeleteId, setLocationToDeleteId] = React.useState<string | null>(null);
@@ -321,10 +322,27 @@ export default function InventoryPage() {
     closeEditLocationDialog();
   };
 
-  const totalItemPages = Math.ceil(items.length / ITEMS_PER_PAGE);
+  const filteredAndSortedItems = React.useMemo(() => {
+    if (!isClient) return [];
+    let filtered = items;
+    if (searchTerm) {
+      const lowerSearchTerm = searchTerm.toLowerCase();
+      filtered = items.filter(item => 
+        item.name.toLowerCase().includes(lowerSearchTerm) ||
+        (item.description && item.description.toLowerCase().includes(lowerSearchTerm)) ||
+        item.category.toLowerCase().includes(lowerSearchTerm) ||
+        (item.location && item.location.toLowerCase().includes(lowerSearchTerm)) ||
+        (item.supplier && item.supplier.toLowerCase().includes(lowerSearchTerm))
+      );
+    }
+    return filtered.sort((a, b) => a.name.localeCompare(b.name));
+  }, [isClient, items, searchTerm]);
+
+
+  const totalItemPages = Math.ceil(filteredAndSortedItems.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
-  const currentItems = items.slice(startIndex, endIndex);
+  const currentDisplayItems = filteredAndSortedItems.slice(startIndex, endIndex);
 
   const handlePreviousPage = () => {
     setCurrentPage((prev) => Math.max(prev - 1, 1));
@@ -434,24 +452,8 @@ export default function InventoryPage() {
     <div className="flex flex-col gap-6 md:gap-8 w-full">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-          {selectedItemIds.length > 0 && (
-            <>
-              <Button variant="outline" onClick={openBatchEditItemDialog} className="w-full sm:w-auto">
-                <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
-              </Button>
-              <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full sm:w-auto">
-                <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length}) Item(s)
-              </Button>
-            </>
-          )}
-          <Button onClick={openInventoryImportDialog} variant="outline" className="w-full sm:w-auto">
-            <Upload className="mr-2 h-4 w-4" /> Import Items
-          </Button>
-           <Button onClick={handleExportInventory} variant="outline" className="w-full sm:w-auto">
-            <FileDown className="mr-2 h-4 w-4" /> Export All Items
-          </Button>
-          <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
+         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+             <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
               <PlusCircle className="mr-2 h-4 w-4" /> Add Item
           </Button>
         </div>
@@ -463,18 +465,48 @@ export default function InventoryPage() {
             <CardDescription>Overview of all items currently in your inventory.</CardDescription>
         </CardHeader>
         <CardContent>
+            <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
+              <div className="relative w-full sm:max-w-md">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search items (name, desc, category, location, supplier)..."
+                  value={searchTerm}
+                  onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                  className="pl-10 w-full"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
+                  {selectedItemIds.length > 0 && (
+                    <>
+                      <Button variant="outline" onClick={openBatchEditItemDialog} className="w-full xs:w-auto">
+                        <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
+                      </Button>
+                      <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full xs:w-auto">
+                        <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
+                      </Button>
+                    </>
+                  )}
+                  <Button onClick={openInventoryImportDialog} variant="outline" className="w-full xs:w-auto">
+                    <Upload className="mr-2 h-4 w-4" /> Import Items
+                  </Button>
+                  <Button onClick={handleExportInventory} variant="outline" className="w-full xs:w-auto">
+                    <FileDown className="mr-2 h-4 w-4" /> Export All
+                  </Button>
+              </div>
+            </div>
+
             <InventoryItemsTable
-              items={currentItems}
+              items={currentDisplayItems}
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
-              onEditItem={handleOpenEditItemDialogInternal}
+              // onEditItem={handleOpenEditItemDialogInternal} // UIDialogStore handles this
               startIndex={startIndex}
             />
             {isClient ? (
                 totalItemPages > 1 && (
                     <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                         <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                            Page {currentPage} of {totalItemPages}
+                            Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
                         </span>
                         <div className="flex space-x-2">
                             <Button
@@ -483,8 +515,7 @@ export default function InventoryPage() {
                                 onClick={handlePreviousPage}
                                 disabled={currentPage === 1}
                             >
-                                <ChevronLeft className="h-4 w-4 md:mr-1" />
-                                <span className="hidden md:inline">Previous</span>
+                                <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
                             </Button>
                             <Button
                                 variant="outline"
@@ -492,14 +523,13 @@ export default function InventoryPage() {
                                 onClick={handleNextPage}
                                 disabled={currentPage === totalItemPages}
                             >
-                                <span className="hidden md:inline">Next</span>
-                                <ChevronRight className="h-4 w-4 md:ml-1" />
+                                <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
                             </Button>
                         </div>
                     </div>
                 )
             ) : (
-                items.length > 0 && totalItemPages > 1 && ( 
+                filteredAndSortedItems.length > 0 && totalItemPages > 1 && ( 
                     <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                         <Skeleton className="h-5 w-20 rounded-md" />
                         <div className="flex space-x-2">
@@ -548,7 +578,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {!isClient && locations.length === 0 && items.length > 0 ? ( // Show skeletons only if items exist but locations are loading
+                         {!isClient && locations.length === 0 && items.length > 0 ? ( 
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
@@ -846,3 +876,4 @@ export default function InventoryPage() {
     </div>
   );
 }
+
