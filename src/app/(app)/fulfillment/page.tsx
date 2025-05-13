@@ -253,7 +253,6 @@ export default function FulfillmentPage() {
             return;
         }
 
-
         for (const fulfilledItem of itemsToProcess) {
             const stockItem = getItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
@@ -282,22 +281,23 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    const allFulfillmentsForThisReq = useFulfillmentStore.getState().fulfillments
+                    // Fetch ALL fulfillments for this requisition, INCLUDING the ones just created
+                    const allFulfillmentsForThisReqPlusCurrent = useFulfillmentStore.getState().fulfillments
                         .filter(f => f.requisitionId === values.requisitionId);
 
                     const isFullyIssued = requisition.items.every(reqItem => {
-                        const totalIssuedForThisItem = allFulfillmentsForThisReq
+                        const totalIssuedForThisItem = allFulfillmentsForThisReqPlusCurrent
                             .filter(f => f.itemId === reqItem.itemId)
                             .reduce((sum, f) => sum + f.quantityIssued, 0);
                         return totalIssuedForThisItem >= reqItem.quantityRequested;
                     });
 
                     const isPartiallyIssued = !isFullyIssued && requisition.items.some(reqItem => 
-                        allFulfillmentsForThisReq
+                        allFulfillmentsForThisReqPlusCurrent
                             .filter(f => f.itemId === reqItem.itemId)
                             .reduce((sum, f) => sum + f.quantityIssued, 0) > 0
                     );
-
+                    
                     if (isFullyIssued) {
                         updateRequisitionStatus(values.requisitionId, 'Issued');
                     } else if (isPartiallyIssued) {
@@ -313,6 +313,7 @@ export default function FulfillmentPage() {
             toast({ title: "Error", description: "Failed to record fulfillment. Please try again.", variant: "destructive" });
         }
     };
+
 
     const executeBatchDeleteFulfillment = () => {
         const fulfillmentsToDeleteDetails = selectedFulfillmentIds.map(id => fulfillments.find(f => f.id === id)).filter(Boolean) as Fulfillment[];
@@ -468,7 +469,7 @@ export default function FulfillmentPage() {
                     </div>
                     {isClient && totalRequisitionPages > 1 && (
                         <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
-                            <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentRequisitionPage} of {totalRequisitionPages} </span>
+                            <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentRequisitionPage} of {totalRequisitionPages} </span> 
                             <div className="flex space-x-2">
                                 <Button variant="outline" size="sm" onClick={handlePreviousRequisitionPage} disabled={currentRequisitionPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button>
                                 <Button variant="outline" size="sm" onClick={handleNextRequisitionPage} disabled={currentRequisitionPage === totalRequisitionPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button>

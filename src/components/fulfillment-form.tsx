@@ -23,23 +23,20 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import type { Item, StaffMember, Grade, Requisition } from '@/lib/types';
+import type { Item, StaffMember, Grade, Requisition, Fulfillment } from '@/lib/types';
 import type { FulfillmentFormValues } from '@/lib/schemas';
-import { useInventoryStore } from '@/lib/store';
+import { useInventoryStore, useFulfillmentStore } from '@/lib/store';
+import { Badge } from '@/components/ui/badge';
 
 const recipientTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-// Define defaultImpromptuItem as a stable constant outside the component
 export const defaultImpromptuItem = { itemId: "", itemName: "", quantityIssued: 1 };
-
-// Define baseDefaultFulfillmentFormValues as a stable constant outside the component
 export const baseDefaultFulfillmentFormValues: FulfillmentFormValues = {
   recipientType: "", recipientId: "", notes: "", items: [{ ...defaultImpromptuItem }], requisitionId: undefined,
 };
-
 
 interface FulfillmentFormProps {
   form: UseFormReturn<FulfillmentFormValues>;
@@ -48,7 +45,6 @@ interface FulfillmentFormProps {
   linkedRequisition?: Requisition | null;
 }
 
-
 export function FulfillmentForm({
   form,
   staffMembers,
@@ -56,6 +52,7 @@ export function FulfillmentForm({
   linkedRequisition,
 }: FulfillmentFormProps) {
   const { items: inventoryItems, getItemById } = useInventoryStore();
+  const { fulfillments: allFulfillments } = useFulfillmentStore();
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -64,17 +61,31 @@ export function FulfillmentForm({
 
   React.useEffect(() => {
     if (linkedRequisition) {
+        const existingFulfillmentsForReq = allFulfillments.filter(f => f.requisitionId === linkedRequisition.id);
+
         const reqItemsForForm = linkedRequisition.items.map(reqItem => {
             const stockItem = getItemById(reqItem.itemId || '');
             const availableStock = stockItem ? stockItem.quantity : 0;
+            
+            const alreadyIssuedForThisItem = existingFulfillmentsForReq
+                .filter(f => f.itemId === (reqItem.itemId || stockItem?.id))
+                .reduce((sum, f) => sum + f.quantityIssued, 0);
+            
+            const remainingRequested = Math.max(0, reqItem.quantityRequested - alreadyIssuedForThisItem);
+            
             let quantityToIssue = 0;
-            if (reqItem.quantityRequested > 0 && availableStock > 0) {
-                 quantityToIssue = Math.min(reqItem.quantityRequested, availableStock);
+            if (remainingRequested > 0 && availableStock > 0) {
+                 quantityToIssue = Math.min(remainingRequested, availableStock);
             }
+
             return {
-                itemId: reqItem.itemId || '',
+                itemId: reqItem.itemId || stockItem?.id || '',
                 itemName: stockItem?.name || reqItem.itemName,
-                quantityIssued: quantityToIssue
+                quantityIssued: quantityToIssue,
+                _maxIssuable: Math.min(availableStock, remainingRequested),
+                _requested: reqItem.quantityRequested,
+                _alreadyIssued: alreadyIssuedForThisItem,
+                _stock: availableStock
             };
         }).filter(item => item.itemId && getItemById(item.itemId)); 
         
@@ -82,7 +93,7 @@ export function FulfillmentForm({
             recipientType: linkedRequisition.requestedBy.type,
             recipientId: linkedRequisition.requestedBy.id,
             notes: linkedRequisition.reason || '',
-            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem }],
+            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 }],
             requisitionId: linkedRequisition.id,
         });
     } else {
@@ -90,7 +101,7 @@ export function FulfillmentForm({
              form.reset(baseDefaultFulfillmentFormValues);
         }
     }
-  }, [linkedRequisition, getItemById, form]);
+  }, [linkedRequisition, getItemById, form, allFulfillments]);
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -111,7 +122,7 @@ export function FulfillmentForm({
                         form.setValue('recipientId', '');
                     }}
                     value={field.value ?? ''}
-                    // disabled={isLinked} // Keep recipient type editable
+                     disabled={isLinked} 
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -138,7 +149,7 @@ export function FulfillmentForm({
                 <Select
                     onValueChange={field.onChange}
                     value={field.value ?? ''}
-                    disabled={!selectedRecipientType} // Enable if recipient type is selected, regardless of isLinked
+                    disabled={!selectedRecipientType || isLinked} 
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -191,82 +202,91 @@ export function FulfillmentForm({
                 </p>
             )}
             {fields.map((field, index) => {
-            const currentItemValue = form.watch(`items.${index}.itemId`);
-            const itemDetails = currentItemValue ? getItemById(currentItemValue) : null;
-            const isItemStockZero = itemDetails?.quantity === 0;
+                const currentItemValue = form.watch(`items.${index}.itemId`);
+                const itemDetails = currentItemValue ? getItemById(currentItemValue) : null;
+                const formItemData = form.watch(`items.${index}`); // Get all data for this specific item in the form
+
+                const maxIssuableForThisInstance = formItemData?._maxIssuable ?? (itemDetails ? itemDetails.quantity : 0);
+                const requestedQty = formItemData?._requested ?? 0;
+                const alreadyIssuedQty = formItemData?._alreadyIssued ?? 0;
+                const stockQty = formItemData?._stock ?? (itemDetails ? itemDetails.quantity : 0);
+                const isStockZero = stockQty === 0;
 
             return (
-                <div key={field.id} className="flex flex-col sm:flex-row items-start sm:items-end gap-4 p-4 border rounded-md bg-muted/30">
-                <FormField
-                    control={form.control}
-                    name={`items.${index}.itemId`}
-                    render={({ field: itemField }) => (
-                    <FormItem className="flex-grow w-full sm:w-auto">
-                        {index === 0 && <FormLabel className="sm:hidden">Item</FormLabel>}
-                        <Select
-                            onValueChange={itemField.onChange}
-                            value={itemField.value ?? ''}
-                            disabled={isLinked} // Item selection remains disabled for linked requisitions
-                        >
-                        <FormControl>
-                            <SelectTrigger>
-                            <SelectValue placeholder="Select an item" />
-                            </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                            {inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").length > 0 ? inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").map((item) => (
-                            <SelectItem key={item.id} value={item.id}>
-                                {item.name} ({item.unit}) - Stock: {item.quantity}
-                            </SelectItem>
-                            )) : <SelectItem value="NO_ITEMS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No items in inventory</SelectItem>}
-                        </SelectContent>
-                        </Select>
-                        <FormMessage />
-                    </FormItem>
-                    )}
-                />
-                <FormField
-                    control={form.control}
-                    name={`items.${index}.quantityIssued`}
-                    render={({ field: quantityField }) => (
-                        <FormItem className="w-full sm:w-24 shrink-0">
-                            {index === 0 && <FormLabel className="sm:hidden">Quantity</FormLabel>}
+                <div key={field.id} className="flex flex-col gap-3 p-4 border rounded-md bg-muted/30">
+                    <FormField
+                        control={form.control}
+                        name={`items.${index}.itemId`}
+                        render={({ field: itemField }) => (
+                        <FormItem className="flex-grow">
+                            <FormLabel>Item {isLinked ? `(Requested: ${requestedQty}, Issued: ${alreadyIssuedQty})` : ''}</FormLabel>
+                            <Select
+                                onValueChange={itemField.onChange}
+                                value={itemField.value ?? ''}
+                                disabled={isLinked}
+                            >
                             <FormControl>
-                                <Input
-                                    type="number"
-                                    min="0" 
-                                    max={itemDetails ? itemDetails.quantity : undefined}
-                                    placeholder="Qty"
-                                    {...quantityField}
-                                    value={quantityField.value} 
-                                    onChange={e => {
-                                        const val = parseInt(e.target.value, 10);
-                                        quantityField.onChange(isNaN(val) || val < 0 ? 0 : val);
-                                    }}
-                                    disabled={isItemStockZero && !isLinked} // Also disable if stock is zero unless it's an impromptu fulfillment
-                                />
+                                <SelectTrigger>
+                                <SelectValue placeholder="Select an item" />
+                                </SelectTrigger>
                             </FormControl>
-                            {itemDetails && itemDetails.quantity === 0 && (
-                                <FormDescription className="text-destructive">No stock</FormDescription>
-                            )}
-                             {itemDetails && itemDetails.quantity > 0 && Number(quantityField.value) > itemDetails.quantity && (
-                                <FormDescription className="text-destructive">Max: {itemDetails.quantity}</FormDescription>
-                            )}
+                            <SelectContent>
+                                {inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").length > 0 ? inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").map((item) => (
+                                <SelectItem key={item.id} value={item.id}>
+                                    {item.name} ({item.unit}) - Stock: {item.quantity}
+                                </SelectItem>
+                                )) : <SelectItem value="NO_ITEMS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No items in inventory</SelectItem>}
+                            </SelectContent>
+                            </Select>
                             <FormMessage />
                         </FormItem>
-                    )}
-                />
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => remove(index)}
-                    disabled={fields.length <= 1 || isLinked} 
-                    className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
-                    aria-label="Remove item"
-                >
-                    <Trash2 className="h-4 w-4" />
-                </Button>
+                        )}
+                    />
+                    <FormField
+                        control={form.control}
+                        name={`items.${index}.quantityIssued`}
+                        render={({ field: quantityField }) => (
+                            <FormItem className="w-full sm:w-auto">
+                                <FormLabel>Quantity to Issue (Stock: {stockQty})</FormLabel>
+                                <FormControl>
+                                    <Input
+                                        type="number"
+                                        min="0" 
+                                        max={maxIssuableForThisInstance}
+                                        placeholder="Qty"
+                                        {...quantityField}
+                                        value={quantityField.value} 
+                                        onChange={e => {
+                                            const val = parseInt(e.target.value, 10);
+                                            const limitedVal = Math.min(val, maxIssuableForThisInstance);
+                                            quantityField.onChange(isNaN(limitedVal) || limitedVal < 0 ? 0 : limitedVal);
+                                        }}
+                                        disabled={isStockZero && !isLinked} 
+                                    />
+                                </FormControl>
+                                {isStockZero && !isLinked && (
+                                    <FormDescription className="text-destructive">No stock for this item.</FormDescription>
+                                )}
+                                {stockQty > 0 && Number(quantityField.value) > maxIssuableForThisInstance && (
+                                    <FormDescription className="text-destructive">Max: {maxIssuableForThisInstance}</FormDescription>
+                                )}
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                {(!isLinked || fields.length > 1) && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => remove(index)}
+                        disabled={fields.length <= 1 && !isLinked} 
+                        className="text-destructive hover:bg-destructive/10 shrink-0 self-end"
+                        aria-label="Remove item"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                )}
                 </div>
             );
             })}
@@ -275,7 +295,7 @@ export function FulfillmentForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => append(defaultImpromptuItem)}
+                onClick={() => append({...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 })}
                 className="mt-2"
                 >
                 <PlusCircle className="mr-2 h-4 w-4" />

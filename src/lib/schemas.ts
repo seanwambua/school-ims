@@ -63,6 +63,11 @@ export const fulfilledItemSchema = z.object({
   itemId: z.string().min(1, { message: "Please select an item." }),
   itemName: z.string().optional(), 
   quantityIssued: z.coerce.number().int().min(0, { message: "Quantity must be a non-negative number." }), 
+  // Internal fields for form logic, not for submission to store directly
+  _maxIssuable: z.number().optional(),
+  _requested: z.number().optional(),
+  _alreadyIssued: z.number().optional(),
+  _stock: z.number().optional(),
 });
 
 export const fulfillmentFormSchema = z.object({
