@@ -42,7 +42,7 @@ import type { Item, StaffMember, Grade, Requisition } from '@/lib/types'; // Add
 import type { RequisitionFormValues } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-import { useSettingsStore, useRequisitionStore, useInventoryStore } from '@/lib/store'; // Added useRequisitionStore
+import { useSettingsStore, useInventoryStore } from '@/lib/store'; // Removed useRequisitionStore as it's not used here
 import { useToast } from '@/hooks/use-toast'; 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
 
@@ -108,11 +108,11 @@ export function RequisitionForm({
             })),
         });
     } else if (!isEditing) {
-        form.reset(defaultRequisitionFormValues);
+        // form.reset(defaultRequisitionFormValues); // This was causing issues if form was shared; handled by parent
     }
   // Dependencies: editingRequisition for edit mode, form.reset (stable), isEditing.
   // If editingRequisition object reference is stable from parent, this is fine.
-  }, [isEditing, editingRequisition, form.reset]);
+  }, [isEditing, editingRequisition, form]);
 
 
   const comboboxItems = React.useMemo(() => {
@@ -171,6 +171,7 @@ export function RequisitionForm({
                   {requesterTypes.map((type) => (
                     <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
                   ))}
+                   {requesterTypes.length === 0 && <SelectItem value="NO_REQUESTER_TYPES_PLACEHOLDER" disabled>No requester types available</SelectItem>}
                 </SelectContent>
               </Select>
               <FormMessage />
@@ -253,7 +254,10 @@ export function RequisitionForm({
                         <Button
                           variant="outline"
                           role="combobox"
-                          className={cn("w-full justify-between", !itemNameField.value && "text-muted-foreground")}
+                          className={cn(
+                            "w-full justify-between h-11 text-base py-2.5", // Increased height, font size, and vertical padding
+                            !itemNameField.value && "text-muted-foreground"
+                          )}
                         >
                           {itemNameField.value ? comboboxItems.find((item) => item.name === itemNameField.value)?.name || itemNameField.value : "Select or type item"}
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -284,7 +288,7 @@ export function RequisitionForm({
                             {comboboxItems.map((item) => (
                               <CommandItem
                                 value={item.name}
-                                key={item.id} 
+                                key={item.id ?? `new-item-${item.name}`} 
                                 onSelect={() => {
                                   form.setValue(`items.${index}.itemName`, item.name, { shouldValidate: true });
                                   form.setValue(`items.${index}.itemId`, item.id, { shouldValidate: true });
@@ -327,7 +331,7 @@ export function RequisitionForm({
               name={`items.${index}.itemUnit`}
               render={({ field: unitField }) => (
                 <FormItem className="sm:col-span-3 md:col-span-2">
-                  {index === 0 && <FormLabel className="sm:hidden md:block">Unit</FormLabel>}
+                  {index === 0 && <FormLabel className="sm:hidden md:block">Unit *</FormLabel>}
                   <Select
                     onValueChange={(value) => {
                       if (value === "__ADD_NEW_UNIT_REQ_FORM__") {
@@ -387,7 +391,7 @@ export function RequisitionForm({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => append({ itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" })}
+          onClick={() => append({ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" })}
           className="mt-2"
         >
           <PlusCircle className="mr-2 h-4 w-4" />

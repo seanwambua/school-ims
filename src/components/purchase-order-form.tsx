@@ -8,7 +8,6 @@ import { PlusCircle, Trash2, Check, ChevronsUpDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
-  Form, // Added Form import
   FormControl,
   FormDescription,
   FormField,
@@ -220,7 +219,10 @@ export function PurchaseOrderForm({
                         <Button
                           variant="outline"
                           role="combobox"
-                          className={cn("w-full justify-between", !itemNameField.value && "text-muted-foreground")}
+                          className={cn(
+                            "w-full justify-between h-11 text-base py-2.5", // Increased height, font size, and vertical padding
+                            !itemNameField.value && "text-muted-foreground"
+                          )}
                         >
                           {itemNameField.value ? comboboxItems.find((item) => item.name === itemNameField.value)?.name || itemNameField.value : "Select or type item name"}
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -251,7 +253,7 @@ export function PurchaseOrderForm({
                             {comboboxItems.map((item) => (
                               <CommandItem
                                 value={item.name}
-                                key={item.id} 
+                                key={item.id ?? `new-po-item-${item.name}`} 
                                 onSelect={() => {
                                   form.setValue(`items.${index}.itemName`, item.name, { shouldValidate: true });
                                   form.setValue(`items.${index}.itemId`, item.id, { shouldValidate: true });
@@ -341,12 +343,12 @@ export function PurchaseOrderForm({
       <SubDialog open={isAddSupplierDialogOpen} onOpenChange={setIsAddSupplierDialogOpen}>
         <SubDialogContent className="sm:max-w-[425px]">
           <SubDialogHeader><SubDialogTitle>Add New Supplier</SubDialogTitle><SubDialogDescription>Enter the name for the new supplier.</SubDialogDescription></SubDialogHeader>
-          <Form {...newSupplierForm}>
+          {/* Removed Form import from here as it's already imported at top level */}
             <form onSubmit={newSupplierForm.handleSubmit(handleAddNewSupplierSubmit)} className="grid gap-4 py-4">
               <FormField control={newSupplierForm.control} name="name" render={({ field }) => (<FormItem><FormLabel htmlFor="new-supplier-name-po-form" className="sr-only">Supplier Name</FormLabel><FormControl><Input id="new-supplier-name-po-form" placeholder="e.g., Stationery World Inc." {...field} /></FormControl><FormMessage /></FormItem>)} />
               <SubDialogFooter><SubDialogClose asChild><Button type="button" variant="outline">Cancel</Button></SubDialogClose><Button type="submit" disabled={newSupplierForm.formState.isSubmitting}>{newSupplierForm.formState.isSubmitting ? "Adding..." : "Add Supplier"}</Button></SubDialogFooter>
             </form>
-          </Form>
+          {/* Removed Form closing tag as it's already at top level */}
         </SubDialogContent>
       </SubDialog>
 
