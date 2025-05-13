@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -130,7 +129,7 @@ export default function RequisitionsPage() {
         } else if (!isEditRequisitionDialogOpen) {
              editRequisitionForm.reset(defaultRequisitionFormValues);
         }
-    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm.reset]);
+    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm]); // Removed editRequisitionForm.reset from deps
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -177,8 +176,8 @@ export default function RequisitionsPage() {
         switch (status) {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline';
-            case 'Issued': return 'default';
-            case 'Partially Issued': return 'outline';
+            case 'Issued': return 'success';
+            case 'Partially Issued': return 'default';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
@@ -286,7 +285,7 @@ export default function RequisitionsPage() {
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: requisitionItems,
                 reason: values.reason,
-                status: 'Pending',
+                status: 'Pending', // Editing resets status to Pending
             });
             logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Updated", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been updated and reset to Pending.` });
@@ -325,11 +324,11 @@ export default function RequisitionsPage() {
         setSelectedRequisitionIds([]);
     };
 
-    const handleSelectAllRequisitions = (checked: boolean) => {
-        if (checked) {
-        setSelectedRequisitionIds(currentRequisitions.map(req => req.id));
+    const handleSelectAllRequisitions = (checked: boolean | 'indeterminate') => {
+        if (checked === true) { // Explicitly check for true
+          setSelectedRequisitionIds(currentRequisitions.map(req => req.id));
         } else {
-        setSelectedRequisitionIds([]);
+          setSelectedRequisitionIds([]);
         }
     };
 
@@ -350,7 +349,7 @@ export default function RequisitionsPage() {
     };
 
     const isSelectAllRequisitionsIndeterminate = selectedRequisitionIds.length > 0 && selectedRequisitionIds.length < currentRequisitions.length;
-    const isSelectAllRequisitionsChecked = selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0;
+    const isSelectAllRequisitionsChecked = currentRequisitions.length > 0 && selectedRequisitionIds.length === currentRequisitions.length;
 
     let selectAllRequisitionsCheckedState: boolean | 'indeterminate' = false;
     if (isClient && currentRequisitions.length > 0) {
@@ -363,7 +362,7 @@ export default function RequisitionsPage() {
 
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8 w-auto">
+        <div className="flex flex-col gap-6 md:gap-8 w-full">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Requisitions</h1>
                 <div className="flex gap-2 w-full sm:w-auto">
@@ -410,10 +409,10 @@ export default function RequisitionsPage() {
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead padding="checkbox" className="sm:w-auto">
+                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                     <Checkbox
                                         checked={selectAllRequisitionsCheckedState}
-                                        onCheckedChange={(checked) => handleSelectAllRequisitions(Boolean(checked))}
+                                        onCheckedChange={handleSelectAllRequisitions}
                                         aria-label="Select all requisitions on this page"
                                         disabled={!isClient || currentRequisitions.length === 0}
                                     />

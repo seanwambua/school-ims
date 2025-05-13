@@ -29,12 +29,14 @@ interface SettingsState {
   addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string, data?: StaffMember };
   updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string };
   deleteStaffMember: (staffId: string) => void;
+  deleteMultipleStaffMembers: (staffIds: string[]) => void;
   getStaffMemberById: (staffId: string) => StaffMember | undefined;
 
 
   addGrade: (gradeData: Omit<GradeFormValues, 'id'>) => { success: boolean, message?: string, data?: Grade };
   updateGrade: (gradeId: string, gradeData: Omit<GradeFormValues, 'id'>) => { success: boolean, message?: string };
   deleteGrade: (gradeId: string) => void;
+  deleteMultipleGrades: (gradeIds: string[]) => void;
   getGradeById: (gradeId: string) => Grade | undefined;
 
   addSupplier: (supplier: string) => { success: boolean, message?: string };
@@ -154,6 +156,11 @@ export const useSettingsStore = create(
             staffMembers: state.staffMembers.filter((s) => s.id !== staffId),
           }));
         },
+        deleteMultipleStaffMembers: (staffIds) => {
+          set((state) => ({
+            staffMembers: state.staffMembers.filter((s) => !staffIds.includes(s.id)),
+          }));
+        },
         getStaffMemberById: (staffId: string) => {
           return get().staffMembers.find(s => s.id === staffId);
         },
@@ -193,6 +200,11 @@ export const useSettingsStore = create(
             grades: state.grades.filter((g) => g.id !== gradeId),
           }));
         },
+        deleteMultipleGrades: (gradeIds) => {
+          set((state) => ({
+            grades: state.grades.filter((g) => !gradeIds.includes(g.id)),
+          }));
+        },
         getGradeById: (gradeId: string) => {
           return get().grades.find(g => g.id === gradeId);
         },
@@ -219,3 +231,4 @@ export const useSettingsStore = create(
     }
   )
 );
+
