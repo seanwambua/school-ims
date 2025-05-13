@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -63,12 +62,6 @@ export function FulfillmentForm({
     name: "items",
   });
 
-  // This useEffect populates the form when `linkedRequisition` changes.
-  // The `key` prop on the `FulfillmentForm` in `FulfillmentPage` ensures
-  // that the form re-mounts (and thus `useForm` re-initializes with `defaultValues`)
-  // when `fulfillingRequisitionId` (part of the key) changes.
-  // This effect handles the case where `linkedRequisition` prop might change
-  // for an already mounted form (e.g., if the dialog stays open and content changes).
   React.useEffect(() => {
     if (linkedRequisition) {
         const reqItemsForForm = linkedRequisition.items.map(reqItem => {
@@ -83,7 +76,7 @@ export function FulfillmentForm({
                 itemName: stockItem?.name || reqItem.itemName,
                 quantityIssued: quantityToIssue
             };
-        }).filter(item => item.itemId && getItemById(item.itemId)); // Ensure item still exists
+        }).filter(item => item.itemId && getItemById(item.itemId)); 
         
         form.reset({
             recipientType: linkedRequisition.requestedBy.type,
@@ -93,18 +86,11 @@ export function FulfillmentForm({
             requisitionId: linkedRequisition.id,
         });
     } else {
-        // If no linkedRequisition, reset to base defaults.
-        // This is important if the dialog remains open and the linkedRequisition is removed.
-        // The `key` prop on FulfillmentForm in parent handles full re-mount for new impromptu.
-        if (form.getValues().requisitionId) { // only reset if it was fulfilling a req before
+        if (form.getValues().requisitionId) { 
              form.reset(baseDefaultFulfillmentFormValues);
         }
     }
-  // Dependencies:
-  // - linkedRequisition: The effect runs if this prop changes. Parent should memoize it.
-  // - getItemById: Stable function from store.
-  // - form.reset: Stable function from useForm.
-  }, [linkedRequisition, getItemById, form.reset]);
+  }, [linkedRequisition, getItemById, form]);
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -125,7 +111,7 @@ export function FulfillmentForm({
                         form.setValue('recipientId', '');
                     }}
                     value={field.value ?? ''}
-                    disabled={isLinked} 
+                    // disabled={isLinked} // Keep recipient type editable
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -152,7 +138,7 @@ export function FulfillmentForm({
                 <Select
                     onValueChange={field.onChange}
                     value={field.value ?? ''}
-                    disabled={!selectedRecipientType || isLinked} 
+                    disabled={!selectedRecipientType} // Enable if recipient type is selected, regardless of isLinked
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -220,7 +206,7 @@ export function FulfillmentForm({
                         <Select
                             onValueChange={itemField.onChange}
                             value={itemField.value ?? ''}
-                            disabled={isLinked} 
+                            disabled={isLinked} // Item selection remains disabled for linked requisitions
                         >
                         <FormControl>
                             <SelectTrigger>
@@ -257,7 +243,7 @@ export function FulfillmentForm({
                                         const val = parseInt(e.target.value, 10);
                                         quantityField.onChange(isNaN(val) || val < 0 ? 0 : val);
                                     }}
-                                    disabled={isItemStockZero}
+                                    disabled={isItemStockZero && !isLinked} // Also disable if stock is zero unless it's an impromptu fulfillment
                                 />
                             </FormControl>
                             {itemDetails && itemDetails.quantity === 0 && (
@@ -300,4 +286,3 @@ export function FulfillmentForm({
     </div>
   );
 }
-
