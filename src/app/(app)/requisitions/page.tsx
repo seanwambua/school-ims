@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine } from "lucide-react"; // Added FilePenLine
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -54,7 +54,7 @@ import { logAuditEvent } from '@/lib/audit-logger';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
-import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form'; // Import defaultRequisitionFormValues
+import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form'; 
 import Link from 'next/link';
 import { useRouter as useNextRouter } from 'next/navigation';
 
@@ -104,7 +104,7 @@ export default function RequisitionsPage() {
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
 
-    const requisitionToEdit = React.useMemo(() => {
+    const requisitionToEditOrAmend = React.useMemo(() => { // Renamed for clarity
         if (!editingRequisitionId) return null;
         return getRequisitionById(editingRequisitionId);
     }, [editingRequisitionId, getRequisitionById, requisitions]); 
@@ -192,26 +192,26 @@ export default function RequisitionsPage() {
         }
     };
 
-    const handleOpenEditRequisitionDialog = (requisitionId: string) => {
-        const reqToEdit = getRequisitionById(requisitionId);
-        if (reqToEdit) {
-            if (reqToEdit.status !== 'Pending' && reqToEdit.status !== 'Rejected') {
-                 logAuditEvent('EDIT_REQUISITION_NOT_ALLOWED', `Attempted to edit requisition ${reqToEdit.requisitionNumber} with status ${reqToEdit.status}`, 'failure', undefined, requisitionId);
+    const handleOpenEditOrAmendDialog = (requisitionId: string) => {
+        const reqToModify = getRequisitionById(requisitionId);
+        if (reqToModify) {
+            if (!['Pending', 'Rejected', 'Approved'].includes(reqToModify.status)) {
+                 logAuditEvent('EDIT_AMEND_REQUISITION_NOT_ALLOWED', `Attempted to edit/amend requisition ${reqToModify.requisitionNumber} with status ${reqToModify.status}`, 'failure', undefined, requisitionId);
                  toast({
-                    title: "Cannot Edit/Amend",
-                    description: `Requisition ${reqToEdit.requisitionNumber} is ${reqToEdit.status} and cannot be amended. Only 'Pending' or 'Rejected' requisitions can be amended.`,
+                    title: "Cannot Modify",
+                    description: `Requisition ${reqToModify.requisitionNumber} is ${reqToModify.status} and cannot be modified. Only 'Pending', 'Rejected', or 'Approved' requisitions can be.`,
                     variant: "destructive",
                 });
                 return;
             }
             openEditRequisitionDialog(requisitionId); 
         } else {
-            toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
-            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit: ID ${requisitionId}`, 'failure');
+            toast({ title: "Error", description: "Requisition not found for modification.", variant: "destructive" });
+            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit/amend: ID ${requisitionId}`, 'failure');
         }
     };
 
-    const handleEditRequisitionSubmit = (values: RequisitionFormValues) => {
+    const handleEditOrAmendRequisitionSubmit = (values: RequisitionFormValues) => {
         if (!editingRequisitionId) {
             toast({ title: "Error", description: "Cannot update requisition, original ID not found.", variant: "destructive" });
             logAuditEvent('UPDATE_REQUISITION_FAILURE', 'editingRequisitionId not found during submit.', 'failure', undefined, undefined, undefined, values);
@@ -234,6 +234,8 @@ export default function RequisitionsPage() {
             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Invalid requester for update: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, editingRequisitionId, oldValues, values);
             return;
         }
+        
+        const operationType = requisitionToUpdate.status === 'Approved' ? 'Amend' : 'Edit';
 
         try {
             updateRequisition({
@@ -241,14 +243,14 @@ export default function RequisitionsPage() {
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: values.items, 
                 reason: values.reason,
-                status: 'Pending', 
+                // status is reset to 'Pending' by the updateRequisition store action
             });
-            logAuditEvent('UPDATE_REQUISITION', `Amended requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
-            toast({ title: "Requisition Amended", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been amended and reset to Pending for re-approval.` });
+            logAuditEvent(operationType === 'Amend' ? 'AMEND_REQUISITION' : 'UPDATE_REQUISITION', `${operationType}ed requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: `Requisition ${operationType}ed`, description: `Requisition ${requisitionToUpdate.requisitionNumber} has been ${operationType.toLowerCase()}ed and reset to Pending for re-approval.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
-             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to amend requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
-            toast({ title: "Error Amending Requisition", description: error.message || "Failed to amend requisition. Please try again.", variant: "destructive" });
+             logAuditEvent(operationType === 'Amend' ? 'AMEND_REQUISITION_FAILURE' : 'UPDATE_REQUISITION_FAILURE', `Failed to ${operationType.toLowerCase()} requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: `Error ${operationType}ing Requisition`, description: error.message || `Failed to ${operationType.toLowerCase()} requisition. Please try again.`, variant: "destructive" });
         }
     };
 
@@ -387,7 +389,8 @@ export default function RequisitionsPage() {
                                 ) : (
                                     currentRequisitions.map((req, index) => (
                                         <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedRequisitionIds.includes(req.id)} onCheckedChange={(checked) => handleSelectRequisition(req.id, Boolean(checked))} aria-label={`Select requisition ${req.requisitionNumber}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{req.requisitionNumber}</TableCell><TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell><TableCell className="hidden md:table-cell">{req.items.map(item => `${item.itemName} (${item.quantityRequested}${item.itemUnit ? ` ${item.itemUnit}`: ''})`).join(', ').substring(0,50) + (req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
-                                                        {(req.status === 'Pending' || req.status === 'Rejected') && (<DropdownMenuItem onClick={() => handleOpenEditRequisitionDialog(req.id)}><FileEdit className="mr-2 h-4 w-4" /> Amend/Edit</DropdownMenuItem>)}
+                                                        {(req.status === 'Pending' || req.status === 'Rejected') && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FileEdit className="mr-2 h-4 w-4" /> Edit Requisition</DropdownMenuItem>)}
+                                                        {req.status === 'Approved' && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> Amend Requisition</DropdownMenuItem>)}
                                                          {(req.status === 'Approved' || req.status === 'Partially Issued') && (<><DropdownMenuSeparator /><DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem></>)}
                                                         {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && (<><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => handleDeleteConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem></>)}</DropdownMenuContent></DropdownMenu></TableCell></TableRow>
                                     ))
@@ -467,26 +470,32 @@ export default function RequisitionsPage() {
             <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
-                        <DialogTitle>Amend Requisition {requisitionToEdit?.requisitionNumber}</DialogTitle>
-                        <DialogDescription>Update the requested items and details. This will reset the status to 'Pending' for re-approval.</DialogDescription>
+                         <DialogTitle>
+                            {requisitionToEditOrAmend?.status === 'Approved' ? `Amend Requisition ${requisitionToEditOrAmend?.requisitionNumber}` : `Edit Requisition ${requisitionToEditOrAmend?.requisitionNumber}`}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {requisitionToEditOrAmend?.status === 'Approved' ? 'Update details for this approved requisition. It will be reset to "Pending" for re-approval.' : 'Modify the details for this requisition.'}
+                        </DialogDescription>
                     </DialogHeader>
-                    {requisitionToEdit ? (
+                    {requisitionToEditOrAmend ? (
                         <Form {...editRequisitionForm}>
-                            <form onSubmit={editRequisitionForm.handleSubmit(handleEditRequisitionSubmit)}>
+                            <form onSubmit={editRequisitionForm.handleSubmit(handleEditOrAmendRequisitionSubmit)}>
                                 <RequisitionForm
                                     form={editRequisitionForm}
                                     inventoryItems={inventoryItems}
                                     staffMembers={staffMembers}
                                     grades={grades}
                                     isEditing={true}
-                                    editingRequisition={requisitionToEdit}
+                                    editingRequisition={requisitionToEditOrAmend}
                                 />
                                 <DialogFooter className="pt-6">
                                     <DialogClose asChild>
                                         <Button type="button" variant="outline">Cancel</Button>
                                     </DialogClose>
                                     <Button type="submit" disabled={editRequisitionForm.formState.isSubmitting}>
-                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes & Re-submit</>}
+                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> 
+                                            {requisitionToEditOrAmend?.status === 'Approved' ? 'Amend & Re-submit' : 'Save Changes'}
+                                        </>}
                                     </Button>
                                 </DialogFooter>
                             </form>
