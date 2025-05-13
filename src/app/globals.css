@@ -9,36 +9,36 @@ body {
 
 @layer base {
   :root {
-    --background: 204 10% 97.5%; /* Calming light gray - Secondary */
-    --foreground: 222.2 47.4% 11.2%; /* Default dark text */
+    --background: 240 8% 97%; /* Zinc 50 */
+    --foreground: 240 6% 10%; /* Zinc 950 */
     
     --card: 0 0% 100%; /* White */
-    --card-foreground: 222.2 47.4% 11.2%;
+    --card-foreground: 240 6% 10%; /* Zinc 950 */
     
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 47.4% 11.2%;
+    --popover: 0 0% 100%; /* White */
+    --popover-foreground: 240 6% 10%; /* Zinc 950 */
     
-    --primary: 206 87% 53%; /* Calming Blue */
-    --primary-foreground: 0 0% 100%; /* White text on primary */
+    --primary: 206 87% 53%; /* Calming Blue - Unchanged */
+    --primary-foreground: 0 0% 100%; /* White text on primary - Unchanged */
     
-    --secondary: 210 40% 96.1%; /* Lighter gray for content separation */
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 240 6% 94%; /* Zinc 100 */
+    --secondary-foreground: 240 5% 26%; /* Zinc 700 */
     
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 240 6% 94%; /* Zinc 100 */
+    --muted-foreground: 240 5% 65%; /* Zinc 400 */
     
-    --accent: 150 77% 49%; /* Green Accent for available stock / success */
-    --accent-foreground: 0 0% 100%; /* White text on accent */
+    --accent: 150 77% 49%; /* Green Accent - Unchanged */
+    --accent-foreground: 0 0% 100%; /* White text on accent - Unchanged */
     
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 84.2% 60.2%; /* Unchanged */
+    --destructive-foreground: 0 0% 98%; /* Unchanged */
 
-    --success: 150 77% 40%; /* Darker Green for success text on light backgrounds */
-    --success-foreground: 0 0% 100%;
+    --success: 150 77% 40%; /* Darker Green for success text on light backgrounds - Unchanged */
+    --success-foreground: 0 0% 100%; /* Unchanged */
     
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 206 87% 53%; /* Primary blue for focus rings */
+    --border: 240 5% 88%; /* Zinc 200 */
+    --input: 240 5% 88%; /* Zinc 200 */
+    --ring: 206 87% 53%; /* Primary blue for focus rings - Unchanged */
     
     --radius: 0.5rem;
 
@@ -53,50 +53,50 @@ body {
     --sidebar-foreground: var(--foreground); 
     --sidebar-primary: var(--primary); 
     --sidebar-primary-foreground: var(--primary-foreground);
-    --sidebar-accent: 210 40% 92%; /* Slightly darker hover for sidebar */
+    --sidebar-accent: 240 6% 90%; /* Zinc 100 slightly darker or different from background: Zinc 100 is 240 6% 94%, hover could be Zinc 200: 240 5% 88% */
     --sidebar-accent-foreground: var(--foreground);
     --sidebar-border: var(--border); 
     --sidebar-ring: var(--ring); 
   }
 
   .dark {
-    --background: 222.2 47.4% 11.2%; /* Dark Blue-Gray */
-    --foreground: 210 40% 98%; /* Light Gray */
+    --background: 240 6% 10%; /* Zinc 950 */
+    --foreground: 240 8% 97%; /* Zinc 50 */
     
-    --card: 222.2 47.4% 15.2%; /* Slightly Lighter Dark */
-    --card-foreground: 210 40% 98%;
+    --card: 240 6% 13%; /* Zinc 900 */
+    --card-foreground: 240 8% 97%; /* Zinc 50 */
     
-    --popover: 222.2 47.4% 15.2%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 240 6% 13%; /* Zinc 900 */
+    --popover-foreground: 240 8% 97%; /* Zinc 50 */
     
-    --primary: 206 87% 60%; /* Lighter Blue for Dark Mode */
-    --primary-foreground: 0 0% 100%;
+    --primary: 206 87% 60%; /* Lighter Blue for Dark Mode - Unchanged */
+    --primary-foreground: 0 0% 100%; /* Unchanged */
     
-    --secondary: 217.2 32.6% 17.5%; /* Darker Gray for content separation */
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 240 5% 26%; /* Zinc 700 */
+    --secondary-foreground: 240 6% 94%; /* Zinc 100 */
     
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 240 5% 26%; /* Zinc 700 */
+    --muted-foreground: 240 5% 65%; /* Zinc 400 */
     
-    --accent: 150 77% 55%; /* Lighter Green Accent for Dark Mode */
-    --accent-foreground: 0 0% 100%;
+    --accent: 150 77% 55%; /* Lighter Green Accent for Dark Mode - Unchanged */
+    --accent-foreground: 0 0% 100%; /* Unchanged */
     
-    --destructive: 0 62.8% 50.6%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 50.6%; /* Unchanged */
+    --destructive-foreground: 0 0% 98%; /* Unchanged */
 
-    --success: 150 77% 45%; /* Adjusted Green for success text on dark backgrounds */
-    --success-foreground: 0 0% 100%;
+    --success: 150 77% 45%; /* Adjusted Green for success text on dark backgrounds - Unchanged */
+    --success-foreground: 0 0% 100%; /* Unchanged */
     
-    --border: 217.2 32.6% 27.5%; /* Darker Border */
-    --input: 217.2 32.6% 27.5%;
-    --ring: 206 87% 60%;
+    --border: 240 5% 34%; /* Zinc 600 */
+    --input: 240 5% 34%; /* Zinc 600 */
+    --ring: 206 87% 60%; /* Unchanged */
 
     /* Dark Sidebar */
     --sidebar-background: var(--background);
     --sidebar-foreground: var(--foreground);
     --sidebar-primary: var(--primary);
     --sidebar-primary-foreground: var(--primary-foreground);
-    --sidebar-accent: 217.2 32.6% 22.5%; /* Slightly lighter hover for dark sidebar */
+    --sidebar-accent: 240 5% 18%; /* Zinc 800 as hover for dark sidebar */
     --sidebar-accent-foreground: var(--foreground);
     --sidebar-border: var(--border);
     --sidebar-ring: var(--ring);
@@ -336,4 +336,3 @@ body {
       background-color: white !important; 
    }
 }
-
