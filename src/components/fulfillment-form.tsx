@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -64,7 +63,7 @@ export function FulfillmentForm({
     if (linkedRequisition) {
         form.setValue('recipientType', linkedRequisition.requestedBy.type, { shouldValidate: true });
         form.setValue('recipientId', linkedRequisition.requestedBy.id, { shouldValidate: true });
-        form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true }); // Keep notes if from req
+        form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true }); 
         form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
 
 
@@ -98,9 +97,7 @@ export function FulfillmentForm({
         
         form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 }], { shouldValidate: true });
     } else {
-        // If it was linked and now it's not (e.g. dialog closed and re-opened for impromptu)
-        // Or if it's an impromptu fulfillment from the start
-        if (form.getValues().requisitionId || !form.getValues().recipientType) { // Reset if previously linked or fully empty
+        if (form.getValues().requisitionId || !form.getValues().recipientType) { 
              form.reset(baseDefaultFulfillmentFormValues);
         }
     }
@@ -119,25 +116,30 @@ export function FulfillmentForm({
             render={({ field }) => (
                 <FormItem>
                 <FormLabel>Fulfill To (Type) *</FormLabel>
-                <Select
-                    onValueChange={(value) => {
-                        field.onChange(value);
-                        form.setValue('recipientId', '', { shouldValidate: true });
-                    }}
-                    value={field.value ?? ''}
-                     disabled={isLinked} 
-                >
-                    <FormControl>
-                    <SelectTrigger>
-                        <SelectValue placeholder="Select who is receiving items" />
-                    </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                    {recipientTypes.map((type) => (
-                        <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
-                    ))}
-                    </SelectContent>
-                </Select>
+                {isLinked && linkedRequisition ? (
+                    <p className="text-sm p-2 h-10 flex items-center rounded-md border border-input bg-muted">
+                        {linkedRequisition.requestedBy.type}
+                    </p>
+                ) : (
+                    <Select
+                        onValueChange={(value) => {
+                            field.onChange(value);
+                            form.setValue('recipientId', '', { shouldValidate: true });
+                        }}
+                        value={field.value ?? ''}
+                    >
+                        <FormControl>
+                        <SelectTrigger>
+                            <SelectValue placeholder="Select who is receiving items" />
+                        </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                        {recipientTypes.map((type) => (
+                            <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+                        ))}
+                        </SelectContent>
+                    </Select>
+                )}
                 <FormMessage />
                 </FormItem>
             )}
@@ -148,29 +150,35 @@ export function FulfillmentForm({
             name="recipientId"
             render={({ field }) => (
                 <FormItem>
-                <FormLabel>Specific {selectedRecipientType || 'Recipient'} *</FormLabel>
-                <Select
-                    onValueChange={field.onChange}
-                    value={field.value ?? ''}
-                    disabled={isLinked || !selectedRecipientType} 
-                >
-                    <FormControl>
-                    <SelectTrigger>
-                        <SelectValue placeholder={`Select the ${selectedRecipientType?.toLowerCase() || 'recipient'}`} />
-                    </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                        {selectedRecipientType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").map((staff) => (
-                            <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
-                        ))}
-                        {selectedRecipientType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").map((grade) => (
-                            <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
-                        ))}
-                        {(!selectedRecipientType || (selectedRecipientType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").length === 0) || (selectedRecipientType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").length === 0)) && (
-                            <SelectItem value="NO_OPTIONS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No {selectedRecipientType?.toLowerCase() || 'recipient'}s available</SelectItem>
-                        )}
-                    </SelectContent>
-                </Select>
+                <FormLabel>Specific {isLinked && linkedRequisition ? linkedRequisition.requestedBy.type : (selectedRecipientType || 'Recipient')} *</FormLabel>
+                 {isLinked && linkedRequisition ? (
+                    <p className="text-sm p-2 h-10 flex items-center rounded-md border border-input bg-muted">
+                        {linkedRequisition.requestedBy.name}
+                    </p>
+                 ) : (
+                    <Select
+                        onValueChange={field.onChange}
+                        value={field.value ?? ''}
+                        disabled={!selectedRecipientType} 
+                    >
+                        <FormControl>
+                        <SelectTrigger>
+                            <SelectValue placeholder={`Select the ${selectedRecipientType?.toLowerCase() || 'recipient'}`} />
+                        </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                            {selectedRecipientType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").map((staff) => (
+                                <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
+                            ))}
+                            {selectedRecipientType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").map((grade) => (
+                                <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
+                            ))}
+                            {(!selectedRecipientType || (selectedRecipientType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").length === 0) || (selectedRecipientType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").length === 0)) && (
+                                <SelectItem value="NO_OPTIONS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No {selectedRecipientType?.toLowerCase() || 'recipient'}s available</SelectItem>
+                            )}
+                        </SelectContent>
+                    </Select>
+                 )}
                 <FormMessage />
                 </FormItem>
             )}
@@ -223,24 +231,29 @@ export function FulfillmentForm({
                         render={({ field: itemField }) => (
                         <FormItem className="flex-grow">
                             <FormLabel>Item {isLinked ? `(Requested: ${requestedQty}, Issued: ${alreadyIssuedQty})` : ''}</FormLabel>
-                            <Select
-                                onValueChange={itemField.onChange}
-                                value={itemField.value ?? ''}
-                                disabled={isLinked}
-                            >
-                            <FormControl>
-                                <SelectTrigger>
-                                <SelectValue placeholder="Select an item" />
-                                </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                                {inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").length > 0 ? inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").map((item) => (
-                                <SelectItem key={item.id} value={item.id}>
-                                    {item.name} ({item.unit}) - Stock: {item.quantity}
-                                </SelectItem>
-                                )) : <SelectItem value="NO_ITEMS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No items in inventory</SelectItem>}
-                            </SelectContent>
-                            </Select>
+                             {isLinked ? (
+                                <p className="text-sm p-2 h-10 flex items-center rounded-md border border-input bg-muted">
+                                    {getItemById(itemField.value)?.name || itemField.value} (Stock: {stockQty})
+                                </p>
+                             ) : (
+                                <Select
+                                    onValueChange={itemField.onChange}
+                                    value={itemField.value ?? ''}
+                                >
+                                <FormControl>
+                                    <SelectTrigger>
+                                    <SelectValue placeholder="Select an item" />
+                                    </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                    {inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").length > 0 ? inventoryItems.filter(i => i && typeof i.id === 'string' && i.id.trim() !== "").map((item) => (
+                                    <SelectItem key={item.id} value={item.id}>
+                                        {item.name} ({item.unit}) - Stock: {item.quantity}
+                                    </SelectItem>
+                                    )) : <SelectItem value="NO_ITEMS_PLACEHOLDER_FULFILLMENT_FORM" disabled>No items in inventory</SelectItem>}
+                                </SelectContent>
+                                </Select>
+                             )}
                             <FormMessage />
                         </FormItem>
                         )}
@@ -309,3 +322,4 @@ export function FulfillmentForm({
     </div>
   );
 }
+
