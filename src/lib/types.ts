@@ -1,3 +1,4 @@
+
 import type { ObjectId } from 'mongodb';
 
 export interface Item {
@@ -151,11 +152,11 @@ export type AuditLogActionType =
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
 export interface AuditLogEntry {
-  id: string; 
+  id?: string; // Made optional as DB will generate it
   timestamp: Date; 
   action: AuditLogActionType;
   details: string; 
-  user: string; 
+  user: string; // Combined user identifier
   status: AuditLogStatus;
   targetId?: string; 
   previousState?: Record<string, any> | any[]; 
@@ -207,3 +208,4 @@ export interface CloudChange {
     id: string;
     data: any;
 }
+

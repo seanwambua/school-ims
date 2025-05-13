@@ -6,15 +6,16 @@ import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import { getAuth } from '@clerk/nextjs/server';
 
-const auditLogEntrySchema = z.object({
-  action: z.string(), 
+// Schema for the data coming from the client-side logAuditEvent
+const auditLogPayloadSchema = z.object({
+  action: z.string(), // Will be cast to AuditLogActionType
   details: z.string(),
   status: z.enum(['success', 'failure', 'pending', 'info']),
+  user: z.string(), // User identifier string from client
   targetId: z.string().optional(),
   previousState: z.record(z.any()).optional(),
   newState: z.record(z.any()).optional(),
   timestampValue: z.string().datetime(), 
-  // User will be taken from Clerk session server-side
 });
 
 export interface AuditLogEntryFromDB extends Omit<AuditLogEntry, 'id' | 'timestamp'> {
@@ -24,38 +25,44 @@ export interface AuditLogEntryFromDB extends Omit<AuditLogEntry, 'id' | 'timesta
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId, sessionClaims } = getAuth(request);
-    const userEmail = sessionClaims?.email || userId || "System/Unknown"; // Prefer email, fallback to userId, then to generic
+    const { userId, sessionClaims } = getAuth(request); // Get server-side auth info as a fallback/check
+    const serverUserIdentifier = sessionClaims?.email || userId || "Server/Unknown";
 
     const body = await request.json();
-    // Remove user from body if present, as we're taking it from Clerk
-    const { user, ...restOfBody } = body; 
-    const validation = auditLogEntrySchema.safeParse(restOfBody);
+    const validation = auditLogPayloadSchema.safeParse(body);
 
     if (!validation.success) {
       return NextResponse.json({ error: "Invalid input", details: validation.error.flatten() }, { status: 400 });
     }
     
-    const entryData = validation.data;
+    const payloadData = validation.data;
 
     const client = await clientPromise;
     const db = client.db(dbName);
     const collection = db.collection<Omit<AuditLogEntryFromDB, '_id'>>('audit_logs');
 
+    // Use the user identifier provided in the payload.
+    // The client-side logAuditEvent should already determine the best user string.
+    // serverUserIdentifier can be used for logging if payloadData.user is missing, or for verification.
+    const userForLog = payloadData.user || serverUserIdentifier;
+
     const newEntry = {
-      action: entryData.action as AuditLogActionType,
-      user: userEmail, // Use user from Clerk
-      details: entryData.details,
-      status: entryData.status,
-      targetId: entryData.targetId,
-      previousState: entryData.previousState,
-      newState: entryData.newState,
-      timestamp: new Date(entryData.timestampValue),
+      action: payloadData.action as AuditLogActionType,
+      user: userForLog, // Use the user string from the payload
+      details: payloadData.details,
+      status: payloadData.status as AuditLogStatus, // Cast status
+      targetId: payloadData.targetId,
+      previousState: payloadData.previousState,
+      newState: payloadData.newState,
+      timestamp: new Date(payloadData.timestampValue),
     };
 
     const result = await collection.insertOne(newEntry);
     
-    return NextResponse.json({ ...newEntry, id: result.insertedId.toHexString() }, { status: 201 });
+    // Return the newly created entry with its DB-generated ID
+    const createdEntryWithId = { ...newEntry, id: result.insertedId.toHexString() };
+    
+    return NextResponse.json(createdEntryWithId, { status: 201 });
 
   } catch (error: any) {
     console.error('Error adding audit log entry via API:', error);
@@ -73,9 +80,9 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    // Optional: Add Clerk authentication check if needed for GET
     const { userId } = getAuth(request);
-    // Optional: Restrict access to audit logs if needed
-    // if (!userId || !userHasPermissionToViewAuditLogs(userId)) { 
+    // if (!userId) { 
     //   return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     // }
 
@@ -92,7 +99,7 @@ export async function GET(request: NextRequest) {
       if (searchParams.has('startDate')) filters.timestamp.$gte = new Date(searchParams.get('startDate')!);
       if (searchParams.has('endDate')) {
         const endDate = new Date(searchParams.get('endDate')!);
-        endDate.setHours(23, 59, 59, 999);
+        endDate.setHours(23, 59, 59, 999); // Ensure end of day for endDate
         filters.timestamp.$lte = endDate;
       }
     }
@@ -102,7 +109,7 @@ export async function GET(request: NextRequest) {
       filters.$or = [
         { details: searchRegex },
         { targetId: searchRegex },
-        { user: searchRegex },
+        { user: searchRegex }, // Search the unified user field
         { action: searchRegex },
         { status: searchRegex },
       ];
@@ -122,10 +129,16 @@ export async function GET(request: NextRequest) {
     const logsFromDb = await collection.find(filters).sort(sortOptions).skip(skip).limit(limit).toArray();
     const totalCount = await collection.countDocuments(filters);
     
-    const logs = logsFromDb.map(log => ({
-      ...(log as Omit<AuditLogEntryFromDB, '_id' | 'timestamp'>),
+    const logs: AuditLogEntry[] = logsFromDb.map(log => ({
       id: log._id.toHexString(),
       timestamp: new Date(log.timestamp),
+      action: log.action as AuditLogActionType, // Casting to specific type
+      user: log.user,
+      details: log.details,
+      status: log.status as AuditLogStatus, // Casting to specific type
+      targetId: log.targetId,
+      previousState: log.previousState,
+      newState: log.newState,
     }));
 
     return NextResponse.json({ logs, totalCount });
