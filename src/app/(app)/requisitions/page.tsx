@@ -41,6 +41,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogClose,
@@ -575,3 +576,4 @@ export default function RequisitionsPage() {
         </div>
     );
 }
+

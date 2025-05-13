@@ -70,10 +70,18 @@ export default function ReportsPage() {
     const showReqStatusFilter = ["requisition_status"].includes(selectedReport);
     const showPOStatusFilter = ["po_status"].includes(selectedReport);
 
-    const formatDateForDisplay = (date: Date | string | undefined): string => {
-      if (!date) return "";
-      const dateObj = typeof date === 'string' ? parseISO(date) : date;
-      return isValid(dateObj) ? format(dateObj, "LLL dd, y") : "";
+    const formatDateForDisplay = (dateInput: Date | string | undefined): string => {
+      if (!dateInput) return "";
+      const dateObj = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
+      try {
+        return isValid(dateObj) ? format(dateObj, "LLL dd, y") : "";
+      } catch (e) {
+        // Handle cases where format might throw an error for an invalid date object that still passed isValid
+        // This can happen if the date object is valid but represents a date far in the past/future
+        // that format cannot handle for the given locale/options.
+        console.warn("Error formatting date:", dateInput, e);
+        return "Invalid Date";
+      }
     }
 
 
@@ -225,3 +233,4 @@ export default function ReportsPage() {
         </div>
     );
 }
+

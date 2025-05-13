@@ -45,6 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogClose,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { ClientOnlyDate } from '@/components/client-only-date';
