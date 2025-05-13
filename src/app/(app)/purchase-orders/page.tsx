@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ShoppingCart, FileDown, ChevronLeft, ChevronRight, Printer, Save, Zap } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ShoppingCart, FileDown, ChevronLeft, ChevronRight, Printer, Save, Zap, Search } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -125,16 +125,17 @@ export default function PurchaseOrdersPage() {
         } else if (!isEditPurchaseOrderDialogOpen) { // Reset when dialog is closed
             editPOForm.reset(defaultPurchaseOrderFormValues);
         }
-    }, [editingPurchaseOrderId, isEditPurchaseOrderDialogOpen, getPurchaseOrderById, editPOForm.reset]);
+    }, [editingPurchaseOrderId, isEditPurchaseOrderDialogOpen, getPurchaseOrderById, editPOForm]);
 
     const poAboutToBeDeleted = purchaseOrderToDeleteId ? getPurchaseOrderById(purchaseOrderToDeleteId) : null;
 
     const filteredPOs = React.useMemo(() => {
         return purchaseOrders.filter(po => {
-            const matchesSearch = searchTerm === '' ||
-                po.poNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (po.supplier && po.supplier.toLowerCase().includes(searchTerm.toLowerCase())) ||
-                po.items.some(item => item.itemName.toLowerCase().includes(searchTerm.toLowerCase()));
+            const searchTermLower = searchTerm.toLowerCase();
+            const matchesSearch = searchTermLower === '' ||
+                po.poNumber.toLowerCase().includes(searchTermLower) ||
+                (po.supplier && po.supplier.toLowerCase().includes(searchTermLower)) ||
+                po.items.some(item => item.itemName.toLowerCase().includes(searchTermLower));
 
             const matchesStatus = statusFilter === 'all' || po.status === statusFilter;
 
@@ -254,12 +255,26 @@ export default function PurchaseOrdersPage() {
     const handleCancelPO = (poId: string) => { updatePurchaseOrderStatus(poId, 'Cancelled'); logAuditEvent('CANCEL_PO', `Cancelled PO ${purchaseOrders.find(p=>p.id === poId)?.poNumber}`, 'success', undefined, poId); toast({title: "PO Cancelled", description: `Purchase Order ${purchaseOrders.find(p=>p.id === poId)?.poNumber} has been Cancelled.`, variant: "destructive"}); };
     const handleDeleteDraftConfirmation = (poId: string) => { setPurchaseOrderToDeleteId(poId); setIsDeletePurchaseOrderAlertDialogOpen(true); };
     const executeDeleteDraft = () => { if (poAboutToBeDeleted) { const oldPOVal = {...poAboutToBeDeleted}; deletePurchaseOrder(poAboutToBeDeleted.id); logAuditEvent('DELETE_PO', `Deleted PO draft ${oldPOVal.poNumber}`, 'success', undefined, oldPOVal.id, oldPOVal); toast({title: "Draft Deleted", description: `PO Draft ${oldPOVal.poNumber} has been deleted.`}); setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null); }};
+    
     const executeBatchDeletePO = () => {
-        const deletablePOs = selectedPOIds.filter(id => { const po = getPurchaseOrderById(id); return po && (po.status === 'Draft' || po.status === 'Cancelled'); });
-        if (deletablePOs.length > 0) { deleteMultiplePurchaseOrders(deletablePOs); logAuditEvent('BATCH_DELETE_POS', `Deleted ${deletablePOs.length} POs. IDs: ${deletablePOs.join(', ')}`, 'success'); toast({ title: `${deletablePOs.length} Purchase Order(s) Deleted`, description: "Selected draft or cancelled POs have been removed."}); }
-        else { logAuditEvent('BATCH_DELETE_POS_NO_ACTION', `No deletable POs selected. Attempted IDs: ${selectedPOIds.join(', ')}`, 'info'); toast({ title: "No POs Deleted", description: "Only Draft or Cancelled POs can be batch deleted.", variant: "destructive" }); }
-        setIsBatchDeletePODialogOpen(false); setSelectedPOIds([]);
+        const deletablePOs = selectedPOIds.filter(id => { 
+            const po = getPurchaseOrderById(id); 
+            return po && (po.status === 'Draft' || po.status === 'Cancelled'); 
+        });
+        const posToDeleteDetails = deletablePOs.map(id => getPurchaseOrderById(id)).filter(Boolean) as PurchaseOrder[];
+
+        if (deletablePOs.length > 0) { 
+            deleteMultiplePurchaseOrders(deletablePOs); 
+            logAuditEvent('BATCH_DELETE_POS', `Deleted ${deletablePOs.length} POs. IDs: ${deletablePOs.join(', ')}`, 'success', undefined, undefined, posToDeleteDetails.map(p => ({id: p.id, poNumber: p.poNumber}))); 
+            toast({ title: `${deletablePOs.length} Purchase Order(s) Deleted`, description: "Selected draft or cancelled POs have been removed."}); 
+        } else { 
+            logAuditEvent('BATCH_DELETE_POS_NO_ACTION', `No deletable POs selected. Attempted IDs: ${selectedPOIds.join(', ')}`, 'info'); 
+            toast({ title: "No POs Deleted", description: "Only Draft or Cancelled POs can be batch deleted.", variant: "destructive" }); 
+        }
+        setIsBatchDeletePODialogOpen(false); 
+        setSelectedPOIds([]);
     };
+
     const handleSelectAllPOs = (checked: boolean) => { setSelectedPOIds(checked ? currentPOs.map(po => po.id) : []); };
     const handleSelectPO = (poId: string, checked: boolean) => { setSelectedPOIds(checked ? [...selectedPOIds, poId] : selectedPOIds.filter(id => id !== poId)); };
     const handleOpenViewPODialogInternal = (poId: string) => { openViewPurchaseOrderDialog(poId); };
@@ -270,14 +285,13 @@ export default function PurchaseOrdersPage() {
     if (isClient && currentPOs.length > 0) { if (isSelectAllPOsIndeterminate) selectAllPOsCheckedState = 'indeterminate'; else if (isSelectAllPOsChecked) selectAllPOsCheckedState = true; }
 
     const handleGenerateDraftPOs = () => {
-        const lowStockItemsList = getLowStockItems(); // Assuming this returns Item[]
+        const lowStockItemsList = getLowStockItems(); 
         if (!isClient || lowStockItemsList.length === 0) {
             toast({ title: "No Low Stock Items", description: "There are no items currently below their reorder point." });
             logAuditEvent('CREATE_PO_AUTO_SKIP', 'No low stock items to generate POs for.', 'info');
             return;
         }
 
-        // Get item IDs for which an open PO (Draft, Pending Approval, Approved, Ordered) already exists
         const openPOItemIds = new Set<string>();
         purchaseOrders.forEach(po => {
             if (po.status !== 'Received' && po.status !== 'Cancelled') {
@@ -310,7 +324,7 @@ export default function PurchaseOrdersPage() {
             const poItems: PurchaseOrderItem[] = supplierItems.map(item => {
                 const reorderPt = typeof item.reorderPoint === 'number' ? item.reorderPoint : 0;
                 const currentQty = typeof item.quantity === 'number' ? item.quantity : 0;
-                const quantityToOrder = Math.max(1, (reorderPt * 2) - currentQty);
+                const quantityToOrder = Math.max(1, (reorderPt * 2) - currentQty); // Example: order up to 2x reorder point
                 itemsAddedToPOCount += quantityToOrder;
                 return {
                     itemId: item.id,
@@ -340,9 +354,9 @@ export default function PurchaseOrdersPage() {
 
         if (poCreatedCount > 0) {
             toast({ title: "Draft POs Generated", description: `${poCreatedCount} draft purchase order(s) created, covering ${itemsAddedToPOCount} total item units.` });
-        } else if (itemsToOrder.length > 0) {
+        } else if (itemsToOrder.length > 0) { // This condition means items were identified but no POs were created (e.g., due to errors)
              toast({ title: "No New POs Generated", description: "Could not generate new POs. Please check logs or try manually.", variant: "destructive" });
-        } else {
+        } else { // No items to order OR all were already covered
             toast({ title: "No Action Needed", description: "All low stock items are already covered or no items are low." });
         }
     };
@@ -360,7 +374,15 @@ export default function PurchaseOrdersPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-4">
-                <Input placeholder="Search by PO No, Supplier, Item..." value={searchTerm} onChange={handleSearchChange} className="w-full sm:max-w-xs md:max-w-sm"/>
+                <div className="relative w-full sm:max-w-xs md:max-w-sm">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input 
+                        placeholder="Search PO No, Supplier, Item..." 
+                        value={searchTerm} 
+                        onChange={handleSearchChange} 
+                        className="pl-10 w-full"
+                    />
+                </div>
                  <Select value={statusFilter} onValueChange={handleStatusChange}>
                     <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="Filter by status" /></SelectTrigger>
                     <SelectContent> <SelectItem value="all">All Statuses</SelectItem> <SelectItem value="Draft">Draft</SelectItem> <SelectItem value="Pending Approval">Pending Approval</SelectItem> <SelectItem value="Approved">Approved</SelectItem> <SelectItem value="Ordered">Ordered</SelectItem> <SelectItem value="Received">Received</SelectItem> <SelectItem value="Cancelled">Cancelled</SelectItem> </SelectContent>
@@ -379,7 +401,8 @@ export default function PurchaseOrdersPage() {
                                 <TableHead>PO No</TableHead><TableHead>Date</TableHead><TableHead>Supplier</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Units</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
-                                {!isClient && currentPOs.length === 0 && purchaseOrders.length > 0 ? ( Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
+                                {!isClient && purchaseOrders.length === 0 ? ( // Show skeletons if client hasn't run and there's no base data
+                                    Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
                                 ) : currentPOs.length > 0 ? ( currentPOs.map((po, index) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}>
                                     <TableCell padding="checkbox"><Checkbox checked={selectedPOIds.includes(po.id)} onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))} aria-label={`Select purchase order ${po.poNumber}`}/></TableCell>
                                     <TableCell>{startIndex + index + 1}</TableCell>
@@ -400,7 +423,7 @@ export default function PurchaseOrdersPage() {
                         </Table>
                     </div>
                     {isClient ? (totalPages > 1 && ( <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentPage} of {totalPages} </span> <div className="flex space-x-2"> <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> <Button variant="outline" size="sm" onClick={handleNextPage} disabled={currentPage === totalPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> </div> </div> ))
-                    : ( totalPages > 1 && <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
+                    : ( totalPages > 1 && purchaseOrders.length > 0 && <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
                 </CardContent>
             </Card>
 

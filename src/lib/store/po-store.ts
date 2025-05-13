@@ -101,17 +101,19 @@ export const usePurchaseOrderStore = create(
       },
       deserialize: (str) => {
         const data = JSON.parse(str);
+        const state = data.state || {};
         return {
           ...data,
           state: {
-            ...data.state,
-            purchaseOrders: data.state.purchaseOrders.map((po: PurchaseOrder & { dateGenerated: string }) => ({
+            ...state,
+            purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: PurchaseOrder & { dateGenerated: string | Date }) => ({
               ...po,
               dateGenerated: new Date(po.dateGenerated),
-            })),
+            })) : initialMockPurchaseOrders,
           },
         };
       },
     }
   )
 );
+
