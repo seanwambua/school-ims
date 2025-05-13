@@ -43,6 +43,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import type { StaffMember, Grade } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { ScrollArea } from '@/components/ui/scroll-area';
+
 
 type SettingType = 'category' | 'unit' | 'supplier';
 type SimpleNameFormValues = z.infer<ReturnType<typeof simpleNameSchema>>;
@@ -169,14 +171,18 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           <PlusCircle className="mr-2 h-4 w-4" />Add
         </Button>
       </CardHeader>
-      <CardContent className="space-y-2 flex-grow overflow-y-auto pr-1 max-h-[200px] sm:max-h-[250px] md:max-h-[300px]">
-        {isLoading ? (
-          Array(3).fill(null).map((_, index) => (
-            <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><Skeleton className="h-5 w-2/3 rounded-md" /><div className="space-x-1"><Skeleton className="h-8 w-8 rounded-md" /><Skeleton className="h-8 w-8 rounded-md" /></div></div>
-          ))
-        ) : items.filter(item => typeof item === 'string' && item.trim() !== "").length > 0 ? items.filter(item => typeof item === 'string' && item.trim() !== "").map((item) => (
-          <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span><div className="space-x-1 shrink-0"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${item}`}><Trash2 className="h-4 w-4" /></Button></div></div>
-        )) : <p className="text-sm text-muted-foreground text-center py-4">No {itemType}s defined. Add one to get started.</p>}
+      <CardContent className="flex-grow overflow-hidden"> {/* Changed to overflow-hidden */}
+        <ScrollArea className="h-full max-h-[200px] sm:max-h-[250px] md:max-h-[300px] pr-3"> {/* Added ScrollArea */}
+          <div className="space-y-2">
+            {isLoading ? (
+              Array(3).fill(null).map((_, index) => (
+                <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><Skeleton className="h-5 w-2/3 rounded-md" /><div className="space-x-1"><Skeleton className="h-8 w-8 rounded-md" /><Skeleton className="h-8 w-8 rounded-md" /></div></div>
+              ))
+            ) : items.filter(item => typeof item === 'string' && item.trim() !== "").length > 0 ? items.filter(item => typeof item === 'string' && item.trim() !== "").map((item) => (
+              <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span><div className="space-x-1 shrink-0"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${item}`}><Trash2 className="h-4 w-4" /></Button></div></div>
+            )) : <p className="text-sm text-muted-foreground text-center py-4">No {itemType}s defined. Add one to get started.</p>}
+          </div>
+        </ScrollArea>
       </CardContent>
 
       <Dialog open={isThisListDialogActive && dialogMode !== null} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDialog(); }}>
@@ -381,7 +387,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                     <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff</Button>
                 </div>
             </div>
-            <div className="max-h-[300px] overflow-y-auto pr-1">
+            <ScrollArea className="max-h-[40vh] overflow-y-auto pr-1"> {/* Increased max-h */}
                  <Table>
                     <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllStaffCheckedState} onCheckedChange={handleSelectAllStaff} aria-label="Select all staff members" disabled={!isClient || validStaffMembers.length === 0}/></TableHead><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead className="hidden sm:table-cell">Department</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
@@ -398,7 +404,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                         )}
                     </TableBody>
                 </Table>
-            </div>
+            </ScrollArea>
              <Dialog open={isStaffFormDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseStaffFormDialogInternal();}}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
@@ -573,7 +579,7 @@ const GradesManagementPopoverContent: React.FC = () => {
                     <Button onClick={() => handleOpenGradeFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
                 </div>
             </div>
-             <div className="max-h-[300px] overflow-y-auto pr-1">
+             <ScrollArea className="max-h-[40vh] overflow-y-auto pr-1"> {/* Increased max-h */}
                  <Table>
                     <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllGradesCheckedState} onCheckedChange={handleSelectAllGrades} aria-label="Select all grades/classes" disabled={!isClient || validGrades.length === 0}/></TableHead><TableHead>Name</TableHead><TableHead className="hidden sm:table-cell">Teacher In Charge</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
@@ -590,7 +596,7 @@ const GradesManagementPopoverContent: React.FC = () => {
                         )}
                     </TableBody>
                 </Table>
-            </div>
+            </ScrollArea>
             <Dialog open={isAddGradeDialogOpen || isEditGradeDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) handleCloseGradeFormDialogInternal(); }}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader><DialogTitle>{editingGradeId ? 'Edit Grade/Class' : 'Add New Grade/Class'}</DialogTitle><DialogDescription>{editingGradeId && gradeToEdit ? `Update details for ${gradeToEdit.name}.` : 'Enter the name for the new grade or class.'}</DialogDescription></DialogHeader>
@@ -655,7 +661,7 @@ export default function SettingsPage() {
                   <PopoverTrigger asChild>
                     <Button className="w-full">Manage Staff <Cog className="ml-2 h-4 w-4" /></Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-full max-w-lg sm:max-w-xl md:max-w-2xl p-0" align="start">
+                  <PopoverContent className="w-full max-w-lg sm:max-w-xl md:max-w-2xl p-0" align="center">
                     <StaffManagementPopoverContent />
                   </PopoverContent>
                 </Popover>
@@ -670,7 +676,7 @@ export default function SettingsPage() {
                   <PopoverTrigger asChild>
                     <Button className="w-full">Manage Grades <Cog className="ml-2 h-4 w-4" /></Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-full max-w-md sm:max-w-lg md:max-w-xl p-0" align="start">
+                  <PopoverContent className="w-full max-w-md sm:max-w-lg md:max-w-xl p-0" align="center">
                      <GradesManagementPopoverContent />
                   </PopoverContent>
                 </Popover>
