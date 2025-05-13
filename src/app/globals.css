@@ -131,13 +131,12 @@ body {
     font-size: 10pt;
     margin: 0;
     padding: 0;
-    background-color: white !important; /* Ensure white background for printing */
-    color: black !important; /* Ensure black text for printing */
-    -webkit-print-color-adjust: exact !important; /* Chrome, Safari */
-    print-color-adjust: exact !important; /* Standard */
+    background-color: white !important; 
+    color: black !important; 
+    -webkit-print-color-adjust: exact !important; 
+    print-color-adjust: exact !important; 
   }
 
-  /* Hide non-printable elements */
   header, 
   [data-sidebar="sidebar"], 
   .no-print, 
@@ -145,13 +144,16 @@ body {
   .vertical-nav, 
   .mode-toggle, 
   .user-nav,
-  .print-hide /* General class to hide elements during print */
+  .print-hide,
+  [data-radix-dialog-overlay], /* Hide dialog overlay */
+  [data-radix-dialog-content] > button[aria-label="Close"] /* Hide specific Radix close button */
    {
     display: none !important;
   }
 
-  /* Styles for the PO dialog content when printing */
-  .po-print-dialog .print-content {
+  /* Styles for the Dialog content when printing */
+  .po-print-dialog .print-content,
+  .printable-slip-dialog-content { /* Added class for slip dialog */
     position: static !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -159,19 +161,40 @@ body {
     max-height: none !important;
     overflow: visible !important;
     box-shadow: none !important;
-    border: none !important;
+    border: none !important; /* Remove dialog border for print */
     transform: none !important;
-    padding: 1cm !important; /* Add some padding for print margins */
+    padding: 0.5cm !important; /* Print margin */
     background-color: white !important;
-  }
-  
-  .po-print-dialog .print-content [data-radix-dialog-overlay],
-  .po-print-dialog .print-content [data-radix-dialog-close],
-  .po-print-dialog .print-content .dialog-footer-print-hidden {
-    display: none !important;
+    color: black !important;
   }
 
-  /* Ensure main content area takes up space if needed */
+  .po-print-dialog .print-content [data-radix-dialog-overlay],
+  .po-print-dialog .print-content [data-radix-dialog-close],
+  .po-print-dialog .print-content .dialog-footer-print-hidden,
+  .printable-slip-dialog-content [data-radix-dialog-overlay],
+  .printable-slip-dialog-content [data-radix-dialog-close] {
+    display: none !important;
+  }
+  
+  .printable-slip-dialog-content .dialog-header.print-no-border {
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0.5cm !important;
+  }
+  
+  .printable-slip-dialog-content .dialog-title,
+  .printable-slip-dialog-content .dialog-description {
+    text-align: left !important; /* Ensure text aligns left in print */
+  }
+  
+  .printable-slip-dialog-content .dialog-title {
+    font-size: 16pt !important;
+  }
+   .printable-slip-dialog-content .dialog-description {
+    font-size: 9pt !important;
+    color: #555 !important;
+  }
+
   main, .app-layout-main {
     margin: 0 !important;
     padding: 0 !important;
@@ -179,34 +202,50 @@ body {
     max-width: 100% !important;
   }
   
-  /* Specific styles for cards and tables within the printable PO */
-  .po-print-dialog .print-content .card {
+  .po-print-dialog .print-content .card,
+  .printable-slip-dialog-content .print-item-card {
     box-shadow: none !important;
-    border: 1px solid #ccc !important; /* Light border for cards */
+    border: 1px solid #ccc !important;
     margin-bottom: 0.5cm;
-    break-inside: avoid; /* Avoid breaking cards across pages */
+    break-inside: avoid;
+    background-color: white !important;
+    color: black !important;
   }
+
   .po-print-dialog .print-content .card-header,
   .po-print-dialog .print-content .card-content,
-  .po-print-dialog .print-content .card-footer {
+  .po-print-dialog .print-content .card-footer,
+  .printable-slip-dialog-content .print-item-card { /* Apply consistent padding for slip cards */
     padding: 0.25cm !important;
   }
+
   .po-print-dialog .print-content .table {
     width: 100% !important;
     border-collapse: collapse;
   }
   .po-print-dialog .print-content .table th,
   .po-print-dialog .print-content .table td {
-    border: 1px solid #ddd !important; /* Borders for table cells */
+    border: 1px solid #ddd !important; 
     padding: 0.15cm !important;
     text-align: left;
   }
-  .po-print-dialog .print-content .badge {
-    border: 1px solid #ccc !important;
-    background-color: #f0f0f0 !important;
+
+  .po-print-dialog .print-content .badge,
+  .printable-slip-dialog-content .badge.print-badge-outline { /* Specific style for outline badges */
+    border: 1px solid #555 !important;
+    background-color: transparent !important;
     color: black !important;
     padding: 2px 4px;
+    font-size: 8pt !important;
   }
+  .printable-slip-dialog-content .badge.print-badge-solid { /* Specific style for solid/colored badges */
+    border: 1px solid #555 !important; /* Ensure border for all badges in print */
+    background-color: #eee !important; /* Light grey for better print visibility */
+    color: black !important;
+    padding: 2px 4px;
+    font-size: 8pt !important;
+  }
+
   .po-print-dialog .print-content h1, 
   .po-print-dialog .print-content h2, 
   .po-print-dialog .print-content h3, 
@@ -217,78 +256,40 @@ body {
    .po-print-dialog .print-content .card-description,
    .po-print-dialog .print-content p,
    .po-print-dialog .print-content span,
-   .po-print-dialog .print-content div {
+   .po-print-dialog .print-content div,
+   .printable-slip-dialog-content p,
+   .printable-slip-dialog-content div,
+   .printable-slip-dialog-content span {
     font-size: 10pt !important;
     color: black !important;
    }
 
-  /* Styles for Requisition Summary Slip */
-  .printable-slip-content {
-    position: static !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-    box-shadow: none !important;
-    border: 1px solid #ccc !important; /* Light border for print context */
-    transform: none !important;
-    padding: 1cm !important; /* Standard print margin */
-    background-color: white !important;
-    color: black !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  .printable-slip-content .print-hide {
-    display: none !important;
-  }
-  .printable-slip-content .print-hide-icon { /* Specifically for icons within badges if needed */
-    display: none !important;
-  }
-  
-  /* Ensure popover specific elements are hidden */
-  [data-radix-popover-content] { /* This might be too broad, adjust if it hides other popovers */
-    box-shadow: none !important;
-    border: none !important;
-  }
-
-  .printable-slip-content .scroll-area > div[style*="position: relative;"] > div[style*="position: absolute;"] { /* Hide scrollbars themselves */
-    display: none !important;
-  }
-  .printable-slip-content .scroll-area > div[data-radix-scroll-area-viewport] {
-    overflow: visible !important; /* Ensure content within scroll area is visible */
-    height: auto !important;
-    max-height: none !important;
-  }
-
-  /* Specific styles for slip content */
-  .printable-slip-content h3 {
+  /* Styles for Requisition Summary Slip within Dialog */
+  .printable-slip-dialog-content h3 { /* For DialogTitle acting as h3 */
     font-size: 14pt !important;
     margin-bottom: 0.5cm;
   }
-  .printable-slip-content p,
-  .printable-slip-content div,
-  .printable-slip-content span {
-    font-size: 10pt !important;
-    color: black !important;
+
+  .printable-slip-dialog-content .print-hide-icon { 
+    display: none !important;
   }
-   .printable-slip-content .badge {
-    border: 1px solid #ccc !important;
-    background-color: #f0f0f0 !important; /* Light gray for better print contrast */
-    color: black !important;
-    padding: 2px 4px;
-    font-size: 8pt !important; /* Smaller font for badges in print */
-  }
-  .printable-slip-content .border {
+  
+  .printable-slip-dialog-content .border {
      border-color: #ccc !important;
   }
-   .printable-slip-content .break-inside-avoid {
-    break-inside: avoid; /* Try to prevent items from breaking across pages */
+   .printable-slip-dialog-content .break-inside-avoid {
+    break-inside: avoid;
   }
 
+  .printable-slip-dialog-content .scroll-area > div[style*="position: relative;"] > div[style*="position: absolute;"] {
+    display: none !important;
+  }
+  .printable-slip-dialog-content .scroll-area > div[data-radix-scroll-area-viewport] {
+    overflow: visible !important; 
+    height: auto !important;
+    max-height: none !important;
+  }
 
-  /* Hide scrollbars during print */
   ::-webkit-scrollbar {
     display: none !important;
   }
@@ -297,28 +298,24 @@ body {
     -ms-overflow-style: none !important;  /* IE 10+ */
   }
 
-  /* Ensure the print dialog takes over the body */
   @page {
     size: A4;
     margin: 1cm;
   }
 
-  body > *:not(.radix-portal) { /* Hide everything except Radix portals for Popover/Dialog */
+  body > *:not(.radix-portal):not(iframe) { 
       display: none !important;
    }
-   .radix-portal > [data-radix-popover-content], /* Target Popover */
-   .radix-portal > [data-radix-dialog-content] /* Target Dialog, if PO print is also a dialog */
+   .radix-portal > [data-radix-dialog-content], /* Target Dialog */
+   .radix-portal > [data-radix-popover-content] /* Target Popover, if still used elsewhere */
    { 
       display: block !important;
-      position: static !important; /* Override fixed/absolute positioning for print */
+      position: static !important; 
       width: 100% !important;
       height: auto !important;
       box-shadow: none !important;
       border: none !important;
-      padding: 0 !important; /* Remove popover/dialog padding, rely on slip/content padding */
-   }
-   .radix-portal > [data-radix-popover-overlay],
-   .radix-portal > [data-radix-dialog-overlay] {
-      display: none !important;
+      padding: 0 !important; 
+      background-color: white !important; /* Ensure dialog itself is white */
    }
 }
