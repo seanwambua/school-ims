@@ -286,27 +286,30 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    const previousFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId);
+                    // Get all fulfillments for this requisition *after* adding the new ones
+                    const allFulfillmentsForThisReq = useFulfillmentStore.getState().fulfillments
+                        .filter(f => f.requisitionId === values.requisitionId);
 
                     const isFullyIssued = requisition.items.every(reqItem => {
-                        const totalIssuedIncludingCurrent = (previousFulfillmentsForThisReq
+                        const totalIssuedForThisItem = allFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
-                            .reduce((sum, f) => sum + f.quantityIssued, 0))
-                            + (itemsToProcess.find(item => item.itemId === reqItem.itemId)?.quantityIssued || 0);
-
-                        return totalIssuedIncludingCurrent >= reqItem.quantityRequested;
+                            .reduce((sum, f) => sum + f.quantityIssued, 0);
+                        return totalIssuedForThisItem >= reqItem.quantityRequested;
                     });
 
-                    const isPartiallyIssued = !isFullyIssued && requisition.items.some(reqItem => {
-                         const totalIssuedIncludingCurrent = (previousFulfillmentsForThisReq
+                    const isPartiallyIssued = !isFullyIssued && requisition.items.some(reqItem => 
+                        allFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
-                            .reduce((sum, f) => sum + f.quantityIssued, 0))
-                            + (itemsToProcess.find(item => item.itemId === reqItem.itemId)?.quantityIssued || 0);
-                        return totalIssuedIncludingCurrent > 0;
-                    });
+                            .reduce((sum, f) => sum + f.quantityIssued, 0) > 0
+                    );
 
-                    if (isFullyIssued) updateRequisitionStatus(values.requisitionId, 'Issued');
-                    else if (isPartiallyIssued) updateRequisitionStatus(values.requisitionId, 'Partially Issued');
+                    if (isFullyIssued) {
+                        updateRequisitionStatus(values.requisitionId, 'Issued');
+                    } else if (isPartiallyIssued) {
+                        updateRequisitionStatus(values.requisitionId, 'Partially Issued');
+                    }
+                    // If not fully and not partially (e.g., still only approved with 0 items issued from this transaction), status remains as is (e.g., Approved)
+                    // The updateRequisitionStatus in the store handles setting dateIssued if status changes to Issued/Partially Issued.
                 }
             }
             logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetails)}`, 'success', undefined, values.requisitionId, undefined, values);
@@ -548,7 +551,7 @@ export default function FulfillmentPage() {
                             <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> 
                             <div className="flex space-x-2"> 
                                 <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> 
-                                <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
+                                <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
                             </div> 
                         </div> 
                     )}
