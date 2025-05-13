@@ -55,12 +55,25 @@ import { logAuditEvent } from '@/lib/audit-logger';
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV } from '@/lib/utils';
+import { motion } from "framer-motion";
 
 
 const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
     name: "", description: "", category: "", quantity: 0, unit: "",
     reorderPoint: 0, location: "", supplier: "",
+};
+
+const pageVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: "easeOut",
+    },
+  },
 };
 
 export default function InventoryPage() {
@@ -449,7 +462,12 @@ export default function InventoryPage() {
 
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full">
+    <motion.div 
+      className="flex flex-col gap-6 md:gap-8 w-full"
+      variants={pageVariants}
+      initial="hidden"
+      animate="visible"
+    >
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
@@ -499,7 +517,6 @@ export default function InventoryPage() {
               items={currentDisplayItems}
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
-              // onEditItem={handleOpenEditItemDialogInternal} // UIDialogStore handles this
               startIndex={startIndex}
             />
             {isClient ? (
@@ -873,7 +890,7 @@ export default function InventoryPage() {
           onClose={closeInventoryImportDialog}
       />
 
-    </div>
+    </motion.div>
   );
 }
 

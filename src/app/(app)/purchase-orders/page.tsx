@@ -59,6 +59,7 @@ import { useForm } from "react-hook-form";
 import { purchaseOrderFormSchema, type PurchaseOrderFormValues } from '@/lib/schemas';
 import { PurchaseOrderForm } from '@/components/purchase-order-form';
 import Link from 'next/link';
+import { motion } from "framer-motion";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -66,6 +67,18 @@ const defaultPurchaseOrderFormValues: PurchaseOrderFormValues = {
     supplier: "",
     notes: "",
     items: [{ itemName: "", quantity: 1, description: "", unit: "" }],
+};
+
+const pageVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: "easeOut",
+    },
+  },
 };
 
 export default function PurchaseOrdersPage() {
@@ -415,7 +428,12 @@ export default function PurchaseOrdersPage() {
 
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8 w-full">
+        <motion.div 
+          className="flex flex-col gap-6 md:gap-8 w-full"
+          variants={pageVariants}
+          initial="hidden"
+          animate="visible"
+        >
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Purchase Orders</h1>
                 <div className="flex flex-wrap gap-2 w-full sm:w-auto">
@@ -552,7 +570,6 @@ export default function PurchaseOrdersPage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
+        </motion.div>
     );
 }
-

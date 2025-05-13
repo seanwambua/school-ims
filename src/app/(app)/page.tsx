@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { logAuditEvent } from '@/lib/audit-logger'; 
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
-import Image from "next/image";
+// Removed Image from 'next/image' as it's used as a background
 
 
 // Helper function to count fulfillments by period
@@ -83,7 +83,13 @@ export default function DashboardPage() {
           .filter(po => po && po.status === 'Ordered')
           .forEach(po => {
               po.items.forEach(item => {
-                  orderedPOItemRefs.add(item.itemId || item.itemName); 
+                  if (item.itemId) orderedPOItemRefs.add(item.itemId);
+                  // If no itemId, we might try to match by name, but this is less reliable for "awaiting delivery" status.
+                  // For simplicity, we'll rely on itemId for now for this metric.
+                  else if (item.itemName) {
+                    const invItem = inventoryItems.find(i => i.name.toLowerCase() === item.itemName.toLowerCase());
+                    if (invItem) orderedPOItemRefs.add(invItem.id);
+                  }
               });
           });
       const itemsAwaitingDeliveryCalc = orderedPOItemRefs.size;
@@ -291,14 +297,14 @@ const ClientOnlyRecentActivity = () => {
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col space-y-2 pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
-              <div className="relative aspect-video w-full mb-4 rounded-md overflow-hidden shadow-md">
-                <Image 
-                  src="https://picsum.photos/seed/schoolflow1/600/400" 
-                  alt="School supplies neatly organized"
-                  data-ai-hint="organized supplies"
-                  layout="fill"
-                  objectFit="cover"
-                />
+              <div 
+                className="relative aspect-video w-full mb-4 rounded-md overflow-hidden shadow-md bg-cover bg-center"
+                style={{ backgroundImage: "url('https://picsum.photos/seed/schoolflow1/600/400')" }}
+                data-ai-hint="organized supplies"
+              >
+                {/* Content inside background div, if any, can go here. 
+                    Or leave empty if it's purely decorative. 
+                    An overlay could be added for text readability if text was on top. */}
               </div>
               <Link href="/requisitions" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition

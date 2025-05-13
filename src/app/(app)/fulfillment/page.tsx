@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import * as React from 'react';
@@ -60,10 +59,23 @@ import Link from 'next/link';
 import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
+import { motion } from "framer-motion";
 
 
 const FULFILLMENTS_PER_PAGE = 10;
 const REQUISITIONS_PER_PAGE = 5;
+
+const pageVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: "easeOut",
+    },
+  },
+};
 
 export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore();
@@ -341,7 +353,12 @@ export default function FulfillmentPage() {
     }
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8 w-full">
+        <motion.div 
+          className="flex flex-col gap-6 md:gap-8 w-full"
+          variants={pageVariants}
+          initial="hidden"
+          animate="visible"
+        >
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
                 <div className="flex gap-2 w-full sm:w-auto">
@@ -680,8 +697,6 @@ export default function FulfillmentPage() {
                 isOpen={isFulfillmentImportDialogOpen}
                 onClose={closeFulfillmentImportDialog}
             />
-        </div>
+        </motion.div>
     );
 }
-
-

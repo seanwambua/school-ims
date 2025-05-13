@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
+import { motion } from "framer-motion";
 
 const LOGS_PER_PAGE = 15;
 
@@ -52,6 +53,17 @@ const fetchAuditLogs = (): AuditLogEntry[] => {
   return [];
 };
 
+const pageVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: "easeOut",
+    },
+  },
+};
 
 export default function AuditLogPage() {
   const { toast } = useToast();
@@ -131,7 +143,12 @@ export default function AuditLogPage() {
 
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full">
+    <motion.div 
+      className="flex flex-col gap-6 md:gap-8 w-full"
+      variants={pageVariants}
+      initial="hidden"
+      animate="visible"
+    >
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl sm:text-3xl font-bold">Audit Log Trail</h1>
         <Button onClick={handleExportLogs} variant="outline" className="w-full sm:w-auto">
@@ -267,7 +284,6 @@ export default function AuditLogPage() {
         </DialogContent>
       </Dialog>
 
-    </div>
+    </motion.div>
   );
 }
-

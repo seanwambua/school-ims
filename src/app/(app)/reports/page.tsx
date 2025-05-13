@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from '@/components/ui/skeleton'; 
 import { logAuditEvent } from '@/lib/audit-logger';
 import { useSettingsStore } from '@/lib/store';
+import { motion } from "framer-motion";
 
 
 const reportTypes = [
@@ -24,6 +25,18 @@ const reportTypes = [
   { value: "po_status", label: "Purchase Order Status", icon: ShoppingCart },
   { value: "inventory_movement", label: "Inventory Movement History", icon: BarChart2 },
 ];
+
+const pageVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: "easeOut",
+    },
+  },
+};
 
 export default function ReportsPage() {
     const [selectedReport, setSelectedReport] = React.useState<string>('');
@@ -76,9 +89,6 @@ export default function ReportsPage() {
       try {
         return isValid(dateObj) ? format(dateObj, "LLL dd, y") : "";
       } catch (e) {
-        // Handle cases where format might throw an error for an invalid date object that still passed isValid
-        // This can happen if the date object is valid but represents a date far in the past/future
-        // that format cannot handle for the given locale/options.
         console.warn("Error formatting date:", dateInput, e);
         return "Invalid Date";
       }
@@ -86,7 +96,12 @@ export default function ReportsPage() {
 
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8 w-full">
+        <motion.div 
+          className="flex flex-col gap-6 md:gap-8 w-full"
+          variants={pageVariants}
+          initial="hidden"
+          animate="visible"
+        >
             <h1 className="text-2xl sm:text-3xl font-bold">Analysis & Reports</h1>
 
             <Card> 
@@ -230,7 +245,7 @@ export default function ReportsPage() {
 
                 </CardContent>
             </Card>
-        </div>
+        </motion.div>
     );
 }
 

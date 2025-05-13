@@ -44,6 +44,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { StaffMember, Grade } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { motion } from "framer-motion";
 
 
 type SettingType = 'category' | 'unit' | 'supplier';
@@ -627,6 +628,17 @@ const GradesManagementPopoverContent: React.FC = () => {
     );
 };
 
+const pageVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: "easeOut",
+    },
+  },
+};
 
 export default function SettingsPage() {
   const {
@@ -649,7 +661,12 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full">
+    <motion.div 
+      className="flex flex-col gap-6 md:gap-8 w-full"
+      variants={pageVariants}
+      initial="hidden"
+      animate="visible"
+    >
       <h1 className="text-2xl sm:text-3xl font-bold">Settings</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -718,6 +735,6 @@ export default function SettingsPage() {
           isLoading={!isClient}
         />
       </div>
-    </div>
+    </motion.div>
   );
 }
