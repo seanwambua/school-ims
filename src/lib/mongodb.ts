@@ -1,3 +1,4 @@
+
 // src/lib/mongodb.ts
 import { MongoClient, ServerApiVersion, type MongoClientOptions } from 'mongodb';
 
@@ -10,6 +11,7 @@ const options: MongoClientOptions = {
     strict: true,
     deprecationErrors: true,
   },
+  tls: true, // Explicitly enable TLS
 };
 
 if (!uri) {
@@ -43,3 +45,4 @@ if (process.env.NODE_ENV === 'development') {
 // separate module, the client can be shared across functions.
 export default clientPromise;
 export { dbName }; // Export dbName
+
