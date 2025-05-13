@@ -556,7 +556,7 @@ export default function FulfillmentPage() {
                             <p><span className="font-semibold">Quantity Fulfilled:</span> {viewingFulfillment.quantityIssued}</p>
                             <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedTo.name} ({viewingFulfillment.issuedTo.type})</p>
                             <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy}</p>
-                            <p><span className="font-semibold">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></p>
+                            <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></div>
                             {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber || viewingFulfillment.requisitionId}</p>}
                             {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {viewingFulfillment.notes}</p>}
                         </div>
@@ -580,7 +580,7 @@ export default function FulfillmentPage() {
                         <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                              <div className="space-y-1">
                                 <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
-                                <p><span className="font-semibold">Status:</span> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></p>
+                                <div className="flex items-center"><span className="font-semibold mr-1">Status:</span> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
                                 {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
                                 {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}

@@ -509,7 +509,7 @@ export default function RequisitionsPage() {
                         <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                              <div className="space-y-1">
                                 <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
-                                <p><span className="font-semibold">Status:</span> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></p>
+                                <div className="flex items-center"><span className="font-semibold mr-1">Status:</span> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
                                 {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
                                 {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}

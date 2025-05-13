@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore } from '@/lib/store';
+import { useInventoryStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -43,12 +43,13 @@ interface InventoryItemsTableProps {
   items: Item[];
   selectedItems: string[];
   onSelectedItemsChange: (selectedIds: string[]) => void;
-  onEditItem: (itemId: string) => void;
+  // onEditItem: (itemId: string) => void; // Replaced by UIDialogStore
   startIndex?: number; 
 }
 
-export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, onEditItem, startIndex = 0 }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, startIndex = 0 }: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
+  const { openEditItemDialog } = useUIDialogStore();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
@@ -145,7 +146,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
                 ))
               ) : isClient && items.length > 0 ? (
                 items.map((item, index) => (
-                  <TableRow key={item.id} data-state={selectedItems.includes(item.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedItems.includes(item.id)} onCheckedChange={(checked) => handleSelectSingle(item.id, Boolean(checked))} aria-label={`Select item ${item.name}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{item.name}</TableCell><TableCell className="hidden md:table-cell truncate max-w-xs">{item.description || '-'}</TableCell><TableCell className="hidden md:table-cell">{item.category}</TableCell><TableCell className="text-right md:text-left">{item.quantity}</TableCell><TableCell className="hidden sm:table-cell">{item.unit}</TableCell><TableCell className="hidden lg:table-cell">{item.supplier ?? 'N/A'}</TableCell><TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell><TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell><TableCell className="hidden lg:table-cell"><ClientOnlyDate date={item.lastUpdated} /></TableCell><TableCell>{item.quantity <= item.reorderPoint ? (<Badge variant="destructive" className="whitespace-nowrap">Low Stock</Badge>) : (<Badge variant="success" className="whitespace-nowrap">In Stock</Badge>)}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for {item.name}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => onEditItem(item.id)}><FileEdit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem><DropdownMenuItem onSelect={() => handleDeleteConfirmation(item.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow>
+                  <TableRow key={item.id} data-state={selectedItems.includes(item.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedItems.includes(item.id)} onCheckedChange={(checked) => handleSelectSingle(item.id, Boolean(checked))} aria-label={`Select item ${item.name}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{item.name}</TableCell><TableCell className="hidden md:table-cell truncate max-w-xs">{item.description || '-'}</TableCell><TableCell className="hidden md:table-cell">{item.category}</TableCell><TableCell className="text-right md:text-left">{item.quantity}</TableCell><TableCell className="hidden sm:table-cell">{item.unit}</TableCell><TableCell className="hidden lg:table-cell">{item.supplier ?? 'N/A'}</TableCell><TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell><TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell><TableCell className="hidden lg:table-cell"><ClientOnlyDate date={item.lastUpdated} /></TableCell><TableCell><div className="flex items-center">{item.quantity <= item.reorderPoint ? (<Badge variant="destructive" className="whitespace-nowrap">Low Stock</Badge>) : (<Badge variant="success" className="whitespace-nowrap">In Stock</Badge>)}</div></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for {item.name}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => openEditItemDialog(item.id)}><FileEdit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem><DropdownMenuItem onSelect={() => handleDeleteConfirmation(item.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow>
                 ))
               ) : (
                 <TableRow><TableCell colSpan={13} className="h-24 text-center">No inventory items found. Add one to get started.</TableCell></TableRow>

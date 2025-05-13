@@ -236,8 +236,8 @@ export default function AuditLogPage() {
                 <div className="space-y-3 text-sm py-4 pr-3">
                     <p><strong className="font-semibold">Timestamp:</strong> <ClientOnlyDate date={viewingLog.timestamp} options={{ dateStyle: 'medium', timeStyle: 'medium' }} /></p>
                     <p><strong className="font-semibold">User:</strong> {viewingLog.user}</p>
-                    <p><strong className="font-semibold">Action:</strong> <Badge variant="secondary">{viewingLog.action}</Badge></p>
-                    <p><strong className="font-semibold">Status:</strong> <Badge variant={getStatusBadgeVariant(viewingLog.status)}>{viewingLog.status}</Badge></p>
+                    <div className="flex items-center"><strong className="font-semibold mr-1">Action:</strong> <Badge variant="secondary">{viewingLog.action}</Badge></div>
+                    <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getStatusBadgeVariant(viewingLog.status)}>{viewingLog.status}</Badge></div>
                     <p><strong className="font-semibold">Details:</strong> {viewingLog.details}</p>
                     {viewingLog.targetId && <p><strong className="font-semibold">Target ID:</strong> {viewingLog.targetId}</p>}
                     {viewingLog.previousState && (
