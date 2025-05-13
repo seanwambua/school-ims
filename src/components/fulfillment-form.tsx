@@ -59,49 +59,59 @@ export function FulfillmentForm({
     name: "items",
   });
 
+  // Memoize the calculation of reqItemsForForm to avoid re-calculating on every render
+  // if linkedRequisition or allFulfillments haven't changed in a meaningful way for this calculation.
+  const reqItemsForForm = React.useMemo(() => {
+    if (!linkedRequisition) return null;
+
+    const existingFulfillmentsForReq = allFulfillments.filter(f => f.requisitionId === linkedRequisition.id);
+
+    return linkedRequisition.items.map(reqItem => {
+        const stockItem = getItemById(reqItem.itemId || '');
+        const availableStock = stockItem ? stockItem.quantity : 0;
+        
+        const alreadyIssuedForThisItem = existingFulfillmentsForReq
+            .filter(f => f.itemId === (reqItem.itemId || stockItem?.id))
+            .reduce((sum, f) => sum + f.quantityIssued, 0);
+        
+        const remainingRequested = Math.max(0, reqItem.quantityRequested - alreadyIssuedForThisItem);
+        
+        let quantityToIssue = 0;
+        if (remainingRequested > 0 && availableStock > 0) {
+             quantityToIssue = Math.min(remainingRequested, availableStock);
+        }
+
+        return {
+            itemId: reqItem.itemId || stockItem?.id || '',
+            itemName: stockItem?.name || reqItem.itemName,
+            quantityIssued: quantityToIssue,
+            _maxIssuable: Math.min(availableStock, remainingRequested),
+            _requested: reqItem.quantityRequested,
+            _alreadyIssued: alreadyIssuedForThisItem,
+            _stock: availableStock
+        };
+    }).filter(item => item.itemId && getItemById(item.itemId));
+  }, [linkedRequisition, allFulfillments, getItemById]);
+
+
   React.useEffect(() => {
-    if (linkedRequisition) {
+    if (linkedRequisition && reqItemsForForm) {
         form.setValue('recipientType', linkedRequisition.requestedBy.type, { shouldValidate: true });
         form.setValue('recipientId', linkedRequisition.requestedBy.id, { shouldValidate: true });
         form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true }); 
         form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
-
-
-        const existingFulfillmentsForReq = allFulfillments.filter(f => f.requisitionId === linkedRequisition.id);
-
-        const reqItemsForForm = linkedRequisition.items.map(reqItem => {
-            const stockItem = getItemById(reqItem.itemId || '');
-            const availableStock = stockItem ? stockItem.quantity : 0;
-            
-            const alreadyIssuedForThisItem = existingFulfillmentsForReq
-                .filter(f => f.itemId === (reqItem.itemId || stockItem?.id))
-                .reduce((sum, f) => sum + f.quantityIssued, 0);
-            
-            const remainingRequested = Math.max(0, reqItem.quantityRequested - alreadyIssuedForThisItem);
-            
-            let quantityToIssue = 0;
-            if (remainingRequested > 0 && availableStock > 0) {
-                 quantityToIssue = Math.min(remainingRequested, availableStock);
-            }
-
-            return {
-                itemId: reqItem.itemId || stockItem?.id || '',
-                itemName: stockItem?.name || reqItem.itemName,
-                quantityIssued: quantityToIssue,
-                _maxIssuable: Math.min(availableStock, remainingRequested),
-                _requested: reqItem.quantityRequested,
-                _alreadyIssued: alreadyIssuedForThisItem,
-                _stock: availableStock
-            };
-        }).filter(item => item.itemId && getItemById(item.itemId)); 
         
         form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 }], { shouldValidate: true });
-    } else {
-        if (form.getValues().requisitionId || !form.getValues().recipientType) { 
+    } else if (!linkedRequisition) {
+        // Only reset if the form was previously for a requisition or if critical fields are missing
+        const currentFormValues = form.getValues();
+        if (currentFormValues.requisitionId || !currentFormValues.recipientType) { 
              form.reset(baseDefaultFulfillmentFormValues);
         }
     }
-  }, [linkedRequisition, getItemById, form, allFulfillments]);
+  // Dependencies: `linkedRequisition` (prop) and `reqItemsForForm` (memoized value).
+  // `form` (from useForm) is stable.
+  }, [linkedRequisition, reqItemsForForm, form]);
 
 
   const selectedRecipientType = form.watch("recipientType");
