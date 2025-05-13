@@ -62,8 +62,10 @@ export function RequisitionSummaryCard({
 
   React.useEffect(() => {
     setIsClient(true);
-    setCurrentDateTime(new Date());
-  }, []);
+    if (isDialogOpen) { // Set current date only when dialog is opened
+      setCurrentDateTime(new Date());
+    }
+  }, [isDialogOpen]);
 
   const summaryItems = React.useMemo((): RequisitionSummaryItem[] => {
     if (!isClient || !actionableRequisitions || !inventoryItems) return [];
@@ -98,7 +100,7 @@ export function RequisitionSummaryCard({
             itemUnit: inventoryItem.unit,
             totalRequested: reqItem.quantityRequested,
             currentStock: inventoryItem.quantity,
-            reorderPoint: inventoryItem.reorderPoint,
+            reorderPoint: inventoryItem.reorderPoint || 0, // Ensure reorderPoint is a number
           });
         }
       });

@@ -153,7 +153,7 @@ body {
 
   /* Styles for the Dialog content when printing */
   .po-print-dialog .print-content,
-  .printable-slip-dialog-content { /* Added class for slip dialog */
+  .printable-slip-dialog-content { 
     position: static !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -161,9 +161,9 @@ body {
     max-height: none !important;
     overflow: visible !important;
     box-shadow: none !important;
-    border: none !important; /* Remove dialog border for print */
+    border: none !important; 
     transform: none !important;
-    padding: 0.5cm !important; /* Print margin */
+    padding: 0.5cm !important; /* Print margin for the slip */
     background-color: white !important;
     color: black !important;
   }
@@ -184,7 +184,7 @@ body {
   
   .printable-slip-dialog-content .dialog-title,
   .printable-slip-dialog-content .dialog-description {
-    text-align: left !important; /* Ensure text aligns left in print */
+    text-align: left !important; 
   }
   
   .printable-slip-dialog-content .dialog-title {
@@ -215,7 +215,7 @@ body {
   .po-print-dialog .print-content .card-header,
   .po-print-dialog .print-content .card-content,
   .po-print-dialog .print-content .card-footer,
-  .printable-slip-dialog-content .print-item-card { /* Apply consistent padding for slip cards */
+  .printable-slip-dialog-content .print-item-card { 
     padding: 0.25cm !important;
   }
 
@@ -231,16 +231,16 @@ body {
   }
 
   .po-print-dialog .print-content .badge,
-  .printable-slip-dialog-content .badge.print-badge-outline { /* Specific style for outline badges */
+  .printable-slip-dialog-content .badge.print-badge-outline { 
     border: 1px solid #555 !important;
     background-color: transparent !important;
     color: black !important;
     padding: 2px 4px;
     font-size: 8pt !important;
   }
-  .printable-slip-dialog-content .badge.print-badge-solid { /* Specific style for solid/colored badges */
-    border: 1px solid #555 !important; /* Ensure border for all badges in print */
-    background-color: #eee !important; /* Light grey for better print visibility */
+  .printable-slip-dialog-content .badge.print-badge-solid { 
+    border: 1px solid #555 !important; 
+    background-color: #eee !important; 
     color: black !important;
     padding: 2px 4px;
     font-size: 8pt !important;
@@ -264,8 +264,7 @@ body {
     color: black !important;
    }
 
-  /* Styles for Requisition Summary Slip within Dialog */
-  .printable-slip-dialog-content h3 { /* For DialogTitle acting as h3 */
+  .printable-slip-dialog-content h3 { 
     font-size: 14pt !important;
     margin-bottom: 0.5cm;
   }
@@ -306,8 +305,8 @@ body {
   body > *:not(.radix-portal):not(iframe) { 
       display: none !important;
    }
-   .radix-portal > [data-radix-dialog-content], /* Target Dialog */
-   .radix-portal > [data-radix-popover-content] /* Target Popover, if still used elsewhere */
+   .radix-portal > [data-radix-dialog-content], 
+   .radix-portal > [data-radix-popover-content] 
    { 
       display: block !important;
       position: static !important; 
@@ -315,7 +314,7 @@ body {
       height: auto !important;
       box-shadow: none !important;
       border: none !important;
-      padding: 0 !important; 
-      background-color: white !important; /* Ensure dialog itself is white */
+      /* padding: 0 !important; */ /* Removed to allow specific dialogs to set their own print padding */
+      background-color: white !important; 
    }
 }
