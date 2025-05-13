@@ -50,7 +50,7 @@ import { Form } from "@/components/ui/form";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
@@ -77,6 +77,7 @@ const pageVariants = {
 export default function RequisitionsPage() {
     const { toast } = useToast();
     const router = useNextRouter();
+    const currentUser = useCurrentUserIdentity();
     const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
     const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
@@ -115,8 +116,8 @@ export default function RequisitionsPage() {
 
     React.useEffect(() => {
       setIsClient(true);
-      logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
-    }, []);
+      logAuditEvent({action: 'VIEW_REQUISITION_LIST', details: 'User viewed requisition list page.', userContext: currentUser});
+    }, [currentUser]);
 
     const requisitionToEditOrAmend = React.useMemo(() => { 
         if (!editingRequisitionId) return null;
@@ -187,7 +188,7 @@ export default function RequisitionsPage() {
             : grades.find(g => g.id === values.requesterId);
 
         if (!requestedBy) {
-            logAuditEvent('CREATE_REQUISITION_FAILURE', `Invalid requester: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, undefined, undefined, values);
+            logAuditEvent({action: 'CREATE_REQUISITION_FAILURE', details: `Invalid requester: Type - ${values.requesterType}, ID - ${values.requesterId}`, status: 'failure', userContext: currentUser, newState: values});
             toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
             return;
         }
@@ -198,11 +199,11 @@ export default function RequisitionsPage() {
                 items: values.items, 
                 reason: values.reason,
             });
-            logAuditEvent('CREATE_REQUISITION', `Created requisition ${newReq.requisitionNumber}`, 'success', undefined, newReq.id, undefined, values);
+            logAuditEvent({action: 'CREATE_REQUISITION', details: `Created requisition ${newReq.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: newReq.id, newState: values});
             toast({ title: "Requisition Submitted", description: "Your request has been successfully submitted for approval." });
             closeAddRequisitionDialog();
         } catch (error: any) {
-            logAuditEvent('CREATE_REQUISITION_FAILURE', `Failed to submit requisition: ${error.message}`, 'failure', undefined, undefined, undefined, values);
+            logAuditEvent({action: 'CREATE_REQUISITION_FAILURE', details: `Failed to submit requisition: ${error.message}`, status: 'failure', userContext: currentUser, newState: values});
             toast({ title: "Error", description: error.message || "Failed to submit requisition. Please try again.", variant: "destructive" });
         }
     };
@@ -211,7 +212,7 @@ export default function RequisitionsPage() {
         const reqToModify = getRequisitionById(requisitionId);
         if (reqToModify) {
             if (!['Pending', 'Rejected', 'Approved'].includes(reqToModify.status)) {
-                 logAuditEvent('EDIT_AMEND_REQUISITION_NOT_ALLOWED', `Attempted to edit/amend requisition ${reqToModify.requisitionNumber} with status ${reqToModify.status}`, 'failure', undefined, requisitionId);
+                 logAuditEvent({action: 'EDIT_AMEND_REQUISITION_NOT_ALLOWED', details: `Attempted to edit/amend requisition ${reqToModify.requisitionNumber} with status ${reqToModify.status}`, status: 'failure', userContext: currentUser, targetId: requisitionId});
                  toast({
                     title: "Cannot Modify",
                     description: `Requisition ${reqToModify.requisitionNumber} is ${reqToModify.status} and cannot be modified. Only 'Pending', 'Rejected', or 'Approved' requisitions can be.`,
@@ -222,20 +223,20 @@ export default function RequisitionsPage() {
             openEditRequisitionDialog(requisitionId); 
         } else {
             toast({ title: "Error", description: "Requisition not found for modification.", variant: "destructive" });
-            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit/amend: ID ${requisitionId}`, 'failure');
+            logAuditEvent({action: 'UPDATE_REQUISITION_FAILURE', details: `Requisition not found for edit/amend: ID ${requisitionId}`, status: 'failure', userContext: currentUser});
         }
     };
 
     const handleEditOrAmendRequisitionSubmit = (values: RequisitionFormValues) => {
         if (!editingRequisitionId) {
             toast({ title: "Error", description: "Cannot update requisition, original ID not found.", variant: "destructive" });
-            logAuditEvent('UPDATE_REQUISITION_FAILURE', 'editingRequisitionId not found during submit.', 'failure', undefined, undefined, undefined, values);
+            logAuditEvent({action: 'UPDATE_REQUISITION_FAILURE', details: 'editingRequisitionId not found during submit.', status: 'failure', userContext: currentUser, newState: values});
             return;
         }
         const requisitionToUpdate = getRequisitionById(editingRequisitionId); 
         if (!requisitionToUpdate) {
              toast({ title: "Error", description: "Cannot update requisition, original data not found.", variant: "destructive" });
-             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Original requisition data not found for ID: ${editingRequisitionId}`, 'failure', undefined, editingRequisitionId, undefined, values);
+             logAuditEvent({action: 'UPDATE_REQUISITION_FAILURE', details: `Original requisition data not found for ID: ${editingRequisitionId}`, status: 'failure', userContext: currentUser, targetId: editingRequisitionId, newState: values});
             return;
         }
 
@@ -246,7 +247,7 @@ export default function RequisitionsPage() {
 
         if (!requestedBy) {
             toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
-            logAuditEvent('UPDATE_REQUISITION_FAILURE', `Invalid requester for update: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, editingRequisitionId, oldValues, values);
+            logAuditEvent({action: 'UPDATE_REQUISITION_FAILURE', details: `Invalid requester for update: Type - ${values.requesterType}, ID - ${values.requesterId}`, status: 'failure', userContext: currentUser, targetId: editingRequisitionId, previousState: oldValues, newState: values});
             return;
         }
         
@@ -259,11 +260,11 @@ export default function RequisitionsPage() {
                 items: values.items, 
                 reason: values.reason,
             });
-            logAuditEvent(operationType === 'Amend' ? 'AMEND_REQUISITION' : 'UPDATE_REQUISITION', `${operationType}ed requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
+            logAuditEvent({action: operationType === 'Amend' ? 'AMEND_REQUISITION' : 'UPDATE_REQUISITION', details: `${operationType}ed requisition ${requisitionToUpdate.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: editingRequisitionId, previousState: oldValues, newState: values});
             toast({ title: `Requisition ${operationType}ed`, description: `Requisition ${requisitionToUpdate.requisitionNumber} has been ${operationType.toLowerCase()}ed and reset to Pending for re-approval.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
-             logAuditEvent(operationType === 'Amend' ? 'AMEND_REQUISITION_FAILURE' : 'UPDATE_REQUISITION_FAILURE', `Failed to ${operationType.toLowerCase()} requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
+             logAuditEvent({action: operationType === 'Amend' ? 'AMEND_REQUISITION_FAILURE' : 'UPDATE_REQUISITION_FAILURE', details: `Failed to ${operationType.toLowerCase()} requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, status: 'failure', userContext: currentUser, targetId: editingRequisitionId, previousState: oldValues, newState: values});
             toast({ title: `Error ${operationType}ing Requisition`, description: error.message || `Failed to ${operationType.toLowerCase()} requisition. Please try again.`, variant: "destructive" });
         }
     };
@@ -277,7 +278,7 @@ export default function RequisitionsPage() {
         if (requisitionAboutToBeDeleted) {
             const oldReqValue = { ...requisitionAboutToBeDeleted };
             deleteRequisition(requisitionAboutToBeDeleted.id);
-            logAuditEvent('DELETE_REQUISITION', `Deleted requisition ${oldReqValue.requisitionNumber}`, 'success', undefined, oldReqValue.id, oldReqValue);
+            logAuditEvent({action: 'DELETE_REQUISITION', details: `Deleted requisition ${oldReqValue.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: oldReqValue.id, previousState: oldReqValue});
             toast({ title: "Requisition Deleted", description: `Requisition ${oldReqValue.requisitionNumber} has been deleted.` });
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
@@ -287,7 +288,7 @@ export default function RequisitionsPage() {
     const executeBatchDeleteRequisition = () => {
         const requisitionsToDeleteDetails = selectedRequisitionIds.map(id => getRequisitionById(id)).filter(Boolean) as Requisition[];
         deleteMultipleRequisitions(selectedRequisitionIds);
-        logAuditEvent('BATCH_DELETE_REQUISITIONS', `Deleted ${selectedRequisitionIds.length} requisitions. IDs: ${selectedRequisitionIds.join(', ')}`, 'success', undefined, undefined, requisitionsToDeleteDetails.map(r => ({id: r.id, requisitionNumber: r.requisitionNumber })));
+        logAuditEvent({action: 'BATCH_DELETE_REQUISITIONS', details: `Deleted ${selectedRequisitionIds.length} requisitions. IDs: ${selectedRequisitionIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: requisitionsToDeleteDetails.map(r => ({id: r.id, requisitionNumber: r.requisitionNumber }))});
         toast({
         title: `${selectedRequisitionIds.length} Requisition(s) Deleted`,
         description: "Selected requisitions have been removed.",
@@ -542,7 +543,7 @@ export default function RequisitionsPage() {
                         <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                              <div className="space-y-1">
                                 <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
-                                <div className="flex items-center"><span className="font-semibold mr-1">Status:</span> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
+                                <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
                                 {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
                                 {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}

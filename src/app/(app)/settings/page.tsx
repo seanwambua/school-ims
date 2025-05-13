@@ -38,7 +38,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Skeleton } from '@/components/ui/skeleton';
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { StaffMember, Grade } from '@/lib/types';
@@ -59,6 +59,7 @@ interface EditableNameListProps {
   onUpdate: (oldName: string, newName: string, type: SettingType) => { success: boolean, message?: string };
   onDelete: (name: string, type: SettingType) => void;
   isLoading: boolean;
+  currentUserContext: ReturnType<typeof useCurrentUserIdentity>; 
 }
 
 const EditableNameList: React.FC<EditableNameListProps> = ({
@@ -70,6 +71,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   onUpdate,
   onDelete,
   isLoading,
+  currentUserContext,
 }) => {
   const { toast } = useToast();
   const {
@@ -125,10 +127,10 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     const trimmedName = values.name.trim();
     if (dialogMode === 'edit' && currentEditingName) {
       result = onUpdate(currentEditingName, trimmedName, itemType);
-      logAuditEvent(`UPDATE_${itemType.toUpperCase()}` as any, `Updated ${itemType} from "${currentEditingName}" to "${trimmedName}"`, result?.success ? 'success' : 'failure', undefined, undefined, {oldName: currentEditingName}, {newName: trimmedName});
+      logAuditEvent({action: `UPDATE_${itemType.toUpperCase()}` as any, details: `Updated ${itemType} from "${currentEditingName}" to "${trimmedName}"`, status: result?.success ? 'success' : 'failure', userContext: currentUserContext, previousState: {name: currentEditingName}, newState: {name: trimmedName}});
     } else if (dialogMode === 'add') {
       result = onAdd(trimmedName, itemType);
-      logAuditEvent(`ADD_${itemType.toUpperCase()}` as any, `Added ${itemType} "${trimmedName}"`, result?.success ? 'success' : 'failure', undefined, undefined, undefined, {name: trimmedName});
+      logAuditEvent({action: `ADD_${itemType.toUpperCase()}` as any, details: `Added ${itemType} "${trimmedName}"`, status: result?.success ? 'success' : 'failure', userContext: currentUserContext, newState: {name: trimmedName}});
     }
 
     if (result?.success) {
@@ -153,7 +155,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   const executeDelete = () => {
     if (nameToDelete) {
       onDelete(nameToDelete, itemType);
-      logAuditEvent(`DELETE_${itemType.toUpperCase()}` as any, `Deleted ${itemType} "${nameToDelete}"`, 'success', undefined, undefined, {name: nameToDelete});
+      logAuditEvent({action: `DELETE_${itemType.toUpperCase()}` as any, details: `Deleted ${itemType} "${nameToDelete}"`, status: 'success', userContext: currentUserContext, previousState: {name: nameToDelete}});
       toast({ title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} Deleted`, description: `"${nameToDelete}" removed.`, variant: "destructive" });
     }
     closeDeleteConfirmation();
@@ -172,8 +174,8 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           <PlusCircle className="mr-2 h-4 w-4" />Add
         </Button>
       </CardHeader>
-      <CardContent className="flex-grow overflow-hidden"> {/* Changed to overflow-hidden */}
-        <ScrollArea className="h-full max-h-[200px] sm:max-h-[250px] md:max-h-[300px] pr-3"> {/* Added ScrollArea */}
+      <CardContent className="flex-grow overflow-hidden"> 
+        <ScrollArea className="h-full max-h-[200px] sm:max-h-[250px] md:max-h-[300px] pr-3"> 
           <div className="space-y-2">
             {isLoading ? (
               Array(3).fill(null).map((_, index) => (
@@ -244,6 +246,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 
 const StaffManagementPopoverContent: React.FC = () => {
     const { toast } = useToast();
+    const currentUser = useCurrentUserIdentity();
     const { staffMembers, addStaffMember: addStaffMemberToStore, updateStaffMember: updateStaffMemberInStore, deleteStaffMember: deleteStaffMemberFromStore, deleteMultipleStaffMembers, getStaffMemberById } = useSettingsStore();
     const {
         isAddItemDialogOpen: isStaffFormDialogOpen,
@@ -314,7 +317,7 @@ const StaffManagementPopoverContent: React.FC = () => {
             const oldValues = { ...staffToEdit };
             const result = updateStaffMemberInStore(editingStaffId, staffPayload);
             if(result.success && result.data){
-                logAuditEvent('UPDATE_STAFF', `Updated staff member "${result.data.name}" (ID: ${editingStaffId})`, 'success', undefined, editingStaffId, oldValues, result.data);
+                logAuditEvent({action: 'UPDATE_STAFF', details: `Updated staff member "${result.data.name}" (ID: ${editingStaffId})`, status: 'success', userContext: currentUser, targetId: editingStaffId, previousState: oldValues, newState: result.data});
                 toast({ title: "Staff Updated", description: `"${result.data.name}" updated.` });
                 handleCloseStaffFormDialogInternal();
             } else {
@@ -324,7 +327,7 @@ const StaffManagementPopoverContent: React.FC = () => {
         } else {
             const result = addStaffMemberToStore(staffPayload);
             if(result.success && result.data){
-                logAuditEvent('ADD_STAFF', `Added staff member "${result.data.name}"`, 'success', undefined, result.data.id, undefined, result.data);
+                logAuditEvent({action: 'ADD_STAFF', details: `Added staff member "${result.data.name}"`, status: 'success', userContext: currentUser, targetId: result.data.id, newState: result.data});
                 toast({ title: "Staff Added", description: `"${result.data.name}" added.` });
                 handleCloseStaffFormDialogInternal();
             } else {
@@ -343,7 +346,7 @@ const StaffManagementPopoverContent: React.FC = () => {
         if (staffAboutToBeDeleted) {
             const oldStaffValue = { ...staffAboutToBeDeleted };
             deleteStaffMemberFromStore(staffAboutToBeDeleted.id);
-            logAuditEvent('DELETE_STAFF', `Deleted staff member "${oldStaffValue.name}"`, 'success', undefined, oldStaffValue.id, oldStaffValue);
+            logAuditEvent({action: 'DELETE_STAFF', details: `Deleted staff member "${oldStaffValue.name}"`, status: 'success', userContext: currentUser, targetId: oldStaffValue.id, previousState: oldStaffValue});
             toast({ title: "Staff Member Deleted", description: `"${oldStaffValue.name}" removed.`, variant: "destructive" });
             setIsDeleteStaffAlertDialogOpen(false);
             setStaffToDeleteId(null);
@@ -353,7 +356,7 @@ const StaffManagementPopoverContent: React.FC = () => {
     const executeBatchDeleteStaff = () => {
         const staffToDeleteDetails = selectedStaffIds.map(id => getStaffMemberById(id)).filter(Boolean) as StaffMember[];
         deleteMultipleStaffMembers(selectedStaffIds);
-        logAuditEvent('BATCH_DELETE_STAFF', `Deleted ${selectedStaffIds.length} staff members. IDs: ${selectedStaffIds.join(', ')}`, 'success', undefined, undefined, staffToDeleteDetails.map(s => ({ id: s.id, name: s.name })));
+        logAuditEvent({action: 'BATCH_DELETE_STAFF', details: `Deleted ${selectedStaffIds.length} staff members. IDs: ${selectedStaffIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: staffToDeleteDetails.map(s => ({ id: s.id, name: s.name }))});
         toast({ title: `${selectedStaffIds.length} Staff Member(s) Deleted`, description: "Selected staff members have been removed." });
         setIsBatchDeleteStaffDialogOpen(false);
         setSelectedStaffIds([]);
@@ -388,7 +391,7 @@ const StaffManagementPopoverContent: React.FC = () => {
                     <Button onClick={() => handleOpenStaffFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Staff</Button>
                 </div>
             </div>
-            <ScrollArea className="max-h-[40vh] overflow-y-auto pr-1"> {/* Increased max-h */}
+            <ScrollArea className="max-h-[40vh] overflow-y-auto pr-1"> 
                  <Table>
                     <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllStaffCheckedState} onCheckedChange={handleSelectAllStaff} aria-label="Select all staff members" disabled={!isClient || validStaffMembers.length === 0}/></TableHead><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead className="hidden sm:table-cell">Department</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
@@ -446,6 +449,7 @@ const StaffManagementPopoverContent: React.FC = () => {
 
 const GradesManagementPopoverContent: React.FC = () => {
     const { toast } = useToast();
+    const currentUser = useCurrentUserIdentity();
     const { grades, addGrade: addGradeToStore, updateGrade: updateGradeInStore, deleteGrade: deleteGradeFromStore, deleteMultipleGrades, getGradeById } = useSettingsStore();
     const {
         isAddGradeDialogOpen, openAddGradeDialog, closeAddGradeDialog,
@@ -504,7 +508,7 @@ const GradesManagementPopoverContent: React.FC = () => {
             const oldValues = { ...gradeToEdit };
             const result = updateGradeInStore(editingGradeId, gradePayload);
              if(result.success && result.data){
-                logAuditEvent('UPDATE_GRADE', `Updated grade/class from "${oldValues.name}" to "${result.data.name}" (ID: ${editingGradeId})`, 'success', undefined, editingGradeId, oldValues, result.data);
+                logAuditEvent({action: 'UPDATE_GRADE', details: `Updated grade/class from "${oldValues.name}" to "${result.data.name}" (ID: ${editingGradeId})`, status: 'success', userContext: currentUser, targetId: editingGradeId, previousState: oldValues, newState: result.data});
                 toast({ title: "Grade Updated", description: `"${result.data.name}" updated.` });
                 handleCloseGradeFormDialogInternal();
             } else {
@@ -515,7 +519,7 @@ const GradesManagementPopoverContent: React.FC = () => {
         } else {
             const result = addGradeToStore(gradePayload);
             if(result.success && result.data){
-                logAuditEvent('ADD_GRADE', `Added grade/class "${result.data.name}"`, 'success', undefined, result.data.id, undefined, result.data);
+                logAuditEvent({action: 'ADD_GRADE', details: `Added grade/class "${result.data.name}"`, status: 'success', userContext: currentUser, targetId: result.data.id, newState: result.data});
                 toast({ title: "Grade Added", description: `"${result.data.name}" added.` });
                 handleCloseGradeFormDialogInternal();
             } else {
@@ -534,7 +538,7 @@ const GradesManagementPopoverContent: React.FC = () => {
         if (gradeAboutToBeDeleted) {
             const oldGradeValue = { ...gradeAboutToBeDeleted };
             deleteGradeFromStore(gradeAboutToBeDeleted.id);
-            logAuditEvent('DELETE_GRADE', `Deleted grade/class "${oldGradeValue.name}"`, 'success', undefined, oldGradeValue.id, oldGradeValue);
+            logAuditEvent({action: 'DELETE_GRADE', details: `Deleted grade/class "${oldGradeValue.name}"`, status: 'success', userContext: currentUser, targetId: oldGradeValue.id, previousState: oldGradeValue});
             toast({ title: "Grade/Class Deleted", description: `"${oldGradeValue.name}" removed.`, variant: "destructive" });
             setIsDeleteGradeAlertDialogOpen(false);
             setGradeToDeleteId(null);
@@ -544,7 +548,7 @@ const GradesManagementPopoverContent: React.FC = () => {
     const executeBatchDeleteGrades = () => {
         const gradesToDeleteDetails = selectedGradeIds.map(id => getGradeById(id)).filter(Boolean) as Grade[];
         deleteMultipleGrades(selectedGradeIds);
-        logAuditEvent('BATCH_DELETE_GRADES', `Deleted ${selectedGradeIds.length} grades/classes. IDs: ${selectedGradeIds.join(', ')}`, 'success', undefined, undefined, gradesToDeleteDetails.map(g => ({ id: g.id, name: g.name })));
+        logAuditEvent({action: 'BATCH_DELETE_GRADES', details: `Deleted ${selectedGradeIds.length} grades/classes. IDs: ${selectedGradeIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: gradesToDeleteDetails.map(g => ({ id: g.id, name: g.name }))});
         toast({ title: `${selectedGradeIds.length} Grade(s)/Class(es) Deleted`, description: "Selected grades/classes have been removed." });
         setIsBatchDeleteGradeDialogOpen(false);
         setSelectedGradeIds([]);
@@ -580,7 +584,7 @@ const GradesManagementPopoverContent: React.FC = () => {
                     <Button onClick={() => handleOpenGradeFormDialogInternal()} size="sm"><PlusCircle className="mr-2 h-4 w-4"/>Add Grade/Class</Button>
                 </div>
             </div>
-             <ScrollArea className="max-h-[40vh] overflow-y-auto pr-1"> {/* Increased max-h */}
+             <ScrollArea className="max-h-[40vh] overflow-y-auto pr-1"> 
                  <Table>
                     <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllGradesCheckedState} onCheckedChange={handleSelectAllGrades} aria-label="Select all grades/classes" disabled={!isClient || validGrades.length === 0}/></TableHead><TableHead>Name</TableHead><TableHead className="hidden sm:table-cell">Teacher In Charge</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                     <TableBody>
@@ -646,13 +650,14 @@ export default function SettingsPage() {
     units, addUnit, updateUnit, deleteUnit,
     suppliers, addSupplier, updateSupplier, deleteSupplier,
   } = useSettingsStore();
+  const currentUser = useCurrentUserIdentity();
 
   const [isClient, setIsClient] = React.useState(false);
 
   React.useEffect(() => {
     setIsClient(true);
-    logAuditEvent('VIEW_SETTINGS_PAGE', 'User viewed general settings page.');
-  }, []);
+    logAuditEvent({action: 'VIEW_SETTINGS_PAGE', details: 'User viewed general settings page.', userContext: currentUser});
+  }, [currentUser]);
 
   const commonActions = {
     category: { add: addCategory, update: updateCategory, delete: deleteCategory },
@@ -711,6 +716,7 @@ export default function SettingsPage() {
           onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
           onDelete={(name, type) => commonActions[type].delete(name)}
           isLoading={!isClient}
+          currentUserContext={currentUser}
         />
 
         <EditableNameList
@@ -722,6 +728,7 @@ export default function SettingsPage() {
           onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
           onDelete={(name, type) => commonActions[type].delete(name)}
           isLoading={!isClient}
+          currentUserContext={currentUser}
         />
 
         <EditableNameList
@@ -733,8 +740,10 @@ export default function SettingsPage() {
           onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
           onDelete={(name, type) => commonActions[type].delete(name)}
           isLoading={!isClient}
+          currentUserContext={currentUser}
         />
       </div>
     </motion.div>
   );
 }
+

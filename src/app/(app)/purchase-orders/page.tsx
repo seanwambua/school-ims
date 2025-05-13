@@ -51,7 +51,7 @@ import { Form } from "@/components/ui/form";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -83,6 +83,7 @@ const pageVariants = {
 
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
+    const currentUser = useCurrentUserIdentity();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders, addPurchaseOrder, updatePurchaseOrder, batchUpdatePurchaseOrderStatus } = usePurchaseOrderStore();
     const { items: inventoryItems, updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem, getLowStockItems } = useInventoryStore();
     const { suppliers, units, addSupplier: addSupplierToStore, addUnit: addUnitToStore } = useSettingsStore();
@@ -122,8 +123,8 @@ export default function PurchaseOrdersPage() {
 
     React.useEffect(() => {
       setIsClient(true);
-      logAuditEvent('VIEW_PO_LIST', 'User viewed purchase order list page.');
-    }, []);
+      logAuditEvent({action: 'VIEW_PO_LIST', details: 'User viewed purchase order list page.', userContext: currentUser});
+    }, [currentUser]);
 
      React.useEffect(() => {
         if (editingPurchaseOrderId && isEditPurchaseOrderDialogOpen) {
@@ -195,11 +196,11 @@ export default function PurchaseOrdersPage() {
         }));
         try {
             const newPO = addPurchaseOrder({ supplier: values.supplier, notes: values.notes, items: orderItems, createdBy: "staff-current-user-mock" });
-            logAuditEvent('CREATE_PO', `Created PO draft ${newPO.poNumber}`, 'success', undefined, newPO.id, undefined, values);
+            logAuditEvent({action: 'CREATE_PO', details: `Created PO draft ${newPO.poNumber}`, status: 'success', userContext: currentUser, targetId: newPO.id, newState: values});
             toast({ title: "Purchase Order Created", description: "The new purchase order has been saved as a draft." });
             closeAddPurchaseOrderDialog();
         } catch (error: any) {
-            logAuditEvent('CREATE_PO_FAILURE', `Failed to create PO: ${error.message}`, 'failure', undefined, undefined, undefined, values);
+            logAuditEvent({action: 'CREATE_PO_FAILURE', details: `Failed to create PO: ${error.message}`, status: 'failure', userContext: currentUser, newState: values});
             toast({ title: "Error", description: "Failed to create purchase order. Please try again.", variant: "destructive" });
         }
     };
@@ -208,27 +209,27 @@ export default function PurchaseOrdersPage() {
         const currentPO = getPurchaseOrderById(poId);
         if (currentPO) {
             if (currentPO.status !== 'Draft' && currentPO.status !== 'Pending Approval') {
-                 logAuditEvent('EDIT_PO_NOT_ALLOWED', `Attempted to edit PO ${currentPO.poNumber} with status ${currentPO.status}`, 'failure', undefined, poId);
+                 logAuditEvent({action: 'EDIT_PO_NOT_ALLOWED', details: `Attempted to edit PO ${currentPO.poNumber} with status ${currentPO.status}`, status: 'failure', userContext: currentUser, targetId: poId});
                  toast({ title: "Cannot Edit", description: `Purchase Order ${currentPO.poNumber} is ${currentPO.status} and cannot be edited.`, variant: "destructive" });
                 return;
             }
             openEditPurchaseOrderDialog(poId);
         } else {
             toast({ title: "Error", description: "Purchase Order not found for editing.", variant: "destructive" });
-            logAuditEvent('UPDATE_PO_FAILURE', `Purchase Order not found for edit: ID ${poId}`, 'failure');
+            logAuditEvent({action: 'UPDATE_PO_FAILURE', details: `Purchase Order not found for edit: ID ${poId}`, status: 'failure', userContext: currentUser});
         }
     };
 
     const handleEditPOSubmit = (values: PurchaseOrderFormValues) => {
         if (!editingPurchaseOrderId) {
              toast({ title: "Error", description: "Cannot update PO, original ID not found.", variant: "destructive" });
-             logAuditEvent('UPDATE_PO_FAILURE', `editingPurchaseOrderId not found during submit.`, 'failure', undefined, undefined, undefined, values);
+             logAuditEvent({action: 'UPDATE_PO_FAILURE', details: `editingPurchaseOrderId not found during submit.`, status: 'failure', userContext: currentUser, newState: values});
             return;
         }
         const poToEdit = getPurchaseOrderById(editingPurchaseOrderId);
         if(!poToEdit) {
             toast({ title: "Error", description: "Cannot update PO, original data not found.", variant: "destructive" });
-            logAuditEvent('UPDATE_PO_FAILURE', `Original PO data not found for ID: ${editingPurchaseOrderId}`, 'failure', undefined, editingPurchaseOrderId, undefined, values);
+            logAuditEvent({action: 'UPDATE_PO_FAILURE', details: `Original PO data not found for ID: ${editingPurchaseOrderId}`, status: 'failure', userContext: currentUser, targetId: editingPurchaseOrderId, newState: values});
             return;
         }
 
@@ -238,11 +239,11 @@ export default function PurchaseOrdersPage() {
         }));
         try {
             updatePurchaseOrder({ ...poToEdit, supplier: values.supplier, notes: values.notes, items: orderItems, status: poToEdit.status === 'Pending Approval' ? 'Pending Approval' : 'Draft' });
-            logAuditEvent('UPDATE_PO', `Updated PO ${poToEdit.poNumber}`, 'success', undefined, editingPurchaseOrderId, oldValues, values);
+            logAuditEvent({action: 'UPDATE_PO', details: `Updated PO ${poToEdit.poNumber}`, status: 'success', userContext: currentUser, targetId: editingPurchaseOrderId, previousState: oldValues, newState: values});
             toast({ title: "Purchase Order Updated", description: `Purchase Order ${poToEdit.poNumber} has been updated.` });
             closeEditPurchaseOrderDialog();
         } catch (error: any) {
-             logAuditEvent('UPDATE_PO_FAILURE', `Failed to update PO ${poToEdit.poNumber}: ${error.message}`, 'failure', undefined, editingPurchaseOrderId, oldValues, values);
+             logAuditEvent({action: 'UPDATE_PO_FAILURE', details: `Failed to update PO ${poToEdit.poNumber}: ${error.message}`, status: 'failure', userContext: currentUser, targetId: editingPurchaseOrderId, previousState: oldValues, newState: values});
              toast({ title: "Error", description: "Failed to update purchase order. Please try again.", variant: "destructive" });
         }
     };
@@ -260,9 +261,9 @@ export default function PurchaseOrdersPage() {
             'Draft': `Purchase Order ${po.poNumber} status reverted to Draft.`,
             'Pending Approval': `Purchase Order ${po.poNumber} set to Pending Approval.`
         }
-        const toastVariant = status === 'Cancelled' || status === 'Rejected' ? "destructive" : "default";
+        const toastVariant = status === 'Cancelled' /* || status === 'Rejected' - No Rejected status for PO */ ? "destructive" : "default";
 
-        if (status === 'Received') { // Handle inventory update for single receive
+        if (status === 'Received') { 
              po.items.forEach(orderItem => {
                 let stockItem = getInventoryItemById(orderItem.itemId || '');
                 if (!stockItem && orderItem.itemId) { stockItem = inventoryItems.find(i => i.id === orderItem.itemId); }
@@ -273,18 +274,18 @@ export default function PurchaseOrdersPage() {
                 } else {
                     const newItemForInventory = { name: orderItem.itemName, description: orderItem.description || "", category: "Default", quantity: orderItem.quantity, unit: orderItem.unit || "Units", reorderPoint: 10, location: "", supplier: po.supplier || "" };
                     const added = addInventoryItem(newItemForInventory);
-                    logAuditEvent('RECEIVE_PO_ITEM_ADDED', `Item "${orderItem.itemName}" (ID: ${added.id}) added to inventory from PO ${po.poNumber}`, 'success', undefined, po.id);
+                    logAuditEvent({action: 'RECEIVE_PO_ITEM_ADDED', details: `Item "${orderItem.itemName}" (ID: ${added.id}) added to inventory from PO ${po.poNumber}`, status: 'success', userContext: currentUser, targetId: po.id});
                 }
             });
         }
         updatePurchaseOrderStatus(poId, status, "staff-current-user-mock");
-        logAuditEvent(`${status.toUpperCase().replace(' ', '_')}_PO` as AuditLogActionType, userMessages[status], 'success', undefined, poId);
+        logAuditEvent({action: `${status.toUpperCase().replace(' ', '_')}_PO` as AuditLogActionType, details: userMessages[status], status: 'success', userContext: currentUser, targetId: poId});
         toast({title: `PO ${status}`, description: userMessages[status], variant: toastVariant});
     };
 
 
     const handleDeleteDraftConfirmation = (poId: string) => { setPurchaseOrderToDeleteId(poId); setIsDeletePurchaseOrderAlertDialogOpen(true); };
-    const executeDeleteDraft = () => { if (poAboutToBeDeleted) { const oldPOVal = {...poAboutToBeDeleted}; deletePurchaseOrder(poAboutToBeDeleted.id); logAuditEvent('DELETE_PO', `Deleted PO draft ${oldPOVal.poNumber}`, 'success', undefined, oldPOVal.id, oldPOVal); toast({title: "Draft Deleted", description: `PO Draft ${oldPOVal.poNumber} has been deleted.`}); setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null); }};
+    const executeDeleteDraft = () => { if (poAboutToBeDeleted) { const oldPOVal = {...poAboutToBeDeleted}; deletePurchaseOrder(poAboutToBeDeleted.id); logAuditEvent({action: 'DELETE_PO', details: `Deleted PO draft ${oldPOVal.poNumber}`, status: 'success', userContext: currentUser, targetId: oldPOVal.id, previousState: oldPOVal}); toast({title: "Draft Deleted", description: `PO Draft ${oldPOVal.poNumber} has been deleted.`}); setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null); }};
     
     const executeBatchDeletePO = () => {
         const deletablePOs = selectedPOIds.filter(id => { 
@@ -295,10 +296,10 @@ export default function PurchaseOrdersPage() {
 
         if (deletablePOs.length > 0) { 
             deleteMultiplePurchaseOrders(deletablePOs); 
-            logAuditEvent('BATCH_DELETE_POS', `Deleted ${deletablePOs.length} POs. IDs: ${deletablePOs.join(', ')}`, 'success', undefined, undefined, posToDeleteDetails.map(p => ({id: p.id, poNumber: p.poNumber}))); 
+            logAuditEvent({action: 'BATCH_DELETE_POS', details: `Deleted ${deletablePOs.length} POs. IDs: ${deletablePOs.join(', ')}`, status: 'success', userContext: currentUser, previousState: posToDeleteDetails.map(p => ({id: p.id, poNumber: p.poNumber}))}); 
             toast({ title: `${deletablePOs.length} Purchase Order(s) Deleted`, description: "Selected draft or cancelled POs have been removed."}); 
         } else { 
-            logAuditEvent('BATCH_DELETE_POS_NO_ACTION', `No deletable POs selected. Attempted IDs: ${selectedPOIds.join(', ')}`, 'info'); 
+            logAuditEvent({action: 'BATCH_DELETE_POS_NO_ACTION', details: `No deletable POs selected. Attempted IDs: ${selectedPOIds.join(', ')}`, status: 'info', userContext: currentUser}); 
             toast({ title: "No POs Deleted", description: "Only Draft or Cancelled POs can be batch deleted.", variant: "destructive" }); 
         }
         setIsBatchDeletePODialogOpen(false); 
@@ -334,14 +335,14 @@ export default function PurchaseOrdersPage() {
                 title: "Batch Update Successful",
                 description: `${updatedCount} purchase order(s) were updated to ${batchActionTargetStatus}. ${selectedPOIds.length - updatedCount > 0 ? `${selectedPOIds.length - updatedCount} PO(s) could not be updated (invalid status or already in target status).` : ''}`,
             });
-            logAuditEvent('BATCH_UPDATE_PO_STATUS', `Batch updated ${updatedCount} POs to ${batchActionTargetStatus}. IDs: ${selectedPOIds.join(', ')}`, 'success');
+            logAuditEvent({action: 'BATCH_UPDATE_PO_STATUS', details: `Batch updated ${updatedCount} POs to ${batchActionTargetStatus}. IDs: ${selectedPOIds.join(', ')}`, status: 'success', userContext: currentUser});
         } else {
             toast({
                 title: "Batch Update No Action",
                 description: `No purchase orders were updated to ${batchActionTargetStatus}. They might already be in this status or the transition is not allowed for any selected PO.`,
                 variant: "default", 
             });
-            logAuditEvent('BATCH_UPDATE_PO_STATUS_NO_ACTION', `No POs updated in batch to ${batchActionTargetStatus}. IDs: ${selectedPOIds.join(', ')}`, 'info');
+            logAuditEvent({action: 'BATCH_UPDATE_PO_STATUS_NO_ACTION', details: `No POs updated in batch to ${batchActionTargetStatus}. IDs: ${selectedPOIds.join(', ')}`, status: 'info', userContext: currentUser});
         }
         setSelectedPOIds([]);
         setIsBatchStatusUpdateDialogOpen(false);
@@ -353,7 +354,7 @@ export default function PurchaseOrdersPage() {
         const lowStockItemsList = getLowStockItems(); 
         if (!isClient || lowStockItemsList.length === 0) {
             toast({ title: "No Low Stock Items", description: "There are no items currently below their reorder point." });
-            logAuditEvent('CREATE_PO_AUTO_SKIP', 'No low stock items to generate POs for.', 'info');
+            logAuditEvent({action: 'CREATE_PO_AUTO_SKIP', details: 'No low stock items to generate POs for.', status: 'info', userContext: currentUser});
             return;
         }
 
@@ -370,7 +371,7 @@ export default function PurchaseOrdersPage() {
 
         if (itemsToOrder.length === 0) {
             toast({ title: "No Action Needed", description: "Open purchase orders may already exist for all low stock items." });
-            logAuditEvent('CREATE_PO_AUTO_SKIP', 'All low stock items already have open POs.', 'info');
+            logAuditEvent({action: 'CREATE_PO_AUTO_SKIP', details: 'All low stock items already have open POs.', status: 'info', userContext: currentUser});
             return;
         }
 
@@ -408,10 +409,10 @@ export default function PurchaseOrdersPage() {
                         createdBy: "System Generated",
                         notes: "Automatically generated for low stock items.",
                     });
-                    logAuditEvent('CREATE_PO_AUTO', `Auto-generated PO draft ${newPO.poNumber} for ${poItems.length} item(s). Supplier: ${supplierNameOrKey}`, 'success', undefined, newPO.id, undefined, { items: poItems.map(i => `${i.itemName} (Qty: ${i.quantity})`).join(', ') });
+                    logAuditEvent({action: 'CREATE_PO_AUTO', details: `Auto-generated PO draft ${newPO.poNumber} for ${poItems.length} item(s). Supplier: ${supplierNameOrKey}`, status: 'success', userContext: currentUser, targetId: newPO.id, newState: { items: poItems.map(i => `${i.itemName} (Qty: ${i.quantity})`).join(', ') }});
                     poCreatedCount++;
                 } catch (error: any) {
-                    logAuditEvent('CREATE_PO_AUTO_FAILURE', `Failed to auto-generate PO for supplier ${supplierNameOrKey}: ${error.message}`, 'failure', undefined, undefined, undefined, { supplier: supplierNameOrKey });
+                    logAuditEvent({action: 'CREATE_PO_AUTO_FAILURE', details: `Failed to auto-generate PO for supplier ${supplierNameOrKey}: ${error.message}`, status: 'failure', userContext: currentUser, newState: { supplier: supplierNameOrKey }});
                     toast({ title: "Error Generating PO", description: `Could not create PO for supplier ${supplierNameOrKey}.`, variant: "destructive"});
                 }
             }
@@ -573,3 +574,4 @@ export default function PurchaseOrdersPage() {
         </motion.div>
     );
 }
+

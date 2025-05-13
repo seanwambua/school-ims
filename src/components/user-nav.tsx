@@ -18,7 +18,7 @@ import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { useUser, useClerk } from '@clerk/nextjs';
 // import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
 import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog';
@@ -29,6 +29,7 @@ type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'prompting';
 
 export function UserNav() {
   const { user } = useUser();
+  const currentUser = useCurrentUserIdentity();
   const { signOut } = useClerk();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
@@ -48,7 +49,7 @@ export function UserNav() {
         // Optional: redirect after sign out if Clerk doesn't handle it via env vars
         // router.push('/'); 
       });
-      logAuditEvent('LOGOUT', 'User logged out successfully.', 'success', user?.primaryEmailAddress?.emailAddress || 'Unknown User');
+      logAuditEvent({action: 'LOGOUT', details: 'User logged out successfully.', status: 'success', userContext: currentUser});
       toast({ title: "Logged Out", description: "You have been successfully logged out." });
     } catch (error) {
       console.error("Error signing out: ", error);
@@ -67,13 +68,13 @@ export function UserNav() {
     // 2. Push localChangesToPush to backend API
     // 3. Update last sync timestamp
     setSyncStatus('synced');
-    logAuditEvent('DATA_SYNC_SUCCESS', 'Data synchronized successfully (placeholder).', 'success', user?.primaryEmailAddress?.emailAddress || 'Unknown User');
+    logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Data synchronized successfully (placeholder).', status: 'success', userContext: currentUser});
     toast({ title: "Data Synced", description: "Your data has been successfully synchronized (placeholder)." });
   };
 
   const handleDataSync = async () => {
     setSyncStatus('syncing');
-    logAuditEvent('DATA_SYNC_START', 'User initiated data synchronization.', 'pending', user?.primaryEmailAddress?.emailAddress || 'Unknown User');
+    logAuditEvent({action: 'DATA_SYNC_START', details: 'User initiated data synchronization.', status: 'pending', userContext: currentUser});
     toast({ title: "Preparing Sync...", description: "Checking sync status (placeholder)." });
 
     // This logic will need significant changes with MongoDB as the primary source of truth.
@@ -129,13 +130,17 @@ export function UserNav() {
     }
   };
 
-  if (!user) {
+  if (!user && isClient) { // Only render login button if client has mounted and user is confirmed not loaded
     return (
       <Button asChild variant="outline">
         <Link href="/sign-in">Login</Link>
       </Button>
     );
   }
+  if (!isClient && !user) { // SSR or before client mount, show nothing or a placeholder
+    return <Skeleton className="h-8 w-20 rounded-md" />; 
+  }
+
 
   return (
     <>
@@ -143,17 +148,17 @@ export function UserNav() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="relative h-8 w-8 rounded-full">
             <Avatar className="h-8 w-8">
-              <AvatarImage src={user.imageUrl} alt={user.fullName || user.primaryEmailAddress?.emailAddress} data-ai-hint="user avatar" />
-              <AvatarFallback>{(user.fullName || user.primaryEmailAddress?.emailAddress || 'U').charAt(0).toUpperCase()}</AvatarFallback>
+              <AvatarImage src={user?.imageUrl} alt={user?.fullName || user?.primaryEmailAddress?.emailAddress} data-ai-hint="user avatar" />
+              <AvatarFallback>{(user?.fullName || user?.primaryEmailAddress?.emailAddress || 'U').charAt(0).toUpperCase()}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-56" align="end" forceMount>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-1">
-              <p className="text-sm font-medium leading-none">{user.fullName || "User"}</p>
+              <p className="text-sm font-medium leading-none">{user?.fullName || "User"}</p>
               <p className="text-xs leading-none text-muted-foreground">
-                {user.primaryEmailAddress?.emailAddress}
+                {user?.primaryEmailAddress?.emailAddress}
               </p>
             </div>
           </DropdownMenuLabel>
@@ -191,3 +196,4 @@ export function UserNav() {
     </>
   );
 }
+

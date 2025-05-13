@@ -51,12 +51,11 @@ import { useToast } from "@/hooks/use-toast";
 import type { Item, StorageLocation, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV } from '@/lib/utils';
 import { motion } from "framer-motion";
-import { useUser } from '@clerk/nextjs';
 
 
 const ITEMS_PER_PAGE = 10;
@@ -79,7 +78,7 @@ const pageVariants = {
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const { user } = useUser(); 
+  const currentUser = useCurrentUserIdentity(); 
   const { 
     items, locations, 
     addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems, 
@@ -108,9 +107,9 @@ export default function InventoryPage() {
 
   React.useEffect(() => {
     setIsClient(true);
-    fetchItems(); // Fetch items on initial load
-    logAuditEvent('VIEW_INVENTORY_PAGE', 'User viewed inventory page.', 'info', user?.primaryEmailAddress?.emailAddress);
-  }, [fetchItems, user]);
+    fetchItems(); 
+    logAuditEvent({action: 'VIEW_INVENTORY_PAGE', details: 'User viewed inventory page.', status: 'info', userContext: currentUser});
+  }, [fetchItems, currentUser]);
 
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
@@ -183,14 +182,14 @@ export default function InventoryPage() {
   const handleAddItemSubmit = async (values: ItemFormValues) => {
     const newItem = await addItemToStore(values);
     if (newItem) {
-      logAuditEvent('ADD_ITEM', `Added item "${values.name}"`, 'success', user?.primaryEmailAddress?.emailAddress, newItem.id, undefined, values);
+      logAuditEvent({action: 'ADD_ITEM', details: `Added item "${values.name}"`, status: 'success', userContext: currentUser, targetId: newItem.id, newState: values});
       toast({
         title: "Item Added",
         description: `Successfully added "${values.name}" to inventory.`,
       });
       uiStore.closeAddItemDialog();
     } else {
-      logAuditEvent('ADD_ITEM_FAILURE', `Failed to add item "${values.name}"`, 'failure', user?.primaryEmailAddress?.emailAddress, undefined, undefined, values);
+      logAuditEvent({action: 'ADD_ITEM_FAILURE', details: `Failed to add item "${values.name}"`, status: 'failure', userContext: currentUser, newState: values});
       toast({
         title: "Error Adding Item",
         description: inventoryError || "Failed to add item. Please try again.",
@@ -205,34 +204,34 @@ export default function InventoryPage() {
       uiStore.openEditItemDialog(itemId);
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
-      logAuditEvent('UPDATE_ITEM_FAILURE', `Attempted to edit non-existent item ID: ${itemId}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+      logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Attempted to edit non-existent item ID: ${itemId}`, status: 'failure', userContext: currentUser});
     }
   };
 
   const handleEditItemSubmit = async (values: ItemFormValues) => {
     if (!uiStore.editingItemId) {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
-      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item, editingItemId not found. Form values: ${JSON.stringify(values)}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+      logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, editingItemId not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser});
       return;
     }
     const itemToEditOriginal = getItemById(uiStore.editingItemId);
     if (!itemToEditOriginal) {
       toast({ title: "Error", description: "Cannot update item, original item data missing.", variant: "destructive" });
-      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item, original item data missing for ID ${uiStore.editingItemId}. Form values: ${JSON.stringify(values)}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+      logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, original item data missing for ID ${uiStore.editingItemId}. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser});
       return;
     }
 
     const oldValues = { ...itemToEditOriginal };
     const success = await updateItemInStore(uiStore.editingItemId, values);
     if (success) {
-      logAuditEvent('UPDATE_ITEM', `Updated item "${values.name}" (ID: ${uiStore.editingItemId})`, 'success', user?.primaryEmailAddress?.emailAddress, uiStore.editingItemId, oldValues, values);
+      logAuditEvent({action: 'UPDATE_ITEM', details: `Updated item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values});
       toast({
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
       uiStore.closeEditItemDialog();
     } else {
-      logAuditEvent('UPDATE_ITEM_FAILURE', `Failed to update item "${values.name}" (ID: ${uiStore.editingItemId})`, 'failure', user?.primaryEmailAddress?.emailAddress, uiStore.editingItemId, oldValues, values);
+      logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'failure', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values});
       toast({
         title: "Error Updating Item",
         description: inventoryError || "Failed to update item. Please try again.",
@@ -261,13 +260,13 @@ export default function InventoryPage() {
     
     const success = await batchUpdateItems(selectedItemIds, updatesToApply);
     if (success) {
-      logAuditEvent('BATCH_UPDATE_ITEMS', `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, 'success', user?.primaryEmailAddress?.emailAddress, selectedItemIds.join(', '), undefined, updatesToApply);
+      logAuditEvent({action: 'BATCH_UPDATE_ITEMS', details: `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, status: 'success', userContext: currentUser, targetId: selectedItemIds.join(', '), newState: updatesToApply});
       toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
       uiStore.closeBatchEditItemDialog();
       batchEditItemForm.reset(); 
       setSelectedItemIds([]); 
     } else {
-      logAuditEvent('BATCH_UPDATE_ITEMS_FAILURE', `Failed to batch update items.`, 'failure', user?.primaryEmailAddress?.emailAddress, selectedItemIds.join(','), undefined, updatesToApply);
+      logAuditEvent({action: 'BATCH_UPDATE_ITEMS_FAILURE', details: `Failed to batch update items.`, status: 'failure', userContext: currentUser, targetId: selectedItemIds.join(','), newState: updatesToApply});
       toast({ title: "Batch Update Error", description: inventoryError || "An error occurred during batch update.", variant: "destructive" });
     }
   };
@@ -280,11 +279,11 @@ export default function InventoryPage() {
   const handleAddLocationSubmit = (values: LocationFormValues) => {
     const newLocation = addLocationToStore(values);
     if (newLocation) {
-      logAuditEvent('ADD_LOCATION', `Added location "${values.name}"`, 'success', user?.primaryEmailAddress?.emailAddress, newLocation.id, undefined, values);
+      logAuditEvent({action: 'ADD_LOCATION', details: `Added location "${values.name}"`, status: 'success', userContext: currentUser, targetId: newLocation.id, newState: values});
       toast({ title: "Location Added", description: `"${values.name}" has been added.` });
       uiStore.closeAddLocationDialog();
     } else {
-      logAuditEvent('ADD_LOCATION_FAILURE', `Failed to add location "${values.name}" (duplicate or invalid).`, 'failure', user?.primaryEmailAddress?.emailAddress, undefined, undefined, values);
+      logAuditEvent({action: 'ADD_LOCATION_FAILURE', details: `Failed to add location "${values.name}" (duplicate or invalid).`, status: 'failure', userContext: currentUser, newState: values});
       toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
     }
   };
@@ -298,7 +297,7 @@ export default function InventoryPage() {
     if (locationAboutToBeDeleted) {
       const itemsInLocation = items.filter(item => item.location === locationAboutToBeDeleted.name);
       if (itemsInLocation.length > 0) {
-          logAuditEvent('DELETE_LOCATION_FAILURE', `Attempted to delete location "${locationAboutToBeDeleted.name}" which still has ${itemsInLocation.length} items assigned.`, 'failure', user?.primaryEmailAddress?.emailAddress, locationAboutToBeDeleted.id);
+          logAuditEvent({action: 'DELETE_LOCATION_FAILURE', details: `Attempted to delete location "${locationAboutToBeDeleted.name}" which still has ${itemsInLocation.length} items assigned.`, status: 'failure', userContext: currentUser, targetId: locationAboutToBeDeleted.id});
           toast({
               title: "Cannot Delete Location",
               description: `Location "${locationAboutToBeDeleted.name}" cannot be deleted because it has ${itemsInLocation.length} item(s) assigned to it. Please reassign items first.`,
@@ -311,7 +310,7 @@ export default function InventoryPage() {
       }
       const oldLocationValue = { ...locationAboutToBeDeleted };
       deleteLocationFromStore(locationAboutToBeDeleted.id);
-      logAuditEvent('DELETE_LOCATION', `Deleted location "${oldLocationValue.name}"`, 'success', user?.primaryEmailAddress?.emailAddress, oldLocationValue.id, oldLocationValue);
+      logAuditEvent({action: 'DELETE_LOCATION', details: `Deleted location "${oldLocationValue.name}"`, status: 'success', userContext: currentUser, targetId: oldLocationValue.id, previousState: oldLocationValue});
       toast({ title: "Location Deleted", description: `"${oldLocationValue.name}" has been removed.` });
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
@@ -324,18 +323,18 @@ export default function InventoryPage() {
         uiStore.openEditLocationDialog(locationId);
      } else {
         toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
-        logAuditEvent('UPDATE_LOCATION_FAILURE', `Attempted to edit non-existent location ID: ${locationId}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+        logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Attempted to edit non-existent location ID: ${locationId}`, status: 'failure', userContext: currentUser});
      }
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
     if (!locationToEdit || !uiStore.editingLocationId) {
-        logAuditEvent('UPDATE_LOCATION_FAILURE', `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+        logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser});
         return;
     }
     const oldValues = { ...locationToEdit };
     updateLocationInStore(uiStore.editingLocationId, values);
-    logAuditEvent('UPDATE_LOCATION', `Updated location "${values.name}" (ID: ${uiStore.editingLocationId})`, 'success', user?.primaryEmailAddress?.emailAddress, uiStore.editingLocationId, oldValues, values);
+    logAuditEvent({action: 'UPDATE_LOCATION', details: `Updated location "${values.name}" (ID: ${uiStore.editingLocationId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingLocationId, previousState: oldValues, newState: values});
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     uiStore.closeEditLocationDialog();
   };
@@ -375,7 +374,7 @@ export default function InventoryPage() {
     const itemsToDeleteDetails = selectedItemIds.map(id => getItemById(id)).filter(Boolean) as Item[];
     const success = await deleteMultipleItems(selectedItemIds);
     if(success) {
-      logAuditEvent('BATCH_DELETE_ITEMS', `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, 'success', user?.primaryEmailAddress?.emailAddress, undefined, itemsToDeleteDetails.map(i => ({id: i.id, name: i.name })));
+      logAuditEvent({action: 'BATCH_DELETE_ITEMS', details: `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: itemsToDeleteDetails.map(i => ({id: i.id, name: i.name }))});
       toast({
         title: `${selectedItemIds.length} Item(s) Deleted`,
         description: "Selected items have been removed from inventory.",
@@ -383,7 +382,7 @@ export default function InventoryPage() {
       setIsBatchDeleteItemDialogOpen(false);
       setSelectedItemIds([]);
     } else {
-       logAuditEvent('BATCH_DELETE_ITEMS_FAILURE', `Failed to batch delete items. IDs: ${selectedItemIds.join(', ')}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+       logAuditEvent({action: 'BATCH_DELETE_ITEMS_FAILURE', details: `Failed to batch delete items. IDs: ${selectedItemIds.join(', ')}`, status: 'failure', userContext: currentUser});
        toast({ title: "Batch Delete Error", description: inventoryError || "An error occurred during batch delete.", variant: "destructive" });
     }
   };
@@ -394,7 +393,7 @@ export default function InventoryPage() {
 
     if (locationsWithItems.length > 0) {
         const locationNames = locationsWithItems.map(l => l.name).join(', ');
-        logAuditEvent('BATCH_DELETE_LOCATIONS_FAILURE', `Attempted to batch delete locations with items: ${locationNames}`, 'failure', user?.primaryEmailAddress?.emailAddress);
+        logAuditEvent({action: 'BATCH_DELETE_LOCATIONS_FAILURE', details: `Attempted to batch delete locations with items: ${locationNames}`, status: 'failure', userContext: currentUser});
         toast({
             title: "Cannot Delete Locations",
             description: `The following locations cannot be deleted as they still have items assigned: ${locationNames}. Please reassign items first.`,
@@ -405,8 +404,8 @@ export default function InventoryPage() {
         return;
     }
     const oldLocationValues = locationsToDeleteDetails.map(loc => ({ ...loc }));
-    deleteMultipleLocations(selectedLocationIds); // Assuming this is synchronous or you handle async elsewhere
-    logAuditEvent('BATCH_DELETE_LOCATIONS', `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, 'success', user?.primaryEmailAddress?.emailAddress, undefined, oldLocationValues);
+    deleteMultipleLocations(selectedLocationIds); 
+    logAuditEvent({action: 'BATCH_DELETE_LOCATIONS', details: `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: oldLocationValues});
     toast({
       title: `${selectedLocationIds.length} Location(s) Deleted`,
       description: "Selected locations have been removed.",
@@ -454,7 +453,7 @@ export default function InventoryPage() {
     const filename = `inventory_export_${dateString}_${timeString}.csv`;
 
     exportDataToCSV(dataToExport, filename);
-    logAuditEvent('EXPORT_INVENTORY_CSV', `Exported ${items.length} items to CSV. Filename: ${filename}`, 'success', user?.primaryEmailAddress?.emailAddress);
+    logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${items.length} items to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser});
     toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
   };
 
@@ -470,12 +469,12 @@ export default function InventoryPage() {
     }
   }
   
-  if (isLoadingInventory && !isClient) { // Initial loading state before client mounts
+  if (isLoadingInventory && !isClient) { 
     return (
       <div className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full">
-        <Skeleton className="h-10 w-1/3 rounded-md" /> {/* Title skeleton */}
-        <Skeleton className="h-12 w-full rounded-md" /> {/* Filters/Actions skeleton */}
-        <Skeleton className="h-96 w-full rounded-md" /> {/* Table skeleton */}
+        <Skeleton className="h-10 w-1/3 rounded-md" /> 
+        <Skeleton className="h-12 w-full rounded-md" /> 
+        <Skeleton className="h-96 w-full rounded-md" /> 
       </div>
     );
   }
@@ -913,3 +912,4 @@ export default function InventoryPage() {
     </motion.div>
   );
 }
+

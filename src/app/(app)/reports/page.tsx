@@ -12,7 +12,7 @@ import { format, addDays, isValid, parseISO } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
 import { Skeleton } from '@/components/ui/skeleton'; 
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { useSettingsStore } from '@/lib/store';
 import { motion } from "framer-motion";
 
@@ -50,11 +50,12 @@ export default function ReportsPage() {
     const [isGenerating, setIsGenerating] = React.useState<boolean>(false);
     const [isClient, setIsClient] = React.useState(false);
     const { categories } = useSettingsStore();
+    const currentUser = useCurrentUserIdentity();
 
     React.useEffect(() => {
         setIsClient(true);
-        logAuditEvent('VIEW_REPORTS_PAGE', 'User viewed reports page.');
-    }, []);
+        logAuditEvent({action: 'VIEW_REPORTS_PAGE', details: 'User viewed reports page.', userContext: currentUser});
+    }, [currentUser]);
 
     const reqStatuses = ["Pending", "Approved", "Issued", "Rejected", "All"];
     const poStatuses = ["Draft", "Pending Approval", "Approved", "Ordered", "Received", "Cancelled", "All"];
@@ -70,7 +71,7 @@ export default function ReportsPage() {
             category: categoryFilter,
             status: statusFilter,
         });
-        logAuditEvent('GENERATE_REPORT', `User generated report: ${selectedReport}`, 'info', undefined, undefined, {type: selectedReport, dateRange, categoryFilter, statusFilter});
+        logAuditEvent({action: 'GENERATE_REPORT', details: `User generated report: ${selectedReport}`, status: 'info', userContext: currentUser, newState: {type: selectedReport, dateRange, categoryFilter, statusFilter}});
         setIsGenerating(true);
         setTimeout(() => {
             setIsGenerating(false);

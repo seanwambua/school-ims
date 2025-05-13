@@ -50,7 +50,7 @@ import {
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form"; 
 import { useToast } from '@/hooks/use-toast';
-import { logAuditEvent } from '@/lib/audit-logger';
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { fulfillmentFormSchema, type FulfillmentFormValues } from '@/lib/schemas';
@@ -83,6 +83,7 @@ export default function FulfillmentPage() {
     const { staffMembers, grades } = useSettingsStore();
     const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
     const router = useNextRouter();
+    const currentUser = useCurrentUserIdentity();
     const {
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
         isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog
@@ -122,8 +123,8 @@ export default function FulfillmentPage() {
     React.useEffect(() => {
         setIsClient(true);
         setIsSummaryLoading(false); 
-        logAuditEvent('VIEW_FULFILLMENT_LOG', 'User viewed fulfillment & actionable requisitions page.');
-    }, []);
+        logAuditEvent({action: 'VIEW_FULFILLMENT_LOG', details: 'User viewed fulfillment & actionable requisitions page.', userContext: currentUser});
+    }, [currentUser]);
 
     const linkedRequisitionForDialog = React.useMemo(() => {
       if (!fulfillingRequisitionId) return null;
@@ -201,13 +202,13 @@ export default function FulfillmentPage() {
 
     const handleApproveRequisition = (reqId: string) => {
         updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock');
-        logAuditEvent('APPROVE_REQUISITION', `Approved requisition ${getRequisitionById(reqId)?.requisitionNumber}`, 'success', undefined, reqId);
+        logAuditEvent({action: 'APPROVE_REQUISITION', details: `Approved requisition ${getRequisitionById(reqId)?.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: reqId});
         toast({ title: "Requisition Approved", description: `Requisition ${getRequisitionById(reqId)?.requisitionNumber} approved.`});
     };
 
     const handleRejectRequisition = (reqId: string) => {
         updateRequisitionStatus(reqId, 'Rejected');
-        logAuditEvent('REJECT_REQUISITION', `Rejected requisition ${getRequisitionById(reqId)?.requisitionNumber}`, 'success', undefined, reqId);
+        logAuditEvent({action: 'REJECT_REQUISITION', details: `Rejected requisition ${getRequisitionById(reqId)?.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: reqId});
         toast({ title: "Requisition Rejected", description: `Requisition ${getRequisitionById(reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
     };
 
@@ -220,7 +221,7 @@ export default function FulfillmentPage() {
         if (requisitionAboutToBeDeleted) {
             const oldReqValue = { ...requisitionAboutToBeDeleted };
             deleteRequisition(requisitionAboutToBeDeleted.id);
-            logAuditEvent('DELETE_REQUISITION', `Deleted requisition ${oldReqValue.requisitionNumber}`, 'success', undefined, oldReqValue.id, oldReqValue);
+            logAuditEvent({action: 'DELETE_REQUISITION', details: `Deleted requisition ${oldReqValue.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: oldReqValue.id, previousState: oldReqValue});
             toast({ title: "Requisition Deleted", description: `Requisition ${oldReqValue.requisitionNumber} has been deleted.` });
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
@@ -253,7 +254,7 @@ export default function FulfillmentPage() {
             : grades.find(g => g.id === values.recipientId);
 
         if (!issuedTo) {
-            logAuditEvent('CREATE_FULFILLMENT_FAILURE', `Invalid recipient: Type - ${values.recipientType}, ID - ${values.recipientId}`, 'failure', undefined, undefined, undefined, values);
+            logAuditEvent({action: 'CREATE_FULFILLMENT_FAILURE', details: `Invalid recipient: Type - ${values.recipientType}, ID - ${values.recipientId}`, status: 'failure', userContext: currentUser, newState: values});
             toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
             return;
         }
@@ -262,14 +263,14 @@ export default function FulfillmentPage() {
 
         if (itemsToProcess.length === 0) {
             toast({ title: "No Items to Fulfill", description: "Please specify a quantity greater than 0 for at least one item.", variant: "destructive" });
-            logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', 'No items with quantity > 0 submitted.', 'failure', undefined, values.requisitionId, undefined, values);
+            logAuditEvent({action: values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', details: 'No items with quantity > 0 submitted.', status: 'failure', userContext: currentUser, targetId: values.requisitionId, newState: values});
             return;
         }
 
         for (const fulfilledItem of itemsToProcess) {
             const stockItem = getItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
-                logAuditEvent('CREATE_FULFILLMENT_FAILURE', `Insufficient stock for item ID ${fulfilledItem.itemId}. Required: ${fulfilledItem.quantityIssued}, Available: ${stockItem?.quantity || 0}`, 'failure', undefined, fulfilledItem.itemId, undefined, values);
+                logAuditEvent({action: 'CREATE_FULFILLMENT_FAILURE', details: `Insufficient stock for item ID ${fulfilledItem.itemId}. Required: ${fulfilledItem.quantityIssued}, Available: ${stockItem?.quantity || 0}`, status: 'failure', userContext: currentUser, targetId: fulfilledItem.itemId, newState: values});
                 toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemId}". Available: ${stockItem?.quantity || 0}. Quantity requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
                 return;
             }
@@ -318,11 +319,11 @@ export default function FulfillmentPage() {
                     }
                 }
             }
-            logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetails)}`, 'success', undefined, values.requisitionId, undefined, values);
+            logAuditEvent({action: values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', details: `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetails)}`, status: 'success', userContext: currentUser, targetId: values.requisitionId, newState: values});
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
         } catch (error: any) {
-            logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', `Failed to record fulfillment: ${error.message}`, 'failure', undefined, values.requisitionId, undefined, values);
+            logAuditEvent({action: values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', details: `Failed to record fulfillment: ${error.message}`, status: 'failure', userContext: currentUser, targetId: values.requisitionId, newState: values});
             toast({ title: "Error", description: "Failed to record fulfillment. Please try again.", variant: "destructive" });
         }
     };
@@ -331,7 +332,7 @@ export default function FulfillmentPage() {
     const executeBatchDeleteFulfillment = () => {
         const fulfillmentsToDeleteDetails = selectedFulfillmentIds.map(id => fulfillments.find(f => f.id === id)).filter(Boolean) as Fulfillment[];
         deleteMultipleFulfillments(selectedFulfillmentIds);
-        logAuditEvent('BATCH_DELETE_FULFILLMENTS', `Deleted ${selectedFulfillmentIds.length} fulfillment records.`, 'success', undefined, undefined, fulfillmentsToDeleteDetails.map(f => ({ id: f.id, itemName: f.itemName, quantityIssued: f.quantityIssued })));
+        logAuditEvent({action: 'BATCH_DELETE_FULFILLMENTS', details: `Deleted ${selectedFulfillmentIds.length} fulfillment records.`, status: 'success', userContext: currentUser, previousState: fulfillmentsToDeleteDetails.map(f => ({ id: f.id, itemName: f.itemName, quantityIssued: f.quantityIssued }))});
         toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
     };
@@ -700,3 +701,4 @@ export default function FulfillmentPage() {
         </motion.div>
     );
 }
+

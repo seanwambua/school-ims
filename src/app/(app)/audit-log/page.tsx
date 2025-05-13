@@ -31,7 +31,8 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { motion } from "framer-motion";
-import { useAuditLogStore } from '@/lib/store/audit-log-store'; // Updated path
+import { useAuditLogStore } from '@/lib/store/audit-log-store'; 
+// import { useCurrentUserIdentity, logAuditEvent } from '@/lib/audit-logger'; // Example, if logging was done from here
 
 const LOGS_PER_PAGE = 15;
 
@@ -50,6 +51,7 @@ const pageVariants = {
 export default function AuditLogPage() {
   const { toast } = useToast();
   const { logs: allLogs, totalLogCount, isLoading, error, fetchLogs, clearLogs } = useAuditLogStore();
+  // const currentUser = useCurrentUserIdentity(); // Example, if logging was done from here
   
   const [isClient, setIsClient] = React.useState(false);
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -74,11 +76,10 @@ export default function AuditLogPage() {
   React.useEffect(() => {
     setIsClient(true);
     loadLogs();
-    // Clear logs on unmount if desired, or manage caching differently
-    // return () => clearLogs(); 
-  }, [loadLogs]); // Re-run loadLogs if its dependencies change
+    // Example if logging an event from this page:
+    // logAuditEvent({ action: 'VIEW_AUDIT_LOG_PAGE', details: 'User viewed audit log page.', userContext: currentUser });
+  }, [loadLogs]); 
 
-  // Reset page to 1 when filters change
   React.useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, actionFilter, statusFilter, userFilter]);
@@ -96,8 +97,6 @@ export default function AuditLogPage() {
   }, [isClient, allLogs]);
 
   const totalPages = Math.ceil(totalLogCount / LOGS_PER_PAGE);
-  // Note: currentLogs for display are directly from the `allLogs` state,
-  // as `fetchLogs` now handles pagination server-side.
 
   const handlePreviousPage = () => setCurrentPage((prev) => Math.max(prev - 1, 1));
   const handleNextPage = () => setCurrentPage((prev) => Math.min(prev + 1, totalPages));
@@ -276,3 +275,4 @@ export default function AuditLogPage() {
     </motion.div>
   );
 }
+

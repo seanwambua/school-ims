@@ -11,15 +11,15 @@ import type { Item, Requisition, PurchaseOrder, Fulfillment } from "@/lib/types"
 import { isSameDay, isValid, parseISO } from "date-fns";
 import { cn } from "@/lib/utils"; 
 import { Skeleton } from "@/components/ui/skeleton"; 
-import { logAuditEvent } from '@/lib/audit-logger'; 
+import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; 
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 
 
 // Helper function to count fulfillments by period
-const countFulfillmentsByPeriod = (fulfillments: Fulfillment[], startDate: Date, endDate: Date): number => {
+const countFulfillmentsByPeriod = (fulfillments: Fulfillment[], startDate: Date, endDate: Date, currentUserContext: ReturnType<typeof useCurrentUserIdentity>): number => {
   if (!Array.isArray(fulfillments) || !(startDate instanceof Date) || !(endDate instanceof Date) || !isValid(startDate) || !isValid(endDate)) {
-    logAuditEvent('CALCULATE_FULFILLMENT_CHART_FAILURE', 'Invalid input to countFulfillmentsByPeriod: Invalid dates or fulfillments array.', 'failure', undefined, undefined, {fulfillments, startDate, endDate});
+    logAuditEvent({action: 'CALCULATE_FULFILLMENT_CHART_FAILURE', details: 'Invalid input to countFulfillmentsByPeriod: Invalid dates or fulfillments array.', status: 'failure', userContext: currentUserContext, newState: {fulfillments, startDate, endDate}});
     return 0;
   }
   try {
@@ -30,7 +30,7 @@ const countFulfillmentsByPeriod = (fulfillments: Fulfillment[], startDate: Date,
       return fulfillmentDate >= startDate && fulfillmentDate <= endDate;
     }).reduce((sum, fulfillment) => sum + (fulfillment.quantityIssued || 0), 0);
   } catch(e: any) {
-    logAuditEvent('CALCULATE_FULFILLMENT_CHART_FAILURE', `Error in countFulfillmentsByPeriod: ${e.message}`, 'failure', undefined, undefined, { error: e, fulfillments, startDate, endDate });
+    logAuditEvent({action: 'CALCULATE_FULFILLMENT_CHART_FAILURE', details: `Error in countFulfillmentsByPeriod: ${e.message}`, status: 'failure', userContext: currentUserContext, newState: { error: e, fulfillments, startDate, endDate }});
     return 0;
   }
 };
@@ -52,6 +52,7 @@ const getDateForSort = (dateInput: Date | string | undefined): Date => {
 
 export default function DashboardPage() {
   const { toast } = useToast();
+  const currentUser = useCurrentUserIdentity();
   const inventoryItems = useInventoryStore(state => state.items);
   const requisitions = useRequisitionStore(state => state.requisitions);
   const purchaseOrders = usePurchaseOrderStore(state => state.purchaseOrders);
@@ -60,8 +61,8 @@ export default function DashboardPage() {
 
   React.useEffect(() => {
     setIsClient(true);
-    logAuditEvent('VIEW_DASHBOARD', 'User viewed the main dashboard.');
-  }, []);
+    logAuditEvent({action: 'VIEW_DASHBOARD', details: 'User viewed the main dashboard.', userContext: currentUser});
+  }, [currentUser]);
 
   const summaryData = React.useMemo(() => {
     if (!isClient) return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
@@ -99,13 +100,13 @@ export default function DashboardPage() {
         itemsAwaitingDelivery: itemsAwaitingDeliveryCalc,
       };
     } catch (error: any) {
-      logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
+      logAuditEvent({action: 'CALCULATE_SUMMARY_FAILURE', details: `Error in dashboard summary calculation: ${error.message}`, status: 'failure', userContext: currentUser, newState: { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error }});
       if (isClient) { 
         toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
       }
       return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
     }
-  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast]);
+  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast, currentUser]);
 
   const fulfillmentData = React.useMemo(() => {
     if (!isClient || !Array.isArray(fulfillments)) { 
@@ -117,33 +118,33 @@ export default function DashboardPage() {
       
       return {
         term: [
-          { period: `Term 1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
-          { period: `Term 2 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 4, 1), new Date(currentYear, 7, 31)) },
-          { period: `Term 3 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 8, 1), new Date(currentYear, 11, 31)) },
+          { period: `Term 1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30), currentUser) },
+          { period: `Term 2 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 4, 1), new Date(currentYear, 7, 31), currentUser) },
+          { period: `Term 3 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 8, 1), new Date(currentYear, 11, 31), currentUser) },
         ],
         quarterly: [
-          { period: `Q1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 2, 31)) },
-          { period: `Q2 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 3, 1), new Date(currentYear, 5, 30)) },
-          { period: `Q3 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 6, 1), new Date(currentYear, 8, 30)) },
-          { period: `Q4 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 9, 1), new Date(currentYear, 11, 31)) },
+          { period: `Q1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 2, 31), currentUser) },
+          { period: `Q2 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 3, 1), new Date(currentYear, 5, 30), currentUser) },
+          { period: `Q3 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 6, 1), new Date(currentYear, 8, 30), currentUser) },
+          { period: `Q4 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 9, 1), new Date(currentYear, 11, 31), currentUser) },
         ],
         halfYearly: [
-          { period: `H1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 5, 30)) },
-          { period: `H2 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 6, 1), new Date(currentYear, 11, 31)) },
+          { period: `H1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 5, 30), currentUser) },
+          { period: `H2 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 6, 1), new Date(currentYear, 11, 31), currentUser) },
         ],
         yearly: [
-          { period: `${currentYear -1}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear -1, 0, 1), new Date(currentYear -1, 11, 31))},
-          { period: `${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 11, 31)) },
+          { period: `${currentYear -1}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear -1, 0, 1), new Date(currentYear -1, 11, 31), currentUser)},
+          { period: `${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 11, 31), currentUser) },
         ],
       };
     } catch (error: any) {
-        logAuditEvent('CALCULATE_FULFILLMENT_CHART_FAILURE', `Error preparing fulfillment chart data: ${error.message}`, 'failure', undefined, undefined, { fulfillmentsCount: fulfillments?.length, error });
+        logAuditEvent({action: 'CALCULATE_FULFILLMENT_CHART_FAILURE', details: `Error preparing fulfillment chart data: ${error.message}`, status: 'failure', userContext: currentUser, newState: { fulfillmentsCount: fulfillments?.length, error }});
         if (isClient) { 
           toast({ title: "Chart Error", description: "Could not load fulfillment history data. Please try refreshing.", variant: "destructive"});
         }
         return { term: [], quarterly: [], halfYearly: [], yearly: [] }; 
     }
-  }, [isClient, fulfillments, toast]);
+  }, [isClient, fulfillments, toast, currentUser]);
 
 
 const recentActivities = React.useMemo(() => {
@@ -185,13 +186,13 @@ const recentActivities = React.useMemo(() => {
       ];
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
-      logAuditEvent('LOAD_RECENT_ACTIVITY_FAILURE', `Error loading recent activities: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, fulfillmentsCount: fulfillments?.length, error });
+      logAuditEvent({action: 'LOAD_RECENT_ACTIVITY_FAILURE', details: `Error loading recent activities: ${error.message}`, status: 'failure', userContext: currentUser, newState: { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, fulfillmentsCount: fulfillments?.length, error }});
       if (isClient) { 
         toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
       }
       return []; 
     }
-  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast]);
+  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast, currentUser]);
 
 
 const ClientOnlyRecentActivity = () => {
