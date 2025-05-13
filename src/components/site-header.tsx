@@ -28,72 +28,64 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-auto min-h-14 max-w-screen-2xl items-center justify-between px-4 md:px-6 lg:px-8 py-2 flex-wrap md:flex-nowrap">
-        {/* Left Group: Mobile Menu, Logo, Desktop Nav */}
-        {/* min-w-0 here allows this flex group to shrink and its children to wrap if necessary */}
-        <div className="flex items-center gap-x-2 md:gap-x-4 min-w-0 w-full md:w-auto justify-between md:justify-start">
-          <div className="flex items-center gap-x-2 md:gap-x-4">
-            {/* Mobile Menu Trigger */}
-            <div className="md:hidden">
-              <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-                <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon">
-                    <Menu className="h-6 w-6" />
-                    <span className="sr-only">Toggle Menu</span>
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="left" className="w-72 p-0">
-                  <SheetHeader className="p-4 border-b">
-                    <SheetTitle>
-                      <Link href="/" className="flex items-center gap-2" onClick={() => setIsMobileMenuOpen(false)}>
+      <div className="container flex h-14 max-w-screen-2xl items-center justify-between px-4 md:px-6 lg:px-8">
+        {/* Left Group: Mobile Menu Trigger, Logo */}
+        <div className="flex items-center gap-x-2 md:gap-x-4">
+          {/* Mobile Menu Trigger - show only on smaller screens (up to md) */}
+          <div className="md:hidden">
+            <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+              <SheetTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Open menu">
+                  <Menu className="h-6 w-6" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-72 p-0">
+                <SheetHeader className="p-4 border-b">
+                  <SheetTitle>
+                    <SheetClose asChild>
+                      <Link href="/" className="flex items-center gap-2">
                         <Icons.logo className="h-6 w-6" />
                         <span className="font-bold">{siteConfig.name}</span>
                       </Link>
-                    </SheetTitle>
-                  </SheetHeader>
-                  <ScrollArea className="h-[calc(100vh-4rem-1px)]">
-                    <nav className="flex flex-col gap-1 p-4">
-                      {siteConfig.mainNav.map(
-                        (item) =>
-                          item.href && (
+                    </SheetClose>
+                  </SheetTitle>
+                </SheetHeader>
+                <ScrollArea className="h-[calc(100vh-4rem-1px)]"> {/* Adjust height if header height changes */}
+                  <nav className="flex flex-col gap-1 p-4">
+                    {siteConfig.mainNav.map(
+                      (item) =>
+                        item.href && (
+                          <SheetClose asChild key={item.href}>
                             <Button
-                              key={item.href}
                               variant={pathname === item.href ? 'secondary' : 'ghost'}
                               asChild
-                              className="justify-start"
-                              onClick={() => setIsMobileMenuOpen(false)}
+                              className="justify-start text-left h-auto py-2 px-3"
                             >
-                              <Link href={item.href} className="flex items-center gap-3">
-                                {item.icon && <item.icon className="h-4 w-4" />}
-                                {item.title}
+                              <Link href={item.href} className="flex items-center gap-3 w-full">
+                                {item.icon && <item.icon className="h-5 w-5" />}
+                                <span className="text-sm">{item.title}</span>
                               </Link>
                             </Button>
-                          )
-                      )}
-                    </nav>
-                  </ScrollArea>
-                </SheetContent>
-              </Sheet>
-            </div>
+                          </SheetClose>
+                        )
+                    )}
+                  </nav>
+                </ScrollArea>
+              </SheetContent>
+            </Sheet>
+          </div>
 
-            {/* Logo and Site Name - flex-shrink-0 to prevent logo from being squished */}
-            <Link href="/" className="flex items-center space-x-2 flex-shrink-0">
-              <Icons.logo className="h-6 w-6" />
-              <span className="hidden sm:inline-block font-bold">
-                {siteConfig.name}
-              </span>
-            </Link>
-          </div>
-          
-          {/* Right side actions - for mobile, shown next to logo, then hidden and shown at end for md+ */}
-          <div className="flex items-center space-x-2 flex-shrink-0 md:hidden">
-            <ModeToggle />
-            <UserNav />
-          </div>
+          {/* Logo and Site Name */}
+          <Link href="/" className="flex items-center space-x-2">
+            <Icons.logo className="h-6 w-6" />
+            <span className="hidden sm:inline-block font-bold">
+              {siteConfig.name}
+            </span>
+          </Link>
         </div>
-        
-        {/* Desktop Navigation - flex-wrap allows nav to wrap if items don't fit */}
-        <nav className="hidden md:flex items-center gap-1 flex-wrap w-full md:w-auto justify-center md:justify-start mt-2 md:mt-0 order-last md:order-none md:flex-grow md:mx-4">
+
+        {/* Desktop Navigation - hidden on smaller screens (up to md) */}
+        <nav className="hidden md:flex items-center gap-1 flex-grow justify-center mx-4">
           {siteConfig.mainNav.map((item) =>
             item.href ? (
               <Button
@@ -101,19 +93,19 @@ export function SiteHeader() {
                 variant={pathname.startsWith(item.href) && (item.href !== '/' || pathname === '/') ? 'secondary' : 'ghost'}
                 asChild
                 size="sm"
-                className="px-3 py-1.5 flex-shrink-0" // flex-shrink-0 ensures buttons don't shrink too much
+                className="px-3 py-1.5"
               >
                 <Link href={item.href} className="flex items-center gap-1">
                   {item.icon && <item.icon className="h-4 w-4" />}
-                  <span className="truncate">{item.title}</span> {/* Truncate long titles */}
+                  <span className="truncate text-sm">{item.title}</span>
                 </Link>
               </Button>
             ) : null
           )}
         </nav>
 
-        {/* Right side actions - for desktop, hidden on mobile */}
-        <div className="hidden md:flex items-center space-x-2 flex-shrink-0">
+        {/* Right side actions: ModeToggle, UserNav */}
+        <div className="flex items-center space-x-2">
           <ModeToggle />
           <UserNav />
         </div>
