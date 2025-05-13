@@ -1,6 +1,7 @@
 
 "use client";
 
+import Link from 'next/link'; // Import Link
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,16 +14,16 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Settings, User, Cloud } from "lucide-react"; // Added Cloud icon
+import { LogOut, Settings, User, Cloud, History, UserCog } from "lucide-react"; 
 import { useEffect, useState } from "react";
+import { siteConfig } from '@/config/site'; // Import siteConfig for userNav items
 
 // Placeholder function for user data - replace with actual auth logic
 const getUser = () => {
-  // In a real app, fetch user data from context or auth service
   return {
     name: "Admin User",
     email: "admin@school.org",
-    avatar: "https://picsum.photos/100/100", // Placeholder avatar, removed ?random=1
+    avatar: "https://picsum.photos/100/100", 
   };
 };
 
@@ -34,19 +35,14 @@ export function UserNav() {
     setIsClient(true);
   }, []);
 
-  // Placeholder function for sign out - replace with actual auth logic
   const handleSignOut = () => {
     console.log("Signing out...");
     // Add sign out logic here
   };
 
-  // Placeholder for sync status - in a real app, this would come from a global state or service
-  // Moved isSynced logic into useEffect to avoid hydration mismatch if it were dynamic
-  const [isSynced, setIsSynced] = useState(true); // Default to true, can be updated
+  const [isSynced, setIsSynced] = useState(true); 
   useEffect(() => {
-    // In a real app, this would check actual sync status
-    // For now, just simulating it might change:
-    // setIsSynced(navigator.onLine); // Example of a dynamic check
+    // Simulate sync status
   }, []);
 
 
@@ -71,27 +67,40 @@ export function UserNav() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem>
-             <User className="mr-2 h-4 w-4" />
-            <span>Profile</span>
-            <DropdownMenuShortcut>⇧⌘P</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <Settings className="mr-2 h-4 w-4" />
-            <span>Settings</span>
-            <DropdownMenuShortcut>⌘S</DropdownMenuShortcut>
-          </DropdownMenuItem>
-           <DropdownMenuItem>
-            <Cloud className={`mr-2 h-4 w-4 ${isSynced ? 'text-green-500' : 'text-yellow-500 animate-pulse'}`} />
-            <span>{isClient ? (isSynced ? "Data Synced" : "Syncing...") : "Loading sync..."}</span>
-          </DropdownMenuItem>
+          {siteConfig.userNav.map((item) => {
+            if (item.href) {
+              return (
+                <DropdownMenuItem key={item.title} asChild>
+                  <Link href={item.href} className="flex items-center w-full">
+                    {item.icon && <item.icon className="mr-2 h-4 w-4" />}
+                    <span>{item.title}</span>
+                    {/* Add shortcut if defined, though less common for links */}
+                  </Link>
+                </DropdownMenuItem>
+              );
+            }
+            if (item.action === "logout") {
+              return (
+                <DropdownMenuItem key={item.title} onClick={handleSignOut}>
+                  {item.icon && <item.icon className="mr-2 h-4 w-4" />}
+                  <span>{item.title}</span>
+                  {/* Add shortcut if defined */}
+                </DropdownMenuItem>
+              );
+            }
+            // Handle other non-href, non-action items like Data Sync (if it's not a link)
+            if (item.title === "Data Sync") { // Example for non-link item
+                 return (
+                    <DropdownMenuItem key={item.title}>
+                        {item.icon && <item.icon className={`mr-2 h-4 w-4 ${isClient && isSynced ? 'text-green-500' : (isClient ? 'text-yellow-500 animate-pulse' : 'text-muted-foreground')}`} />}
+                        <span>{isClient ? (isSynced ? "Data Synced" : "Syncing...") : "Loading sync..."}</span>
+                    </DropdownMenuItem>
+                 );
+            }
+            return null;
+          })}
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleSignOut}>
-           <LogOut className="mr-2 h-4 w-4" />
-          <span>Log out</span>
-          <DropdownMenuShortcut>⇧⌘Q</DropdownMenuShortcut>
-        </DropdownMenuItem>
+        {/* Removed specific logout item as it's now handled by the loop if present in siteConfig.userNav */}
       </DropdownMenuContent>
     </DropdownMenu>
   );

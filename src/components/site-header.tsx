@@ -13,14 +13,6 @@ import { Button } from '@/components/ui/button';
 import { ModeToggle } from '@/components/mode-toggle';
 import { UserNav } from '@/components/user-nav';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuLabel,
-} from '@/components/ui/dropdown-menu';
-import {
   Sheet,
   SheetContent,
   SheetHeader,
@@ -57,7 +49,7 @@ export function SiteHeader() {
               </SheetHeader>
               <ScrollArea className="h-[calc(100vh-4rem-1px)]"> {/* Adjust height based on header */}
                 <nav className="flex flex-col gap-1 p-4">
-                  {siteConfig.mainNav.map(
+                  {siteConfig.mainNav.map( // Mobile nav now also reflects the filtered mainNav
                     (item) =>
                       item.href && (
                         <Button
@@ -90,7 +82,7 @@ export function SiteHeader() {
 
         {/* Desktop Navigation */}
         <nav className="hidden md:flex items-center gap-2 mr-auto">
-          {siteConfig.mainNav.map((item) =>
+          {siteConfig.mainNav.map((item) => // Desktop nav reflects the filtered mainNav
             item.href ? (
               <Button
                 key={item.href}
@@ -110,9 +102,10 @@ export function SiteHeader() {
         {/* Right side actions */}
         <div className="flex items-center space-x-2">
           <ModeToggle />
-          <UserNav />
+          <UserNav /> {/* UserNav now contains Audit Log and Settings */}
         </div>
       </div>
     </header>
   );
 }
+
