@@ -27,7 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFulfillmentStore, useInventoryStore, useSettingsStore, useRequisitionStore, useUIDialogStore } from '@/lib/store';
 import type { Fulfillment, FulfillmentType, Item, Requisition, StaffMember, Grade, RequisitionStatus } from "@/lib/types";
-import { ClientOnlyDate } from '@/components/client-only-date'; 
+import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -64,15 +64,15 @@ const FULFILLMENTS_PER_PAGE = 10;
 const REQUISITIONS_PER_PAGE = 5;
 
 export default function FulfillmentPage() {
-    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore(); 
+    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore();
     const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
-    const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore(); 
-    const { 
+    const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
+    const {
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
         isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog
     } = useUIDialogStore();
-    
+
     const { toast } = useToast();
     const [currentFulfillmentPage, setCurrentFulfillmentPage] = React.useState(1);
     const [currentRequisitionPage, setCurrentRequisitionPage] = React.useState(1);
@@ -85,10 +85,10 @@ export default function FulfillmentPage() {
 
     const [selectedFulfillmentIds, setSelectedFulfillmentIds] = React.useState<string[]>([]);
     const [isBatchDeleteFulfillmentDialogOpen, setIsBatchDeleteFulfillmentDialogOpen] = React.useState(false);
-    
+
     const [viewingFulfillment, setViewingFulfillment] = React.useState<Fulfillment | null>(null);
     const [isViewFulfillmentDialogOpen, setIsViewFulfillmentDialogOpen] = React.useState(false);
-    
+
     const [viewingRequisition, setViewingRequisition] = React.useState<Requisition | null>(null);
     const [isViewRequisitionDialogOpen, setIsViewRequisitionDialogOpen] = React.useState(false);
 
@@ -104,11 +104,11 @@ export default function FulfillmentPage() {
         },
     });
 
-    React.useEffect(() => { 
-        setIsClient(true); 
-        logAuditEvent('VIEW_FULFILLMENT_LOG', 'User viewed fulfillment & actionable requisitions page.'); 
+    React.useEffect(() => {
+        setIsClient(true);
+        logAuditEvent('VIEW_FULFILLMENT_LOG', 'User viewed fulfillment & actionable requisitions page.');
     }, []);
-    
+
     const linkedRequisitionForDialog = fulfillingRequisitionId ? getRequisitionById(fulfillingRequisitionId) : null;
 
     const filteredFulfillments = React.useMemo(() => {
@@ -120,11 +120,11 @@ export default function FulfillmentPage() {
                 (fulfillment.notes && fulfillment.notes.toLowerCase().includes(searchTermFulfillments.toLowerCase()));
             const matchesType = typeFilterFulfillments === 'all' || fulfillment.type === typeFilterFulfillments;
             return matchesSearch && matchesType;
-        }).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()); 
+        }).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime());
     }, [fulfillments, searchTermFulfillments, typeFilterFulfillments, getRequisitionById]);
 
     const actionableRequisitions = React.useMemo(() => {
-        return requisitions.filter(req => { 
+        return requisitions.filter(req => {
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'Partially Issued';
             const matchesSearch = searchTermRequisitions === '' ||
                 req.requisitionNumber.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
@@ -166,18 +166,18 @@ export default function FulfillmentPage() {
     const handleNextFulfillmentPage = () => { setCurrentFulfillmentPage((prev) => Math.min(prev + 1, totalFulfillmentPages)); setSelectedFulfillmentIds([]); };
     const handleSearchFulfillmentsChange = (event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermFulfillments(event.target.value); setCurrentFulfillmentPage(1); };
     const handleTypeFulfillmentsChange = (value: string) => { setTypeFilterFulfillments(value as FulfillmentType | 'all'); setCurrentFulfillmentPage(1); };
-    
+
     const handlePreviousRequisitionPage = () => { setCurrentRequisitionPage((prev) => Math.max(prev - 1, 1)); };
     const handleNextRequisitionPage = () => { setCurrentRequisitionPage((prev) => Math.min(prev + 1, totalRequisitionPages)); };
     const handleSearchRequisitionsChange = (event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermRequisitions(event.target.value); setCurrentRequisitionPage(1); };
     const handleStatusRequisitionsChange = (value: string) => { setStatusFilterRequisitions(value as RequisitionStatus | 'all'); setCurrentRequisitionPage(1); };
 
     const handleOpenAddFulfillmentDialogFromRequisition = (requisitionId?: string) => {
-        openAddFulfillmentDialog(requisitionId); 
+        openAddFulfillmentDialog(requisitionId);
     };
 
     const handleApproveRequisition = (reqId: string) => {
-        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock'); 
+        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock');
         logAuditEvent('APPROVE_REQUISITION', `Approved requisition ${getRequisitionById(reqId)?.requisitionNumber}`, 'success', undefined, reqId);
         toast({ title: "Requisition Approved", description: `Requisition ${getRequisitionById(reqId)?.requisitionNumber} approved.`});
     };
@@ -187,7 +187,7 @@ export default function FulfillmentPage() {
         logAuditEvent('REJECT_REQUISITION', `Rejected requisition ${getRequisitionById(reqId)?.requisitionNumber}`, 'success', undefined, reqId);
         toast({ title: "Requisition Rejected", description: `Requisition ${getRequisitionById(reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
     };
-    
+
     const handleDeleteRequisitionConfirmation = (currentRequisitionId: string) => {
         setRequisitionToDeleteId(currentRequisitionId);
         setIsDeleteRequisitionAlertDialogOpen(true);
@@ -207,14 +207,14 @@ export default function FulfillmentPage() {
     const getRequisitionStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline'; 
+            case 'Approved': return 'outline';
             case 'Issued': return 'success'; // Changed to success for better visibility
-            case 'Partially Issued': return 'default'; 
+            case 'Partially Issued': return 'default';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
     };
-    
+
     const handleOpenRequisitionViewDialog = (reqId: string) => {
         const req = getRequisitionById(reqId);
         if (req) {
@@ -234,7 +234,7 @@ export default function FulfillmentPage() {
             toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
             return;
         }
-        
+
         const itemsToProcess = values.items.filter(item => item.quantityIssued > 0);
 
         if (itemsToProcess.length === 0) {
@@ -256,7 +256,7 @@ export default function FulfillmentPage() {
         try {
             const fulfilledItemsDetails: any[] = [];
             itemsToProcess.forEach(fulfilledItem => {
-                 const stockItem = getItemById(fulfilledItem.itemId); 
+                 const stockItem = getItemById(fulfilledItem.itemId);
                  if (stockItem) {
                     const newFulfillment = addFulfillmentToStore({
                         itemId: fulfilledItem.itemId, itemName: stockItem.name, quantityIssued: fulfilledItem.quantityIssued,
@@ -273,12 +273,12 @@ export default function FulfillmentPage() {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
                     const newlyFulfilledMap = new Map<string, number>();
-                    itemsToProcess.forEach(item => { 
+                    itemsToProcess.forEach(item => {
                         newlyFulfilledMap.set(item.itemId, (newlyFulfilledMap.get(item.itemId) || 0) + item.quantityIssued);
                     });
 
                     const previousFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId && f.id !== fulfilledItemsDetails[0]?.id); // Exclude current fulfillment if it's already in the store (though it shouldn't be yet)
-            
+
                     const isFullyIssued = requisition.items.every(reqItem => {
                         const totalPreviouslyIssued = previousFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
@@ -286,7 +286,7 @@ export default function FulfillmentPage() {
                         const currentlyBeingIssued = newlyFulfilledMap.get(reqItem.itemId) || 0;
                         return (totalPreviouslyIssued + currentlyBeingIssued) >= reqItem.quantityRequested;
                     });
-            
+
                     const isPartiallyIssued = !isFullyIssued && requisition.items.some(reqItem => {
                          const totalPreviouslyIssued = previousFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
@@ -335,7 +335,7 @@ export default function FulfillmentPage() {
                 </div>
             </div>
 
-             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5"> 
+             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Pending Approvals</CardTitle>
@@ -430,7 +430,7 @@ export default function FulfillmentPage() {
                                 <TableHead>Req No</TableHead><TableHead>Date</TableHead><TableHead>Requested By</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
-                                {!isClient && actionableRequisitions.length === 0 && requisitions.length > 0 ? ( 
+                                {!isClient && actionableRequisitions.length === 0 && requisitions.length > 0 ? (
                                     Array(3).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-action-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
@@ -538,6 +538,7 @@ export default function FulfillmentPage() {
                     <Form {...addFulfillmentForm}>
                         <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
                             <FulfillmentForm
+                                key={linkedRequisitionForDialog?.id || 'impromptu-fulfillment'}
                                 form={addFulfillmentForm}
                                 staffMembers={staffMembers}
                                 grades={grades}
@@ -551,7 +552,7 @@ export default function FulfillmentPage() {
                     </Form>
                 </DialogContent>
             </Dialog>
-            
+
             <Dialog open={isViewFulfillmentDialogOpen} onOpenChange={setIsViewFulfillmentDialogOpen}>
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
