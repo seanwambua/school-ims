@@ -75,16 +75,18 @@ export function FulfillmentForm({
             const stockItem = getItemById(item.itemId);
             return item.itemId && stockItem; 
         });
-
-        form.reset({
-            recipientType: linkedRequisition.requestedBy.type,
-            recipientId: linkedRequisition.requestedBy.id,
-            notes: linkedRequisition.reason || '',
-            items: reqItemsForForm.length > 0 ? reqItemsForForm : [defaultImpromptuItem], 
-            requisitionId: linkedRequisition.id,
-        });
+        
+        // Using setValue for more granular control, which might be safer than form.reset in complex scenarios
+        form.setValue('recipientType', linkedRequisition.requestedBy.type, { shouldValidate: true });
+        form.setValue('recipientId', linkedRequisition.requestedBy.id, { shouldValidate: true });
+        form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true });
+        form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [defaultImpromptuItem], { shouldValidate: true });
+        form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
     }
-}, [linkedRequisition, form, getItemById]); // form includes form.reset, getItemById is stable
+    // Removed else block for resetting to base defaults here.
+    // The key-based re-mount of FulfillmentForm in FulfillmentPage should handle
+    // resetting to initial `defaultValues` when `fulfillingRequisitionId` changes (e.g., becomes null).
+}, [linkedRequisition, getItemById, form.setValue]); // Dependencies are now more specific.
 
 
   const selectedRecipientType = form.watch("recipientType");

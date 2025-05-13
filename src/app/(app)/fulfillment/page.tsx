@@ -190,7 +190,9 @@ export default function FulfillmentPage() {
                 formDefaults.recipientId = msKisigwa.id;
             }
         }
-        addFulfillmentForm.reset(formDefaults);
+        // For linked requisitions, the FulfillmentForm's useEffect will handle resetting with specific data.
+        // For impromptu, we reset to base defaults.
+        addFulfillmentForm.reset(formDefaults); 
         openAddFulfillmentDialog(requisitionId);
     };
 
@@ -566,10 +568,7 @@ export default function FulfillmentPage() {
             </Card>
 
             <Dialog open={isAddFulfillmentDialogOpen} onOpenChange={(isOpen) => {
-                if (!isOpen) {
-                    closeAddFulfillmentDialog();
-                    addFulfillmentForm.reset(baseDefaultFulfillmentFormValues);
-                }
+                if (!isOpen) closeAddFulfillmentDialog();
             }}>
                 <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
@@ -579,7 +578,7 @@ export default function FulfillmentPage() {
                     <Form {...addFulfillmentForm}>
                         <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
                             <FulfillmentForm
-                                key={fulfillingRequisitionId || 'impromptu-fulfillment'}
+                                key={fulfillingRequisitionId || 'impromptu-fulfillment'} // Ensures form re-mounts and resets correctly
                                 form={addFulfillmentForm}
                                 staffMembers={staffMembers}
                                 grades={grades}
