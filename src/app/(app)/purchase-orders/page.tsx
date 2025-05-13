@@ -1,9 +1,10 @@
+
 'use client';
 
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ShoppingCart, FileDown, ChevronLeft, ChevronRight, Printer, Save } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ShoppingCart, FileDown, ChevronLeft, ChevronRight, Printer, Save, Zap } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -69,7 +70,7 @@ const defaultPurchaseOrderFormValues: PurchaseOrderFormValues = {
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders, addPurchaseOrder, updatePurchaseOrder } = usePurchaseOrderStore();
-    const { items: inventoryItems, updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem } = useInventoryStore(); 
+    const { items: inventoryItems, updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem, getLowStockItems } = useInventoryStore(); 
     const { suppliers, units, addSupplier: addSupplierToStore, addUnit: addUnitToStore } = useSettingsStore();
     const { 
       isAddPurchaseOrderDialogOpen, openAddPurchaseOrderDialog, closeAddPurchaseOrderDialog,
@@ -268,12 +269,96 @@ export default function PurchaseOrdersPage() {
     let selectAllPOsCheckedState: boolean | 'indeterminate' = false;
     if (isClient && currentPOs.length > 0) { if (isSelectAllPOsIndeterminate) selectAllPOsCheckedState = 'indeterminate'; else if (isSelectAllPOsChecked) selectAllPOsCheckedState = true; }
 
+    const handleGenerateDraftPOs = () => {
+        const lowStockItemsList = getLowStockItems(); // Assuming this returns Item[]
+        if (!isClient || lowStockItemsList.length === 0) {
+            toast({ title: "No Low Stock Items", description: "There are no items currently below their reorder point." });
+            logAuditEvent('CREATE_PO_AUTO_SKIP', 'No low stock items to generate POs for.', 'info');
+            return;
+        }
+    
+        // Get item IDs for which an open PO (Draft, Pending Approval, Approved, Ordered) already exists
+        const openPOItemIds = new Set<string>();
+        purchaseOrders.forEach(po => {
+            if (po.status !== 'Received' && po.status !== 'Cancelled') {
+                po.items.forEach(item => {
+                    if (item.itemId) openPOItemIds.add(item.itemId);
+                    // Could also check by item name if itemId is not always present, but itemId is safer
+                });
+            }
+        });
+    
+        const itemsToOrder = lowStockItemsList.filter(item => !openPOItemIds.has(item.id));
+    
+        if (itemsToOrder.length === 0) {
+            toast({ title: "No Action Needed", description: "Open purchase orders may already exist for all low stock items." });
+            logAuditEvent('CREATE_PO_AUTO_SKIP', 'All low stock items already have open POs.', 'info');
+            return;
+        }
+    
+        // Group items by supplier.
+        const itemsBySupplier: Record<string, InventoryItemType[]> = {};
+        itemsToOrder.forEach(item => {
+            const supplierKey = item.supplier || 'NO_SUPPLIER_ASSIGNED'; // Group items without a supplier
+            if (!itemsBySupplier[supplierKey]) {
+                itemsBySupplier[supplierKey] = [];
+            }
+            itemsBySupplier[supplierKey].push(item);
+        });
+    
+        let poCreatedCount = 0;
+        let itemsAddedToPOCount = 0;
+        Object.entries(itemsBySupplier).forEach(([supplierNameOrKey, supplierItems]) => {
+            const poItems: PurchaseOrderItem[] = supplierItems.map(item => {
+                // Example: Order quantity to bring stock to 2x reorder point, or at least 1
+                // Ensure reorderPoint and quantity are numbers. Default reorderPoint to 0 if undefined.
+                const reorderPt = typeof item.reorderPoint === 'number' ? item.reorderPoint : 0;
+                const currentQty = typeof item.quantity === 'number' ? item.quantity : 0;
+                const quantityToOrder = Math.max(1, (reorderPt * 2) - currentQty);
+                itemsAddedToPOCount += quantityToOrder;
+                return {
+                    itemId: item.id,
+                    itemName: item.name,
+                    quantity: quantityToOrder,
+                    description: item.description || "",
+                    unit: item.unit,
+                };
+            });
+    
+            if (poItems.length > 0) {
+                try {
+                    const newPO = addPurchaseOrder({
+                        supplier: supplierNameOrKey === 'NO_SUPPLIER_ASSIGNED' ? undefined : supplierNameOrKey,
+                        items: poItems,
+                        createdBy: "System Generated", // Or get current user
+                        notes: "Automatically generated for low stock items.",
+                    });
+                    logAuditEvent('CREATE_PO_AUTO', `Auto-generated PO draft ${newPO.poNumber} for ${poItems.length} item(s). Supplier: ${supplierNameOrKey}`, 'success', undefined, newPO.id, undefined, { items: poItems.map(i => `${i.itemName} (Qty: ${i.quantity})`).join(', ') });
+                    poCreatedCount++;
+                } catch (error: any) {
+                    logAuditEvent('CREATE_PO_AUTO_FAILURE', `Failed to auto-generate PO for supplier ${supplierNameOrKey}: ${error.message}`, 'failure', undefined, undefined, undefined, { supplier: supplierNameOrKey });
+                    toast({ title: "Error Generating PO", description: `Could not create PO for supplier ${supplierNameOrKey}.`, variant: "destructive"});
+                }
+            }
+        });
+    
+        if (poCreatedCount > 0) {
+            toast({ title: "Draft POs Generated", description: `${poCreatedCount} draft purchase order(s) created, covering ${itemsAddedToPOCount} total item units.` });
+        } else if (itemsToOrder.length > 0) { // Items needed ordering, but no POs created (e.g., due to errors)
+             toast({ title: "No New POs Generated", description: "Could not generate new POs. Please check logs or try manually.", variant: "destructive" });
+        } else { // This case should be caught earlier if itemsToOrder was empty
+            toast({ title: "No Action Needed", description: "All low stock items are already covered or no items are low." });
+        }
+    };
+
+
     return (
         <div className="flex flex-col gap-6 md:gap-8 w-full">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Purchase Orders</h1>
-                <div className="flex gap-2 w-full sm:w-auto">
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                     {selectedPOIds.length > 0 && ( <Button variant="destructive" onClick={() => setIsBatchDeletePODialogOpen(true)} className="w-full sm:w-auto"> <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedPOIds.length}) </Button> )}
+                    <Button onClick={handleGenerateDraftPOs} variant="outline" className="w-full sm:w-auto"> <Zap className="mr-2 h-4 w-4" /> Auto-Generate Drafts </Button>
                     <Button onClick={handleOpenAddPODialog} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> Create Purchase Order </Button>
                 </div>
             </div>
