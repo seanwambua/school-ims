@@ -117,7 +117,7 @@ export default function RequisitionsPage() {
                     requesterType: requisitionData.requestedBy.type,
                     requesterId: requisitionData.requestedBy.id,
                     reason: requisitionData.reason || "",
-                    items: requisitionData.items.map(item => ({ // Map stored items to form structure
+                    items: requisitionData.items.map(item => ({ 
                         itemId: item.itemId,
                         itemName: item.itemName,
                         itemDescription: item.itemDescription || "",
@@ -199,12 +199,10 @@ export default function RequisitionsPage() {
             return;
         }
         
-        // The store's addRequisition function will handle item consolidation.
-        // Items are passed as they are from the form.
         try {
             const newReq = addRequisition({
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
-                items: values.items, // Pass items directly
+                items: values.items, 
                 reason: values.reason,
             });
             logAuditEvent('CREATE_REQUISITION', `Created requisition ${newReq.requisitionNumber}`, 'success', undefined, newReq.id, undefined, values);
@@ -222,8 +220,8 @@ export default function RequisitionsPage() {
             if (reqToEdit.status !== 'Pending' && reqToEdit.status !== 'Rejected') {
                  logAuditEvent('EDIT_REQUISITION_NOT_ALLOWED', `Attempted to edit requisition ${reqToEdit.requisitionNumber} with status ${reqToEdit.status}`, 'failure', undefined, requisitionId);
                  toast({
-                    title: "Cannot Edit",
-                    description: `Requisition ${reqToEdit.requisitionNumber} is ${reqToEdit.status} and cannot be edited.`,
+                    title: "Cannot Edit/Amend",
+                    description: `Requisition ${reqToEdit.requisitionNumber} is ${reqToEdit.status} and cannot be amended. Only 'Pending' or 'Rejected' requisitions can be amended.`,
                     variant: "destructive",
                 });
                 return;
@@ -259,21 +257,20 @@ export default function RequisitionsPage() {
             return;
         }
 
-        // The store's updateRequisition function will handle item consolidation.
         try {
             updateRequisition({
                 id: editingRequisitionId,
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
-                items: values.items, // Pass items directly
+                items: values.items, 
                 reason: values.reason,
-                status: 'Pending', // Editing resets status to Pending (store also enforces this)
+                status: 'Pending', // Editing/Amending resets status to Pending
             });
-            logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
-            toast({ title: "Requisition Updated", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been updated and reset to Pending.` });
+            logAuditEvent('UPDATE_REQUISITION', `Amended requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: "Requisition Amended", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been amended and reset to Pending for re-approval.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
-             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to update requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
-            toast({ title: "Error", description: error.message || "Failed to update requisition. Please try again.", variant: "destructive" });
+             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to amend requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
+            toast({ title: "Error Amending Requisition", description: error.message || "Failed to amend requisition. Please try again.", variant: "destructive" });
         }
     };
 
@@ -470,7 +467,7 @@ export default function RequisitionsPage() {
                                                         </DropdownMenuItem>
                                                         {(req.status === 'Pending' || req.status === 'Rejected') && (
                                                           <DropdownMenuItem onClick={() => handleOpenEditRequisitionDialog(req.id)}>
-                                                              <FileEdit className="mr-2 h-4 w-4" /> Edit
+                                                              <FileEdit className="mr-2 h-4 w-4" /> Amend/Edit
                                                           </DropdownMenuItem>
                                                         )}
                                                          {(req.status === 'Approved' || req.status === 'Partially Issued') && (
@@ -573,8 +570,8 @@ export default function RequisitionsPage() {
             <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
-                        <DialogTitle>Edit Requisition {getRequisitionById(editingRequisitionId || "")?.requisitionNumber}</DialogTitle>
-                        <DialogDescription>Update the requested items and details. This will reset the status to 'Pending'.</DialogDescription>
+                        <DialogTitle>Amend Requisition {getRequisitionById(editingRequisitionId || "")?.requisitionNumber}</DialogTitle>
+                        <DialogDescription>Update the requested items and details. This will reset the status to 'Pending' for re-approval.</DialogDescription>
                     </DialogHeader>
                     {editingRequisitionId && getRequisitionById(editingRequisitionId) ? (
                         <Form {...editRequisitionForm}>
@@ -591,7 +588,7 @@ export default function RequisitionsPage() {
                                         <Button type="button" variant="outline">Cancel</Button>
                                     </DialogClose>
                                     <Button type="submit" disabled={editRequisitionForm.formState.isSubmitting}>
-                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes & Re-submit</>}
                                     </Button>
                                 </DialogFooter>
                             </form>
