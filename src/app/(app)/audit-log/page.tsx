@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogClose,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -300,3 +301,4 @@ export default function AuditLogPage() {
     </div>
   );
 }
+
