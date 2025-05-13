@@ -188,3 +188,4 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
     </Card>
   );
 }
+
