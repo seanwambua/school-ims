@@ -22,6 +22,7 @@ import { logAuditEvent } from '@/lib/audit-logger';
 import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
 import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog';
 import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types';
+import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore } from '@/lib/store';
 
 // Placeholder function for user data - replace with actual auth logic
 const getUser = () => {
@@ -68,8 +69,17 @@ export function UserNav() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(localChangesToPush),
         });
-        if (!response.ok) throw new Error('Failed to push changes to cloud.');
+        if (!response.ok) {
+            let errorMsg = `Failed to push changes to cloud. Status: ${response.status}`;
+            try {
+                const errorData = await response.json();
+                errorMsg = errorData.error || errorMsg;
+            } catch (e) { /* ignore if parsing fails */ }
+            throw new Error(errorMsg);
+        }
       }
+      setLocalChangesToPush([]);
+      setCloudChangesToApply([]);
       setSyncStatus('synced');
       logAuditEvent('DATA_SYNC_SUCCESS', 'Data synchronized successfully.', 'success', user.name);
       toast({ title: "Data Synced", description: "Your data has been successfully synchronized." });
@@ -87,36 +97,138 @@ export function UserNav() {
 
     try {
       const initialCheckResponse = await fetch('/api/sync/check-initial');
-      if (!initialCheckResponse.ok) throw new Error('Failed to check initial sync status.');
+      if (!initialCheckResponse.ok) {
+        let errorMsg = `Failed to check initial sync status. Status: ${initialCheckResponse.status}`;
+        try { const errorData = await initialCheckResponse.json(); errorMsg = errorData.error || errorMsg; } catch (e) {}
+        throw new Error(errorMsg);
+      }
       const { isInitial } = await initialCheckResponse.json();
 
       const timestampResponse = await fetch('/api/sync/timestamp');
-      if (!timestampResponse.ok) throw new Error('Failed to fetch last sync timestamp.');
+       if (!timestampResponse.ok) {
+        let errorMsg = `Failed to fetch last sync timestamp. Status: ${timestampResponse.status}`;
+        try { const errorData = await timestampResponse.json(); errorMsg = errorData.error || errorMsg; } catch (e) {}
+        throw new Error(errorMsg);
+      }
       const { lastSyncTimestamp: lastSyncTsStr } = await timestampResponse.json();
       const lastSyncTs = lastSyncTsStr ? new Date(lastSyncTsStr) : null;
 
 
       if (isInitial) {
-        toast({ title: "Initial Sync Required", description: "Pushing all local data to the cloud for the first time." });
+        toast({ title: "Initial Sync: Pushing Data...", description: "Pushing all local data to the cloud." });
         const localData = getAllLocalDataFromStores();
         const pushAllResponse = await fetch('/api/sync/push-all', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(localData),
+          body: JSON.stringify(localData), // Local data dates are already Date objects, JSON.stringify handles conversion
         });
-        if (!pushAllResponse.ok) throw new Error('Failed to push all local data to cloud.');
+        if (!pushAllResponse.ok) {
+            let errorMsg = `Failed to push all local data to cloud. Status: ${pushAllResponse.status}`;
+            try { const errorData = await pushAllResponse.json(); errorMsg = errorData.error || errorMsg; } catch (e) {}
+            throw new Error(errorMsg);
+        }
+        logAuditEvent('DATA_SYNC_PUSH_ALL_SUCCESS', 'Initial local data pushed to cloud.', 'success', user.name);
+        toast({ title: "Initial Sync: Push Complete", description: "Fetching latest data from cloud..." });
+
+        const fetchAllResponse = await fetch('/api/sync/fetch-all');
+        if (!fetchAllResponse.ok) {
+            let errorMsg = `Failed to fetch all data from cloud. Status: ${fetchAllResponse.status}`;
+            try { const errorData = await fetchAllResponse.json(); errorMsg = errorData.error || errorMsg; } catch (e) {}
+            throw new Error(errorMsg);
+        }
+        const cloudDataFromAPI: AllCloudData = await fetchAllResponse.json(); // Dates are ISO strings
+
+        // Convert dates from API (ISO strings) to Date objects before setting in stores
+        const itemsWithDates = cloudDataFromAPI.items.map(item => ({ ...item, lastUpdated: new Date(item.lastUpdated) }));
+        const locationsWithDates = cloudDataFromAPI.locations.map(loc => ({ ...loc, lastUpdated: new Date(loc.lastUpdated) }));
+        const requisitionsWithDates = cloudDataFromAPI.requisitions.map(req => ({
+            ...req,
+            dateRequested: new Date(req.dateRequested),
+            dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
+            dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
+            lastUpdated: new Date(req.lastUpdated),
+        }));
+        const fulfillmentsWithDates = cloudDataFromAPI.fulfillments.map(ful => ({
+            ...ful,
+            dateIssued: new Date(ful.dateIssued),
+            lastUpdated: new Date(ful.lastUpdated),
+        }));
+        const purchaseOrdersWithDates = cloudDataFromAPI.purchaseOrders.map(po => ({
+            ...po,
+            dateGenerated: new Date(po.dateGenerated),
+            dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined,
+            dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined,
+            dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined,
+            dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined,
+            lastUpdated: new Date(po.lastUpdated),
+        }));
         
+        // Ensure settings objects' dates are also converted
+        const settingsData = {
+            categories: cloudDataFromAPI.settings.categories,
+            units: cloudDataFromAPI.settings.units,
+            suppliers: cloudDataFromAPI.settings.suppliers,
+            staffMembers: cloudDataFromAPI.settings.staffMembers.map(sm => ({ ...sm, lastUpdated: new Date(sm.lastUpdated) })),
+            grades: cloudDataFromAPI.settings.grades.map(g => ({ ...g, lastUpdated: new Date(g.lastUpdated) })),
+            settingsLastUpdated: new Date(cloudDataFromAPI.settings.lastUpdated) // Renamed for store setter
+        };
+        
+        useInventoryStore.getState().setItems(itemsWithDates);
+        useInventoryStore.getState().setLocations(locationsWithDates);
+        useRequisitionStore.getState().setRequisitions(requisitionsWithDates);
+        useFulfillmentStore.getState().setFulfillments(fulfillmentsWithDates);
+        usePurchaseOrderStore.getState().setPurchaseOrders(purchaseOrdersWithDates);
+        useSettingsStore.getState().setSettings(settingsData);
+
         setSyncStatus('synced');
-        logAuditEvent('DATA_SYNC_SUCCESS', 'Initial data push to cloud successful.', 'success', user.name);
-        toast({ title: "Initial Sync Complete", description: "All local data has been pushed to the cloud." });
+        logAuditEvent('DATA_SYNC_SUCCESS', 'Initial sync (push local then pull cloud) complete.', 'success', user.name);
+        toast({ title: "Initial Sync Complete", description: "All data synchronized with the cloud." });
       } else {
         const fetchAllResponse = await fetch('/api/sync/fetch-all');
-        if (!fetchAllResponse.ok) throw new Error('Failed to fetch all cloud data.');
-        const cloudData: AllCloudData = await fetchAllResponse.json();
+        if (!fetchAllResponse.ok) {
+            let errorMsg = `Failed to fetch all cloud data. Status: ${fetchAllResponse.status}`;
+            try { const errorData = await fetchAllResponse.json(); errorMsg = errorData.error || errorMsg; } catch (e) {}
+            throw new Error(errorMsg);
+        }
+        const cloudData: AllCloudData = await fetchAllResponse.json(); // Dates from API are ISO strings
         
-        const localData: AllLocalData = getAllLocalDataFromStores();
+        const localData: AllLocalData = getAllLocalDataFromStores(); // Dates here are Date objects
         
-        const { localChangesToPush: pushChanges, cloudChangesToApplyLocally: pullChanges } = compareAndDiffData(localData, cloudData, lastSyncTs);
+        // compareAndDiffData needs to handle that cloudData dates are strings, localData dates are Date objects
+        // Or, convert cloudData dates before passing to compareAndDiffData
+        const cloudDataWithDates: AllCloudData = {
+            items: cloudData.items.map(item => ({ ...item, lastUpdated: new Date(item.lastUpdated) })),
+            locations: cloudData.locations.map(loc => ({ ...loc, lastUpdated: new Date(loc.lastUpdated) })),
+            requisitions: cloudData.requisitions.map(req => ({
+                ...req,
+                dateRequested: new Date(req.dateRequested),
+                dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
+                dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
+                lastUpdated: new Date(req.lastUpdated),
+            })),
+            fulfillments: cloudData.fulfillments.map(ful => ({
+                ...ful,
+                dateIssued: new Date(ful.dateIssued),
+                lastUpdated: new Date(ful.lastUpdated),
+            })),
+            purchaseOrders: cloudData.purchaseOrders.map(po => ({
+                ...po,
+                dateGenerated: new Date(po.dateGenerated),
+                dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined,
+                dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined,
+                dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined,
+                dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined,
+                lastUpdated: new Date(po.lastUpdated),
+            })),
+            settings: {
+                ...cloudData.settings,
+                staffMembers: cloudData.settings.staffMembers.map(sm => ({ ...sm, lastUpdated: new Date(sm.lastUpdated) })),
+                grades: cloudData.settings.grades.map(g => ({ ...g, lastUpdated: new Date(g.lastUpdated) })),
+                lastUpdated: new Date(cloudData.settings.lastUpdated),
+            }
+        };
+
+        const { localChangesToPush: pushChanges, cloudChangesToApplyLocally: pullChanges } = compareAndDiffData(localData, cloudDataWithDates, lastSyncTs);
         
         setLocalChangesToPush(pushChanges);
         setCloudChangesToApply(pullChanges);
@@ -138,16 +250,16 @@ export function UserNav() {
 
 
   const getSyncIcon = () => {
-    if (!isClient) return <CloudCog className="mr-2 h-4 w-4" />; // Default icon for SSR
+    if (!isClient) return <CloudCog className="mr-2 h-4 w-4" />; 
     switch (syncStatus) {
       case 'syncing':
         return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
       case 'synced':
-        return <CheckCircle className="mr-2 h-4 w-4 text-green-500" />;
+        return <CheckCircle className="mr-2 h-4 w-4 text-primary" />; // Changed from text-green-500 to text-primary
       case 'error':
         return <AlertCircle className="mr-2 h-4 w-4 text-destructive" />;
       case 'prompting':
-        return <CloudCog className="mr-2 h-4 w-4 text-yellow-500" />; // Indicate action needed
+        return <CloudCog className="mr-2 h-4 w-4 text-yellow-500" />; 
       case 'idle':
       default:
         return <CloudCog className="mr-2 h-4 w-4" />;
