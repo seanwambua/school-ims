@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -37,11 +38,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { Item, StaffMember, Grade } from '@/lib/types';
+import type { Item, StaffMember, Grade, Requisition } from '@/lib/types'; // Added Requisition
 import type { RequisitionFormValues } from '@/lib/schemas';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-import { useSettingsStore } from '@/lib/store';
+import { useSettingsStore, useRequisitionStore, useInventoryStore } from '@/lib/store'; // Added useRequisitionStore
 import { useToast } from '@/hooks/use-toast'; 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
 
@@ -51,12 +52,21 @@ const requesterTypes = [
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
+// Define defaultRequisitionFormValues as a stable constant
+export const defaultRequisitionFormValues: RequisitionFormValues = {
+  requesterType: "",
+  requesterId: "",
+  reason: "",
+  items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
+};
+
 interface RequisitionFormProps {
   form: UseFormReturn<RequisitionFormValues>;
   inventoryItems: Item[];
   staffMembers: StaffMember[];
   grades: Grade[];
   isEditing?: boolean;
+  editingRequisition?: Requisition | null; // Pass the full requisition object for editing
 }
 
 export function RequisitionForm({
@@ -65,8 +75,10 @@ export function RequisitionForm({
   staffMembers,
   grades,
   isEditing = false,
+  editingRequisition,
 }: RequisitionFormProps) {
   const { units, addUnit } = useSettingsStore();
+  const { getItemById } = useInventoryStore(); // getItemById for populating details
   const { toast } = useToast(); 
 
   const { fields, append, remove } = useFieldArray({
@@ -81,6 +93,27 @@ export function RequisitionForm({
   const [newUnitName, setNewUnitName] = React.useState('');
   const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
 
+  React.useEffect(() => {
+    if (isEditing && editingRequisition) {
+        form.reset({
+            requesterType: editingRequisition.requestedBy.type,
+            requesterId: editingRequisition.requestedBy.id,
+            reason: editingRequisition.reason || "",
+            items: editingRequisition.items.map(item => ({
+                itemId: item.itemId,
+                itemName: item.itemName,
+                itemDescription: item.itemDescription || "",
+                itemUnit: item.itemUnit || "",
+                quantityRequested: item.quantityRequested,
+            })),
+        });
+    } else if (!isEditing) {
+        form.reset(defaultRequisitionFormValues);
+    }
+  // Dependencies: editingRequisition for edit mode, form.reset (stable), isEditing.
+  // If editingRequisition object reference is stable from parent, this is fine.
+  }, [isEditing, editingRequisition, form.reset]);
+
 
   const comboboxItems = React.useMemo(() => {
     return inventoryItems.map(item => ({
@@ -89,7 +122,7 @@ export function RequisitionForm({
       unit: item.unit,
       description: item.description,
       stock: item.quantity,
-      isNew: false, // All items are from inventory
+      isNew: false, 
     })).sort((a, b) => a.name.localeCompare(b.name));
   }, [inventoryItems]);
 

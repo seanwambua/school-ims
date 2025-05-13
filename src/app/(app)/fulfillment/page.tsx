@@ -48,13 +48,13 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form";
+import { Form } from "@/components/ui/form"; // Ensure Form is imported
 import { useToast } from '@/hooks/use-toast';
 import { logAuditEvent } from '@/lib/audit-logger';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { fulfillmentFormSchema, type FulfillmentFormValues } from '@/lib/schemas';
-import { FulfillmentForm } from '@/components/fulfillment-form';
+import { FulfillmentForm, baseDefaultFulfillmentFormValues } from '@/components/fulfillment-form'; // Import baseDefaultFulfillmentFormValues
 import Link from 'next/link';
 import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
 import { useRouter as useNextRouter } from 'next/navigation';
@@ -64,9 +64,7 @@ import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 const FULFILLMENTS_PER_PAGE = 10;
 const REQUISITIONS_PER_PAGE = 5;
 
-const baseDefaultFulfillmentFormValues: FulfillmentFormValues = {
-  recipientType: "", recipientId: "", notes: "", items: [{ itemId: "", itemName: "", quantityIssued: 1 }], requisitionId: undefined,
-};
+// Removed baseDefaultFulfillmentFormValues from here as it's now imported from fulfillment-form.tsx
 
 export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore();
@@ -107,7 +105,7 @@ export default function FulfillmentPage() {
 
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
         resolver: zodResolver(fulfillmentFormSchema),
-        defaultValues: baseDefaultFulfillmentFormValues,
+        defaultValues: baseDefaultFulfillmentFormValues, // Use imported value
     });
 
     React.useEffect(() => {
@@ -116,7 +114,11 @@ export default function FulfillmentPage() {
         logAuditEvent('VIEW_FULFILLMENT_LOG', 'User viewed fulfillment & actionable requisitions page.');
     }, []);
 
-    const linkedRequisitionForDialog = fulfillingRequisitionId ? getRequisitionById(fulfillingRequisitionId) : null;
+    const linkedRequisitionForDialog = React.useMemo(() => {
+      if (!fulfillingRequisitionId) return null;
+      return getRequisitionById(fulfillingRequisitionId);
+    }, [fulfillingRequisitionId, getRequisitionById, requisitions]);
+
 
     const filteredFulfillments = React.useMemo(() => {
         if (!isClient) return [];
@@ -182,17 +184,9 @@ export default function FulfillmentPage() {
     const handleStatusRequisitionsChange = (value: string) => { setStatusFilterRequisitions(value as RequisitionStatus | 'all'); setCurrentRequisitionPage(1); };
 
     const handleOpenDialogAndSetReqId = (requisitionId?: string) => {
-        let formDefaults = { ...baseDefaultFulfillmentFormValues };
-        if (!requisitionId) { 
-            const msKisigwa = staffMembers.find(s => s.name.toLowerCase().includes('kisigwa'));
-            if (msKisigwa) {
-                formDefaults.recipientType = 'Staff';
-                formDefaults.recipientId = msKisigwa.id;
-            }
-        }
-        // For linked requisitions, the FulfillmentForm's useEffect will handle resetting with specific data.
-        // For impromptu, we reset to base defaults.
-        addFulfillmentForm.reset(formDefaults); 
+        // Reset form to base defaults if it's an impromptu fulfillment or if the dialog is opening fresh
+        // The FulfillmentForm's own useEffect will handle population if a requisitionId is provided.
+        addFulfillmentForm.reset(baseDefaultFulfillmentFormValues);
         openAddFulfillmentDialog(requisitionId);
     };
 
@@ -578,11 +572,11 @@ export default function FulfillmentPage() {
                     <Form {...addFulfillmentForm}>
                         <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
                             <FulfillmentForm
-                                key={fulfillingRequisitionId || 'impromptu-fulfillment'} // Ensures form re-mounts and resets correctly
+                                key={fulfillingRequisitionId || 'impromptu-fulfillment'} 
                                 form={addFulfillmentForm}
                                 staffMembers={staffMembers}
                                 grades={grades}
-                                linkedRequisition={fulfillingRequisitionId ? getRequisitionById(fulfillingRequisitionId) : null}
+                                linkedRequisition={linkedRequisitionForDialog}
                             />
                             <DialogFooter className="pt-6">
                                 <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>

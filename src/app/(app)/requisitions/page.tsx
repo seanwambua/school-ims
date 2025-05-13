@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -53,18 +54,13 @@ import { logAuditEvent } from '@/lib/audit-logger';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
-import { RequisitionForm } from '@/components/requisition-form';
+import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form'; // Import defaultRequisitionFormValues
 import Link from 'next/link';
 import { useRouter as useNextRouter } from 'next/navigation';
 
 
 const ITEMS_PER_PAGE = 10;
-const defaultRequisitionFormValues: RequisitionFormValues = {
-  requesterType: "",
-  requesterId: "",
-  reason: "",
-  items: [{ itemId: "", itemName: "", quantityRequested: 1, itemDescription: "", itemUnit: "" }],
-};
+// Removed defaultRequisitionFormValues definition from here as it's imported
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
@@ -109,27 +105,11 @@ export default function RequisitionsPage() {
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
 
-   React.useEffect(() => {
-        if (editingRequisitionId && isEditRequisitionDialogOpen) {
-            const requisitionData = getRequisitionById(editingRequisitionId);
-            if (requisitionData) {
-                editRequisitionForm.reset({
-                    requesterType: requisitionData.requestedBy.type,
-                    requesterId: requisitionData.requestedBy.id,
-                    reason: requisitionData.reason || "",
-                    items: requisitionData.items.map(item => ({ 
-                        itemId: item.itemId,
-                        itemName: item.itemName,
-                        itemDescription: item.itemDescription || "",
-                        itemUnit: item.itemUnit || "",
-                        quantityRequested: item.quantityRequested,
-                    })),
-                });
-            }
-        } else if (!isEditRequisitionDialogOpen) {
-             editRequisitionForm.reset(defaultRequisitionFormValues);
-        }
-    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm]); 
+    // Memoize the requisition object being edited to stabilize its reference
+    const requisitionToEdit = React.useMemo(() => {
+        if (!editingRequisitionId) return null;
+        return getRequisitionById(editingRequisitionId);
+    }, [editingRequisitionId, getRequisitionById, requisitions]); // Add requisitions dependency
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -226,7 +206,7 @@ export default function RequisitionsPage() {
                 });
                 return;
             }
-            openEditRequisitionDialog(requisitionId);
+            openEditRequisitionDialog(requisitionId); // This sets editingRequisitionId
         } else {
             toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit: ID ${requisitionId}`, 'failure');
@@ -239,7 +219,7 @@ export default function RequisitionsPage() {
             logAuditEvent('UPDATE_REQUISITION_FAILURE', 'editingRequisitionId not found during submit.', 'failure', undefined, undefined, undefined, values);
             return;
         }
-        const requisitionToUpdate = getRequisitionById(editingRequisitionId);
+        const requisitionToUpdate = getRequisitionById(editingRequisitionId); // Get the original for oldValues
         if (!requisitionToUpdate) {
              toast({ title: "Error", description: "Cannot update requisition, original data not found.", variant: "destructive" });
              logAuditEvent('UPDATE_REQUISITION_FAILURE', `Original requisition data not found for ID: ${editingRequisitionId}`, 'failure', undefined, editingRequisitionId, undefined, values);
@@ -259,11 +239,11 @@ export default function RequisitionsPage() {
 
         try {
             updateRequisition({
-                id: editingRequisitionId,
+                id: editingRequisitionId, // Ensure ID is passed for update
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: values.items, 
                 reason: values.reason,
-                status: 'Pending', // Editing/Amending resets status to Pending
+                status: 'Pending', 
             });
             logAuditEvent('UPDATE_REQUISITION', `Amended requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Amended", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been amended and reset to Pending for re-approval.` });
@@ -570,10 +550,10 @@ export default function RequisitionsPage() {
             <Dialog open={isEditRequisitionDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeEditRequisitionDialog(); }}>
                 <DialogContent className="sm:max-w-3xl">
                     <DialogHeader>
-                        <DialogTitle>Amend Requisition {getRequisitionById(editingRequisitionId || "")?.requisitionNumber}</DialogTitle>
+                        <DialogTitle>Amend Requisition {requisitionToEdit?.requisitionNumber}</DialogTitle>
                         <DialogDescription>Update the requested items and details. This will reset the status to 'Pending' for re-approval.</DialogDescription>
                     </DialogHeader>
-                    {editingRequisitionId && getRequisitionById(editingRequisitionId) ? (
+                    {requisitionToEdit ? (
                         <Form {...editRequisitionForm}>
                             <form onSubmit={editRequisitionForm.handleSubmit(handleEditRequisitionSubmit)}>
                                 <RequisitionForm
@@ -582,6 +562,7 @@ export default function RequisitionsPage() {
                                     staffMembers={staffMembers}
                                     grades={grades}
                                     isEditing={true}
+                                    editingRequisition={requisitionToEdit}
                                 />
                                 <DialogFooter className="pt-6">
                                     <DialogClose asChild>

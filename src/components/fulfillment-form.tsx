@@ -33,6 +33,15 @@ const recipientTypes = [
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
+// Define defaultImpromptuItem as a stable constant outside the component
+export const defaultImpromptuItem = { itemId: "", itemName: "", quantityIssued: 1 };
+
+// Define baseDefaultFulfillmentFormValues as a stable constant outside the component
+export const baseDefaultFulfillmentFormValues: FulfillmentFormValues = {
+  recipientType: "", recipientId: "", notes: "", items: [{ ...defaultImpromptuItem }], requisitionId: undefined,
+};
+
+
 interface FulfillmentFormProps {
   form: UseFormReturn<FulfillmentFormValues>;
   staffMembers: StaffMember[];
@@ -40,7 +49,6 @@ interface FulfillmentFormProps {
   linkedRequisition?: Requisition | null;
 }
 
-const defaultImpromptuItem = { itemId: "", itemName: "", quantityIssued: 1 };
 
 export function FulfillmentForm({
   form,
@@ -55,38 +63,48 @@ export function FulfillmentForm({
     name: "items",
   });
 
+  // This useEffect populates the form when `linkedRequisition` changes.
+  // The `key` prop on the `FulfillmentForm` in `FulfillmentPage` ensures
+  // that the form re-mounts (and thus `useForm` re-initializes with `defaultValues`)
+  // when `fulfillingRequisitionId` (part of the key) changes.
+  // This effect handles the case where `linkedRequisition` prop might change
+  // for an already mounted form (e.g., if the dialog stays open and content changes).
   React.useEffect(() => {
     if (linkedRequisition) {
         const reqItemsForForm = linkedRequisition.items.map(reqItem => {
             const stockItem = getItemById(reqItem.itemId || '');
             const availableStock = stockItem ? stockItem.quantity : 0;
             let quantityToIssue = 0;
-
             if (reqItem.quantityRequested > 0 && availableStock > 0) {
                  quantityToIssue = Math.min(reqItem.quantityRequested, availableStock);
             }
-            
             return {
                 itemId: reqItem.itemId || '',
                 itemName: stockItem?.name || reqItem.itemName,
                 quantityIssued: quantityToIssue
             };
-        }).filter(item => { 
-            const stockItem = getItemById(item.itemId);
-            return item.itemId && stockItem; 
-        });
+        }).filter(item => item.itemId && getItemById(item.itemId)); // Ensure item still exists
         
-        // Using setValue for more granular control, which might be safer than form.reset in complex scenarios
-        form.setValue('recipientType', linkedRequisition.requestedBy.type, { shouldValidate: true });
-        form.setValue('recipientId', linkedRequisition.requestedBy.id, { shouldValidate: true });
-        form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true });
-        form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [defaultImpromptuItem], { shouldValidate: true });
-        form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
+        form.reset({
+            recipientType: linkedRequisition.requestedBy.type,
+            recipientId: linkedRequisition.requestedBy.id,
+            notes: linkedRequisition.reason || '',
+            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem }],
+            requisitionId: linkedRequisition.id,
+        });
+    } else {
+        // If no linkedRequisition, reset to base defaults.
+        // This is important if the dialog remains open and the linkedRequisition is removed.
+        // The `key` prop on FulfillmentForm in parent handles full re-mount for new impromptu.
+        if (form.getValues().requisitionId) { // only reset if it was fulfilling a req before
+             form.reset(baseDefaultFulfillmentFormValues);
+        }
     }
-    // Removed else block for resetting to base defaults here.
-    // The key-based re-mount of FulfillmentForm in FulfillmentPage should handle
-    // resetting to initial `defaultValues` when `fulfillingRequisitionId` changes (e.g., becomes null).
-}, [linkedRequisition, getItemById, form.setValue]); // Dependencies are now more specific.
+  // Dependencies:
+  // - linkedRequisition: The effect runs if this prop changes. Parent should memoize it.
+  // - getItemById: Stable function from store.
+  // - form.reset: Stable function from useForm.
+  }, [linkedRequisition, getItemById, form.reset]);
 
 
   const selectedRecipientType = form.watch("recipientType");
