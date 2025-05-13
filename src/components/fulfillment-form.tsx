@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import * as React from 'react';
@@ -39,7 +38,7 @@ interface FulfillmentFormProps {
   staffMembers: StaffMember[];
   grades: Grade[];
   linkedRequisition?: Requisition | null; 
-  isEditing?: boolean; // This prop might not be actively used if form reset is mainly driven by linkedRequisition
+  isEditing?: boolean; 
 }
 
 export function FulfillmentForm({
@@ -56,28 +55,36 @@ export function FulfillmentForm({
     name: "items",
   });
 
-  // Ref to store the ID of the requisition the form is currently reflecting
   const currentFormRequisitionIdRef = React.useRef<string | null | undefined>(undefined);
-
 
   React.useEffect(() => {
     const currentLinkedRequisitionId = linkedRequisition?.id;
 
     if (linkedRequisition) {
-      // Only reset if the form is not already reflecting this specific requisition instance
-      // or if the linked requisition has substantively changed (e.g. items list)
-      // For simplicity, we'll reset if the ID passed is different from the one we last reset for.
       if (currentFormRequisitionIdRef.current !== currentLinkedRequisitionId) {
         const reqItemsForForm = linkedRequisition.items.map(reqItem => {
             const stockItem = getItemById(reqItem.itemId || ''); 
             const availableStock = stockItem ? stockItem.quantity : 0;
-            const initialQuantity = reqItem.quantityIssued ? 
-                                  Math.min(reqItem.quantityIssued, availableStock) : // Use pre-issued if available
-                                  Math.min(reqItem.quantityRequested, availableStock); // Else requested, capped by stock
+            
+            let quantityToIssue = 0;
+            if (availableStock > 0) {
+                 quantityToIssue = Math.min(reqItem.quantityRequested, availableStock);
+                 // Ensure quantity is at least 1 if there's stock and it was requested,
+                 // but allow 0 if requested quantity itself was 0 or less (though schema should prevent <1 for requested).
+                 // If quantityToIssue ended up 0 due to stock constraint but requested > 0, it stays 0 here.
+                 // If reqItem.quantityRequested is, say, 5, and stock is 3, quantityToIssue is 3.
+                 // If reqItem.quantityRequested is 5, and stock is 10, quantityToIssue is 5.
+                 // If we must issue at least 1 when stock is available and requested is >0:
+                 if (reqItem.quantityRequested > 0) {
+                    quantityToIssue = Math.max(1, quantityToIssue);
+                 }
+            }
+            // else quantityToIssue remains 0 if availableStock is 0
+
             return {
                 itemId: reqItem.itemId || '', 
                 itemName: stockItem?.name || reqItem.itemName, 
-                quantityIssued: Math.max(1, initialQuantity) 
+                quantityIssued: quantityToIssue
             };
         }).filter(item => item.itemId && getItemById(item.itemId)); 
 
@@ -85,20 +92,18 @@ export function FulfillmentForm({
             recipientType: linkedRequisition.requestedBy.type,
             recipientId: linkedRequisition.requestedBy.id,
             notes: linkedRequisition.reason || '',
-            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ itemId: "", quantityIssued: 1 }],
+            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ itemId: "", itemName: "", quantityIssued: 1 }],
             requisitionId: linkedRequisition.id,
         });
         currentFormRequisitionIdRef.current = currentLinkedRequisitionId;
       }
     } else if (!isEditing) { 
-        // If no linked requisition and not in a generic editing mode (which is not a feature here),
-        // and the form was previously reflecting a requisition, reset it for impromptu.
         if (currentFormRequisitionIdRef.current !== null && currentFormRequisitionIdRef.current !== undefined) {
             form.reset({
                 recipientType: "",
                 recipientId: "",
                 notes: "",
-                items: [{ itemId: "", quantityIssued: 1 }],
+                items: [{ itemId: "", itemName: "", quantityIssued: 1 }],
                 requisitionId: undefined,
             });
             currentFormRequisitionIdRef.current = null; 
@@ -203,8 +208,10 @@ export function FulfillmentForm({
                 </p>
             )}
             {fields.map((field, index) => {
-            const currentItemId = form.watch(`items.${index}.itemId`);
-            const selectedItemInfo = currentItemId ? getItemById(currentItemId) : null;
+            const currentItemValue = form.watch(`items.${index}.itemId`);
+            const itemDetails = currentItemValue ? getItemById(currentItemValue) : null;
+            const isQtyDisabled = itemDetails?.quantity === 0;
+
             return (
                 <div key={field.id} className="flex flex-col sm:flex-row items-start sm:items-end gap-4 p-4 border rounded-md bg-muted/30">
                 <FormField
@@ -239,19 +246,31 @@ export function FulfillmentForm({
                     control={form.control}
                     name={`items.${index}.quantityIssued`}
                     render={({ field: quantityField }) => (
-                    <FormItem className="w-full sm:w-24 shrink-0">
-                        {index === 0 && <FormLabel className="sm:hidden">Quantity</FormLabel>}
-                        <FormControl>
-                        <Input type="number" min="1" max={selectedItemInfo?.quantity} placeholder="Qty" {...quantityField} onChange={e => quantityField.onChange(parseInt(e.target.value, 10) || 0)} />
-                        </FormControl>
-                        {selectedItemInfo && Number(quantityField.value) > selectedItemInfo.quantity && (
-                        <FormDescription className="text-destructive">Max available: {selectedItemInfo.quantity}</FormDescription>
-                        )}
-                        {Number(quantityField.value) <= 0 && ( 
-                        <FormDescription className="text-destructive">Min: 1</FormDescription>
-                        )}
-                        <FormMessage />
-                    </FormItem>
+                        <FormItem className="w-full sm:w-24 shrink-0">
+                            {index === 0 && <FormLabel className="sm:hidden">Quantity</FormLabel>}
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    min="0" // Allow 0, validation refine will check if at least one item > 0
+                                    max={itemDetails ? itemDetails.quantity : undefined}
+                                    placeholder="Qty"
+                                    {...quantityField}
+                                    value={quantityField.value} 
+                                    onChange={e => {
+                                        const val = parseInt(e.target.value, 10);
+                                        quantityField.onChange(isNaN(val) ? 0 : val);
+                                    }}
+                                    disabled={isQtyDisabled && !!linkedRequisition} // Disable if from req AND 0 stock. Impromptu should allow changing item.
+                                />
+                            </FormControl>
+                            {itemDetails && itemDetails.quantity === 0 && (
+                                <FormDescription className="text-destructive">No stock available</FormDescription>
+                            )}
+                             {itemDetails && itemDetails.quantity > 0 && Number(quantityField.value) > itemDetails.quantity && (
+                                <FormDescription className="text-destructive">Max: {itemDetails.quantity}</FormDescription>
+                            )}
+                            <FormMessage /> {/* Zod errors will show here */}
+                        </FormItem>
                     )}
                 />
                 <Button
@@ -273,7 +292,7 @@ export function FulfillmentForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => append({ itemId: "", quantityIssued: 1 })}
+                onClick={() => append({ itemId: "", itemName: "", quantityIssued: 1 })}
                 className="mt-2"
                 >
                 <PlusCircle className="mr-2 h-4 w-4" />
@@ -284,3 +303,4 @@ export function FulfillmentForm({
     </div>
   );
 }
+

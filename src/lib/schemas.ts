@@ -1,5 +1,6 @@
 
 import { z } from "zod";
+import { useInventoryStore } from "./store"; // Import for potential refine logic if needed, though use with caution in schemas
 
 export const itemFormSchema = z.object({
   id: z.string().optional(), // Optional for new items, required for updates
@@ -45,14 +46,19 @@ export type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 export const fulfilledItemSchema = z.object({
   itemId: z.string().min(1, { message: "Please select an item." }),
-  quantityIssued: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
+  itemName: z.string().optional(), // Added for form state consistency, not strictly for validation if ID is key
+  quantityIssued: z.coerce.number().int().min(0, { message: "Quantity must be a non-negative number." }), // Allow 0 initially
 });
 
 export const fulfillmentFormSchema = z.object({
   recipientType: z.string().min(1, { message: "Please select recipient type." }),
   recipientId: z.string().min(1, { message: "Please select the specific recipient." }),
   notes: z.string().optional().default(""),
-  items: z.array(fulfilledItemSchema).min(1, { message: "Please add at least one item to fulfill." }),
+  items: z.array(fulfilledItemSchema).min(1, { message: "Please add at least one item to fulfill." })
+    .refine(items => items.some(item => item.quantityIssued > 0), {
+        message: "At least one item must have a quantity greater than 0 to fulfill.",
+        path: ["items"] 
+    }),
   requisitionId: z.string().optional(),
 });
 export type FulfillmentFormValues = z.infer<typeof fulfillmentFormSchema>;
@@ -81,14 +87,8 @@ export const requisitionItemSchema = z.object({
   itemUnit: z.string().optional(),
   quantityRequested: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
 }).refine(data => {
-  // If it's a new item (no itemId), then itemUnit should ideally be provided.
-  // This can be made stricter if needed, e.g., by requiring itemUnit if !itemId.
-  // For now, keeping itemUnit optional for simplicity, but encouraging its entry for new items in the UI.
   if (!data.itemId && !data.itemUnit) {
     // console.warn("New item requested without specifying a unit:", data.itemName);
-    // Optionally, you could add a path to the error:
-    // ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["itemUnit"], message: "Unit is recommended for new items." });
-    // return false; // to make it an error
   }
   return true;
 });
@@ -134,8 +134,9 @@ export const fulfillmentImportRowSchema = z.object({
   recipientNameOrId: z.string().min(1, "Recipient Name/ID is required."),
   dateIssued: z.string().optional().refine(val => !val || !isNaN(Date.parse(val)), {
     message: "Date Issued must be a valid date string (e.g., YYYY-MM-DD) or empty (defaults to today).",
-  }).transform(val => val ? new Date(val) : new Date()), // Default to now if not provided or invalid, will be re-validated by preview
+  }).transform(val => val ? new Date(val) : new Date()), 
   notes: z.string().optional(),
-  requisitionRef: z.string().optional(), // Can be Requisition ID or Number
+  requisitionRef: z.string().optional(), 
 });
 export type FulfillmentImportRowValues = z.infer<typeof fulfillmentImportRowSchema>;
+

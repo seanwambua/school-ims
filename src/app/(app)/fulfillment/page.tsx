@@ -67,7 +67,7 @@ export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore(); 
     const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
-    const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore(); // Removed allRequisitions as it's same as requisitions
+    const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore(); 
     const { 
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
         isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog
@@ -100,7 +100,7 @@ export default function FulfillmentPage() {
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
         resolver: zodResolver(fulfillmentFormSchema),
         defaultValues: {
-          recipientType: "", recipientId: "", notes: "", items: [{ itemId: "", quantityIssued: 1 }], requisitionId: undefined,
+          recipientType: "", recipientId: "", notes: "", items: [{ itemId: "", itemName: "", quantityIssued: 1 }], requisitionId: undefined,
         },
     });
 
@@ -208,8 +208,8 @@ export default function FulfillmentPage() {
         switch (status) {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline'; 
-            case 'Issued': return 'default'; 
-            case 'Partially Issued': return 'success'; // Changed to success for better visibility
+            case 'Issued': return 'success'; // Changed to success for better visibility
+            case 'Partially Issued': return 'default'; 
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
@@ -234,8 +234,17 @@ export default function FulfillmentPage() {
             toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
             return;
         }
+        
+        const itemsToProcess = values.items.filter(item => item.quantityIssued > 0);
 
-        for (const fulfilledItem of values.items) {
+        if (itemsToProcess.length === 0) {
+            toast({ title: "No Items to Fulfill", description: "Please specify a quantity greater than 0 for at least one item.", variant: "destructive" });
+            logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', 'No items with quantity > 0 submitted.', 'failure', undefined, values.requisitionId, undefined, values);
+            return;
+        }
+
+
+        for (const fulfilledItem of itemsToProcess) {
             const stockItem = getItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
                 logAuditEvent('CREATE_FULFILLMENT_FAILURE', `Insufficient stock for item ID ${fulfilledItem.itemId}. Required: ${fulfilledItem.quantityIssued}, Available: ${stockItem?.quantity || 0}`, 'failure', undefined, fulfilledItem.itemId, undefined, values);
@@ -246,7 +255,7 @@ export default function FulfillmentPage() {
 
         try {
             const fulfilledItemsDetails: any[] = [];
-            values.items.forEach(fulfilledItem => {
+            itemsToProcess.forEach(fulfilledItem => {
                  const stockItem = getItemById(fulfilledItem.itemId); 
                  if (stockItem) {
                     const newFulfillment = addFulfillmentToStore({
@@ -263,17 +272,12 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    // Get ALL fulfillments for this requisition, including newly added ones (by re-fetching from store or by adding current fulfillment quantities)
-                    // To simplify, we can assume the store `fulfillments` will be updated quickly, or pass the newly fulfilled items.
-                    // For this implementation, we rely on the current fulfillmentForm values.
-                    
                     const newlyFulfilledMap = new Map<string, number>();
-                    values.items.forEach(item => { // These are items from the CURRENT fulfillment form submission
+                    itemsToProcess.forEach(item => { 
                         newlyFulfilledMap.set(item.itemId, (newlyFulfilledMap.get(item.itemId) || 0) + item.quantityIssued);
                     });
 
-                    // Get all PREVIOUSLY recorded fulfillments for this requisition
-                    const previousFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId);
+                    const previousFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId && f.id !== fulfilledItemsDetails[0]?.id); // Exclude current fulfillment if it's already in the store (though it shouldn't be yet)
             
                     const isFullyIssued = requisition.items.every(reqItem => {
                         const totalPreviouslyIssued = previousFulfillmentsForThisReq
@@ -293,13 +297,11 @@ export default function FulfillmentPage() {
 
                     if (isFullyIssued) updateRequisitionStatus(values.requisitionId, 'Issued');
                     else if (isPartiallyIssued) updateRequisitionStatus(values.requisitionId, 'Partially Issued');
-                    // If neither, status remains 'Approved' or its previous actionable state
                 }
             }
             logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetails)}`, 'success', undefined, values.requisitionId, undefined, values);
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
-            // addFulfillmentForm.reset(); // Reset is handled by Dialog's onOpenChange
         } catch (error: any) {
             logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', `Failed to record fulfillment: ${error.message}`, 'failure', undefined, values.requisitionId, undefined, values);
             toast({ title: "Error", description: "Failed to record fulfillment. Please try again.", variant: "destructive" });
@@ -322,7 +324,7 @@ export default function FulfillmentPage() {
     if (isClient){ if (isSelectAllFulfillmentsIndeterminate) selectAllFulfillmentsCheckedState = 'indeterminate'; else if (isSelectAllFulfillmentsChecked) selectAllFulfillmentsCheckedState = true; }
 
     return (
-        <div className="flex flex-col gap-6 md:gap-8 w-full text-pretty text-center">
+        <div className="flex flex-col gap-6 md:gap-8 w-full">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
                 <div className="flex gap-2 w-full sm:w-auto">
