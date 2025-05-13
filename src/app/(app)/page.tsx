@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton"; 
 import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; 
 import { useToast } from "@/hooks/use-toast";
-import { motion } from "framer-motion";
+import { motion as fm } from "framer-motion"; // Aliased import
+import Image from "next/image";
 
 
 // Helper function to count fulfillments by period
@@ -251,7 +252,7 @@ const ClientOnlyRecentActivity = () => {
 
 
   return (
-    <motion.div 
+    <fm.div 
       className="flex flex-col gap-6 md:gap-8 text-pretty md:text-center w-full"
       initial="hidden"
       animate="visible"
@@ -266,7 +267,7 @@ const ClientOnlyRecentActivity = () => {
           { title: "Impromptu Fulfillments (Today)", icon: PackageOpen, valueKey: "impromptuFulfillmentsToday", description: "Items fulfilled without requisition", link: "/fulfillment?type=impromptu&period=today" },
           { title: "Items Awaiting Delivery", icon: PackageSearch, valueKey: "itemsAwaitingDelivery", description: "Distinct items on 'Ordered' POs", link: "/purchase-orders?status=ordered" },
         ].map((item, index) => (
-          <motion.div key={item.title} custom={index} variants={cardVariants}>
+          <fm.div key={item.title} custom={index} variants={cardVariants}>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">{item.title}</CardTitle>
@@ -282,11 +283,11 @@ const ClientOnlyRecentActivity = () => {
                 </Button>
               </CardContent>
             </Card>
-          </motion.div>
+          </fm.div>
         ))}
       </div>
 
-      <motion.div className="grid grid-cols-1 gap-4 md:gap-6 md:grid-cols-3" variants={sectionVariants}>
+      <fm.div className="grid grid-cols-1 gap-4 md:gap-6 md:grid-cols-3" variants={sectionVariants}>
          <Card className="md:col-span-1">
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
@@ -319,9 +320,9 @@ const ClientOnlyRecentActivity = () => {
               <ClientOnlyRecentActivity />
             </CardContent>
          </Card>
-      </motion.div>
+      </fm.div>
 
-       <motion.div variants={sectionVariants}>
+       <fm.div variants={sectionVariants}>
         <Card>
             <CardHeader>
               <CardTitle>Fulfillment History</CardTitle>
@@ -339,8 +340,8 @@ const ClientOnlyRecentActivity = () => {
               )}
             </CardContent>
         </Card>
-       </motion.div>
-    </motion.div>
+       </fm.div>
+    </fm.div>
   );
 }
 

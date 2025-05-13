@@ -55,7 +55,7 @@ import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV } from '@/lib/utils';
-import { motion } from "framer-motion";
+import { motion as fm } from "framer-motion"; // Aliased import
 
 
 const ITEMS_PER_PAGE = 10;
@@ -481,7 +481,7 @@ export default function InventoryPage() {
 
 
   return (
-    <motion.div 
+    <fm.div 
       className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full"
       variants={pageVariants}
       initial="hidden"
@@ -909,7 +909,7 @@ export default function InventoryPage() {
           onClose={uiStore.closeInventoryImportDialog}
       />
 
-    </motion.div>
+    </fm.div>
   );
 }
 

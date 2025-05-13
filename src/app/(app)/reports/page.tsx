@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from '@/components/ui/skeleton'; 
 import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { useSettingsStore } from '@/lib/store';
-import { motion } from "framer-motion";
+import { motion as fm } from "framer-motion"; // Aliased import
 
 
 const reportTypes = [
@@ -97,7 +97,7 @@ export default function ReportsPage() {
 
 
     return (
-        <motion.div 
+        <fm.div 
           className="flex flex-col gap-6 md:gap-8 w-full"
           variants={pageVariants}
           initial="hidden"
@@ -246,7 +246,7 @@ export default function ReportsPage() {
 
                 </CardContent>
             </Card>
-        </motion.div>
+        </fm.div>
     );
 }
 

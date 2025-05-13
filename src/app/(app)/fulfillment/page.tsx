@@ -59,8 +59,8 @@ import Link from 'next/link';
 import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
-import { motion } from "framer-motion";
-import { exportDataToCSV } from '@/lib/utils'; // New
+import { motion as fm } from "framer-motion"; // Aliased import
+import { exportDataToCSV } from '@/lib/utils'; 
 
 
 const FULFILLMENTS_PER_PAGE = 10;
@@ -79,7 +79,7 @@ const pageVariants = {
 };
 
 export default function FulfillmentPage() {
-    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore();
+    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId } = useFulfillmentStore();
     const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
     const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
@@ -130,7 +130,7 @@ export default function FulfillmentPage() {
     const linkedRequisitionForDialog = React.useMemo(() => {
       if (!fulfillingRequisitionId) return null;
       return getRequisitionById(fulfillingRequisitionId);
-    }, [fulfillingRequisitionId, getRequisitionById, requisitions]);
+    }, [fulfillingRequisitionId, getRequisitionById]);
 
 
     const filteredFulfillments = React.useMemo(() => {
@@ -296,19 +296,17 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    // Fetch ALL fulfillments for this requisition, INCLUDING the ones just created
-                    const allFulfillmentsForThisReqPlusCurrent = useFulfillmentStore.getState().fulfillments
-                        .filter(f => f.requisitionId === values.requisitionId);
+                    const allFulfillmentsForThisReq = getFulfillmentsByRequisitionId(values.requisitionId);
 
                     const isFullyIssued = requisition.items.every(reqItem => {
-                        const totalIssuedForThisItem = allFulfillmentsForThisReqPlusCurrent
+                        const totalIssuedForThisItem = allFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
                             .reduce((sum, f) => sum + f.quantityIssued, 0);
                         return totalIssuedForThisItem >= reqItem.quantityRequested;
                     });
 
                     const isPartiallyIssued = !isFullyIssued && requisition.items.some(reqItem => 
-                        allFulfillmentsForThisReqPlusCurrent
+                        allFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
                             .reduce((sum, f) => sum + f.quantityIssued, 0) > 0
                     );
@@ -385,7 +383,7 @@ export default function FulfillmentPage() {
     
 
     return (
-        <motion.div 
+        <fm.div 
           className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
           variants={pageVariants}
           initial="hidden"
@@ -679,7 +677,7 @@ export default function FulfillmentPage() {
                                                 let totalIssuedForItem = 0;
                                                 if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
                                                     totalIssuedForItem = fulfillments
-                                                        .filter(f => f.requisitionId === viewingRequisition?.id && f.itemId === item.itemId)
+                                                        .filter(f => f.requisitionId === viewingRequisition.id && f.itemId === item.itemId)
                                                         .reduce((sum, f) => sum + f.quantityIssued, 0);
                                                 }
                                                 const quantityRemaining = item.quantityRequested - totalIssuedForItem;
@@ -728,6 +726,7 @@ export default function FulfillmentPage() {
                 isOpen={isFulfillmentImportDialogOpen}
                 onClose={closeFulfillmentImportDialog}
             />
-        </motion.div>
+        </fm.div>
     );
 }
+

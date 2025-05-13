@@ -44,7 +44,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { StaffMember, Grade } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { motion } from "framer-motion";
+import { motion as fm } from "framer-motion"; // Aliased import
 
 
 type SettingType = 'category' | 'unit' | 'supplier';
@@ -666,7 +666,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <motion.div 
+    <fm.div 
       className="flex flex-col gap-6 md:gap-8 w-full"
       variants={pageVariants}
       initial="hidden"
@@ -743,7 +743,7 @@ export default function SettingsPage() {
           currentUserContext={currentUser}
         />
       </div>
-    </motion.div>
+    </fm.div>
   );
 }
 
