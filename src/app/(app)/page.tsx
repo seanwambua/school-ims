@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton"; 
 import { logAuditEvent } from '@/lib/audit-logger'; 
 import { useToast } from "@/hooks/use-toast";
+import { motion } from "framer-motion";
+import Image from "next/image";
 
 
 // Helper function to count fulfillments by period
@@ -218,97 +220,86 @@ const ClientOnlyRecentActivity = () => {
   );
 };
 
+  const cardVariants = {
+    hidden: { opacity: 0, y: 20 },
+    visible: (i: number) => ({
+      opacity: 1,
+      y: 0,
+      transition: {
+        delay: i * 0.1,
+        duration: 0.5,
+        ease: "easeOut",
+      },
+    }),
+  };
+
+  const sectionVariants = {
+    hidden: { opacity: 0, y: 30 },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: {
+        duration: 0.6,
+        ease: "easeOut",
+      },
+    },
+  };
+
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full">
+    <motion.div 
+      className="flex flex-col gap-6 md:gap-8 w-full"
+      initial="hidden"
+      animate="visible"
+      variants={{ visible: { transition: { staggerChildren: 0.1 } } }}
+    >
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
       <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-destructive" />
-          </CardHeader>
-          <CardContent className="pt-2"> 
-            <div className="text-2xl font-bold text-destructive">
-                {isClient ? summaryData.lowStockItems : <Skeleton className="h-8 w-12 inline-block" />}
-            </div>
-            <p className="text-xs text-muted-foreground">Items needing reorder</p>
-            <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
-               <Link href="/inventory?filter=low_stock">View Items</Link>
-            </Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Requisitions</CardTitle>
-            <FilePlus className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="pt-2"> 
-            <div className="text-2xl font-bold">
-                {isClient ? summaryData.pendingRequisitions : <Skeleton className="h-8 w-12 inline-block" />}
-            </div>
-            <p className="text-xs text-muted-foreground">Waiting for approval/fulfillment</p>
-             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
-               <Link href="/requisitions?status=pending">View Requisitions</Link>
-            </Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Purchase Orders</CardTitle>
-            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="pt-2"> 
-            <div className="text-2xl font-bold">
-                {isClient ? summaryData.pendingPOs : <Skeleton className="h-8 w-12 inline-block" />}
-            </div>
-            <p className="text-xs text-muted-foreground">Awaiting approval or order</p>
-             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
-               <Link href="/purchase-orders?status=pending">View POs</Link>
-            </Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Impromptu Fulfillments (Today)</CardTitle>
-            <PackageOpen className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="pt-2"> 
-            <div className="text-2xl font-bold">
-                {isClient ? summaryData.impromptuFulfillmentsToday : <Skeleton className="h-8 w-12 inline-block" />}
-            </div>
-            <p className="text-xs text-muted-foreground">Items fulfilled without requisition</p>
-             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
-               <Link href="/fulfillment?type=impromptu&period=today">View Fulfillments</Link>
-            </Button>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Items Awaiting Delivery</CardTitle>
-            <PackageSearch className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="pt-2"> 
-            <div className="text-2xl font-bold">
-                {isClient ? summaryData.itemsAwaitingDelivery : <Skeleton className="h-8 w-12 inline-block" />}
-            </div>
-            <p className="text-xs text-muted-foreground">Distinct items on 'Ordered' POs</p>
-             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
-               <Link href="/purchase-orders?status=ordered">View POs</Link>
-            </Button>
-          </CardContent>
-        </Card>
+        {[
+          { title: "Low Stock Items", icon: AlertTriangle, value: summaryData.lowStockItems, description: "Items needing reorder", link: "/inventory?filter=low_stock", color: "text-destructive" },
+          { title: "Pending Requisitions", icon: FilePlus, value: summaryData.pendingRequisitions, description: "Waiting for approval/fulfillment", link: "/requisitions?status=pending" },
+          { title: "Pending Purchase Orders", icon: ShoppingCart, value: summaryData.pendingPOs, description: "Awaiting approval or order", link: "/purchase-orders?status=pending" },
+          { title: "Impromptu Fulfillments (Today)", icon: PackageOpen, value: summaryData.impromptuFulfillmentsToday, description: "Items fulfilled without requisition", link: "/fulfillment?type=impromptu&period=today" },
+          { title: "Items Awaiting Delivery", icon: PackageSearch, value: summaryData.itemsAwaitingDelivery, description: "Distinct items on 'Ordered' POs", link: "/purchase-orders?status=ordered" },
+        ].map((item, index) => (
+          <motion.div key={item.title} custom={index} variants={cardVariants}>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">{item.title}</CardTitle>
+                <item.icon className={cn("h-4 w-4 text-muted-foreground", item.color === "text-destructive" && "text-destructive")} />
+              </CardHeader>
+              <CardContent className="pt-2"> 
+                <div className={cn("text-2xl font-bold", item.color)}>
+                    {isClient ? item.value : <Skeleton className="h-8 w-12 inline-block" />}
+                </div>
+                <p className="text-xs text-muted-foreground">{item.description}</p>
+                <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
+                  <Link href={item.link}>View</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+        ))}
       </div>
 
       {/* Quick Actions & Recent Activity - Adjusted grid */}
-      <div className="grid grid-cols-1 gap-4 md:gap-6 md:grid-cols-3">
+      <motion.div className="grid grid-cols-1 gap-4 md:gap-6 md:grid-cols-3" variants={sectionVariants}>
          <Card className="md:col-span-1">
             <CardHeader>
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col space-y-2 pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
+              <div className="relative aspect-video w-full mb-4 rounded-md overflow-hidden shadow-md">
+                <Image 
+                  src="https://picsum.photos/seed/schoolflow1/600/400" 
+                  alt="School supplies neatly organized"
+                  data-ai-hint="organized supplies"
+                  layout="fill"
+                  objectFit="cover"
+                />
+              </div>
               <Link href="/requisitions" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition
               </Link>
@@ -329,27 +320,29 @@ const ClientOnlyRecentActivity = () => {
               <ClientOnlyRecentActivity />
             </CardContent>
          </Card>
-      </div>
+      </motion.div>
 
        {/* Fulfillment History Chart */}
-       <Card>
-          <CardHeader>
-             <CardTitle>Fulfillment History</CardTitle>
-             <CardDescription>Overview of item fulfillment over selected periods.</CardDescription>
-          </CardHeader>
-          <CardContent className="p-4 sm:p-6"> {/* Standardized padding */}
-            {isClient ? (
-              Object.values(fulfillmentData).some(arr => arr.length > 0) || fulfillments.length > 0 ? (
-                 <FulfillmentHistoryChart data={fulfillmentData} />
+       <motion.div variants={sectionVariants}>
+        <Card>
+            <CardHeader>
+              <CardTitle>Fulfillment History</CardTitle>
+              <CardDescription>Overview of item fulfillment over selected periods.</CardDescription>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-6"> 
+              {isClient ? (
+                Object.values(fulfillmentData).some(arr => arr.length > 0) || fulfillments.length > 0 ? (
+                  <FulfillmentHistoryChart data={fulfillmentData} />
+                ) : (
+                  <p className="text-center text-muted-foreground py-10">No fulfillment data available to display chart.</p>
+                )
               ) : (
-                <p className="text-center text-muted-foreground py-10">No fulfillment data available to display chart.</p>
-              )
-            ) : (
-              <Skeleton className="h-[250px] sm:h-[300px] md:h-[350px] w-full" />
-            )}
-          </CardContent>
-       </Card>
-    </div>
+                <Skeleton className="h-[250px] sm:h-[300px] md:h-[350px] w-full" />
+              )}
+            </CardContent>
+        </Card>
+       </motion.div>
+    </motion.div>
   );
 }
 
