@@ -69,16 +69,16 @@ const defaultRequisitionFormValues: RequisitionFormValues = {
 
 export default function RequisitionsPage() {
     const { toast } = useToast();
-    const router = useNextRouter(); 
+    const router = useNextRouter();
     const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
     const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
-    const { 
+    const {
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
         isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
-        openAddFulfillmentDialog 
+        openAddFulfillmentDialog
     } = useUIDialogStore();
-    
+
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<RequisitionStatus | 'all'>('all');
@@ -89,7 +89,7 @@ export default function RequisitionsPage() {
 
     const [selectedRequisitionIds, setSelectedRequisitionIds] = React.useState<string[]>([]);
     const [isBatchDeleteRequisitionDialogOpen, setIsBatchDeleteRequisitionDialogOpen] = React.useState(false);
-    
+
     const [viewingRequisition, setViewingRequisition] = React.useState<Requisition | null>(null);
     const [isViewRequisitionDialogOpen, setIsViewRequisitionDialogOpen] = React.useState(false);
 
@@ -109,7 +109,7 @@ export default function RequisitionsPage() {
       setIsClient(true);
       logAuditEvent('VIEW_REQUISITION_LIST', 'User viewed requisition list page.');
     }, []);
-    
+
    React.useEffect(() => {
         if (editingRequisitionId && isEditRequisitionDialogOpen) {
             const requisitionData = getRequisitionById(editingRequisitionId);
@@ -119,7 +119,7 @@ export default function RequisitionsPage() {
                     requesterId: requisitionData.requestedBy.id,
                     reason: requisitionData.reason || "",
                     items: requisitionData.items.map(item => ({
-                        itemId: item.itemId, 
+                        itemId: item.itemId,
                         itemName: item.itemName,
                         itemDescription: item.itemDescription || "",
                         itemUnit: item.itemUnit || "",
@@ -130,7 +130,7 @@ export default function RequisitionsPage() {
         } else if (!isEditRequisitionDialogOpen) {
              editRequisitionForm.reset(defaultRequisitionFormValues);
         }
-    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm]);
+    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm.reset]);
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -155,12 +155,12 @@ export default function RequisitionsPage() {
 
     const handlePreviousPage = () => {
         setCurrentPage((prev) => Math.max(prev - 1, 1));
-        setSelectedRequisitionIds([]); 
+        setSelectedRequisitionIds([]);
     };
 
     const handleNextPage = () => {
         setCurrentPage((prev) => Math.min(prev + 1, totalPages));
-        setSelectedRequisitionIds([]); 
+        setSelectedRequisitionIds([]);
     };
 
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -176,8 +176,8 @@ export default function RequisitionsPage() {
     const getStatusBadgeVariant = (status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
-            case 'Approved': return 'outline'; 
-            case 'Issued': return 'default'; 
+            case 'Approved': return 'outline';
+            case 'Issued': return 'default';
             case 'Partially Issued': return 'outline';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
@@ -199,12 +199,12 @@ export default function RequisitionsPage() {
             toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
             return;
         }
-        
+
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
             const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
-                itemId: item.itemId, 
-                itemName: invItem ? invItem.name : item.itemName, 
+                itemId: item.itemId,
+                itemName: invItem ? invItem.name : item.itemName,
                 itemDescription: item.itemDescription || (invItem ? invItem.description : undefined),
                 itemUnit: item.itemUnit || (invItem ? invItem.unit : undefined),
                 quantityRequested: item.quantityRequested,
@@ -225,7 +225,7 @@ export default function RequisitionsPage() {
             toast({ title: "Error", description: "Failed to submit requisition. Please try again.", variant: "destructive" });
         }
     };
-    
+
     const handleOpenEditRequisitionDialog = (requisitionId: string) => {
         const reqToEdit = getRequisitionById(requisitionId);
         if (reqToEdit) {
@@ -238,7 +238,7 @@ export default function RequisitionsPage() {
                 });
                 return;
             }
-            openEditRequisitionDialog(requisitionId); 
+            openEditRequisitionDialog(requisitionId);
         } else {
             toast({ title: "Error", description: "Requisition not found for editing.", variant: "destructive" });
             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Requisition not found for edit: ID ${requisitionId}`, 'failure');
@@ -268,7 +268,7 @@ export default function RequisitionsPage() {
             logAuditEvent('UPDATE_REQUISITION_FAILURE', `Invalid requester for update: Type - ${values.requesterType}, ID - ${values.requesterId}`, 'failure', undefined, editingRequisitionId, oldValues, values);
             return;
         }
-        
+
         const requisitionItems: RequisitionItem[] = values.items.map(item => {
             const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
             return {
@@ -282,13 +282,11 @@ export default function RequisitionsPage() {
 
         try {
             updateRequisition({
-                //...requisitionToUpdate, // This was causing issues by potentially overriding id and other critical fields incorrectly
-                id: editingRequisitionId, // Ensure ID is explicitly passed
+                id: editingRequisitionId,
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: requisitionItems,
                 reason: values.reason,
-                status: 'Pending', // Always reset to pending on edit
-                // Let store handle dateRequested, dateApproved, approvedBy, dateIssued logic based on status or if they are part of updatedRequisitionData in store
+                status: 'Pending',
             });
             logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Updated", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been updated and reset to Pending.` });
@@ -298,7 +296,7 @@ export default function RequisitionsPage() {
             toast({ title: "Error", description: "Failed to update requisition. Please try again.", variant: "destructive" });
         }
     };
-    
+
     const handleDeleteConfirmation = (currentRequisitionId: string) => {
         setRequisitionToDeleteId(currentRequisitionId);
         setIsDeleteRequisitionAlertDialogOpen(true);
@@ -342,7 +340,7 @@ export default function RequisitionsPage() {
         setSelectedRequisitionIds(selectedRequisitionIds.filter(id => id !== requisitionId));
         }
     };
-    
+
     const handleOpenViewDialog = (reqId: string) => {
         const req = getRequisitionById(reqId);
         if (req) {
@@ -355,7 +353,7 @@ export default function RequisitionsPage() {
     const isSelectAllRequisitionsChecked = selectedRequisitionIds.length === currentRequisitions.length && currentRequisitions.length > 0;
 
     let selectAllRequisitionsCheckedState: boolean | 'indeterminate' = false;
-    if (isClient && currentRequisitions.length > 0) { 
+    if (isClient && currentRequisitions.length > 0) {
         if (isSelectAllRequisitionsIndeterminate) {
             selectAllRequisitionsCheckedState = 'indeterminate';
         } else if (isSelectAllRequisitionsChecked) {
@@ -430,7 +428,7 @@ export default function RequisitionsPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {!isClient && requisitions.length === 0 && filteredRequisitions.length === 0 ? ( 
+                                {!isClient && requisitions.length === 0 && filteredRequisitions.length === 0 ? (
                                     Array(5).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell>
@@ -443,19 +441,19 @@ export default function RequisitionsPage() {
                                             <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
                                         </TableRow>
                                     ))
-                                ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length > 0 ? ( 
+                                ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length > 0 ? (
                                      <TableRow>
                                         <TableCell colSpan={8} className="h-24 text-center">
                                             No requisitions found matching your criteria.
                                         </TableCell>
                                     </TableRow>
-                                ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length === 0 ? ( 
+                                ) : isClient && currentRequisitions.length === 0 && filteredRequisitions.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={8} className="h-24 text-center">
                                             No requisitions defined. Create one to get started.
                                         </TableCell>
                                     </TableRow>
-                                ) : ( 
+                                ) : (
                                     currentRequisitions.map((req, index) => (
                                         <TableRow key={req.id} data-state={selectedRequisitionIds.includes(req.id) ? "selected" : ""}>
                                              <TableCell padding="checkbox">
@@ -503,7 +501,7 @@ export default function RequisitionsPage() {
                                                                 </DropdownMenuItem>
                                                             </>
                                                         )}
-                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && ( 
+                                                        {(req.status === 'Pending' || req.status === 'Rejected' || req.status === 'Issued' ) && (
                                                           <>
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem
@@ -623,7 +621,7 @@ export default function RequisitionsPage() {
                     )}
                 </DialogContent>
             </Dialog>
-            
+
             <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>

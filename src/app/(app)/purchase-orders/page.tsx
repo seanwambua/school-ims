@@ -70,14 +70,14 @@ const defaultPurchaseOrderFormValues: PurchaseOrderFormValues = {
 export default function PurchaseOrdersPage() {
     const { toast } = useToast();
     const { purchaseOrders, updatePurchaseOrderStatus, deletePurchaseOrder, getPurchaseOrderById, deleteMultiplePurchaseOrders, addPurchaseOrder, updatePurchaseOrder } = usePurchaseOrderStore();
-    const { items: inventoryItems, updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem, getLowStockItems } = useInventoryStore(); 
+    const { items: inventoryItems, updateItem: updateInventoryItem, getItemById: getInventoryItemById, addItem: addInventoryItem, getLowStockItems } = useInventoryStore();
     const { suppliers, units, addSupplier: addSupplierToStore, addUnit: addUnitToStore } = useSettingsStore();
-    const { 
+    const {
       isAddPurchaseOrderDialogOpen, openAddPurchaseOrderDialog, closeAddPurchaseOrderDialog,
       isEditPurchaseOrderDialogOpen, editingPurchaseOrderId, openEditPurchaseOrderDialog, closeEditPurchaseOrderDialog,
       isViewPurchaseOrderDialogOpen, viewingPurchaseOrderId, openViewPurchaseOrderDialog, closeViewPurchaseOrderDialog,
     } = useUIDialogStore();
-    
+
     const [currentPage, setCurrentPage] = React.useState(1);
     const [searchTerm, setSearchTerm] = React.useState('');
     const [statusFilter, setStatusFilter] = React.useState<PurchaseOrderStatus | 'all'>('all');
@@ -90,7 +90,7 @@ export default function PurchaseOrdersPage() {
     const [isBatchDeletePODialogOpen, setIsBatchDeletePODialogOpen] = React.useState(false);
 
     const poToView = viewingPurchaseOrderId ? getPurchaseOrderById(viewingPurchaseOrderId) : null;
-    
+
     const addPOForm = useForm<PurchaseOrderFormValues>({
         resolver: zodResolver(purchaseOrderFormSchema),
         defaultValues: defaultPurchaseOrderFormValues,
@@ -105,7 +105,7 @@ export default function PurchaseOrdersPage() {
       setIsClient(true);
       logAuditEvent('VIEW_PO_LIST', 'User viewed purchase order list page.');
     }, []);
-    
+
      React.useEffect(() => {
         if (editingPurchaseOrderId && isEditPurchaseOrderDialogOpen) {
             const poData = getPurchaseOrderById(editingPurchaseOrderId);
@@ -114,7 +114,7 @@ export default function PurchaseOrdersPage() {
                     supplier: poData.supplier || "",
                     notes: poData.notes || "",
                     items: poData.items.map(item => ({
-                        itemId: item.itemId, 
+                        itemId: item.itemId,
                         itemName: item.itemName,
                         quantity: item.quantity,
                         description: item.description || "",
@@ -122,11 +122,11 @@ export default function PurchaseOrdersPage() {
                     })),
                 });
             }
-        } else if (!isEditPurchaseOrderDialogOpen) {
+        } else if (!isEditPurchaseOrderDialogOpen) { // Reset when dialog is closed
             editPOForm.reset(defaultPurchaseOrderFormValues);
         }
-    }, [editingPurchaseOrderId, isEditPurchaseOrderDialogOpen, getPurchaseOrderById, editPOForm]);
-    
+    }, [editingPurchaseOrderId, isEditPurchaseOrderDialogOpen, getPurchaseOrderById, editPOForm.reset]);
+
     const poAboutToBeDeleted = purchaseOrderToDeleteId ? getPurchaseOrderById(purchaseOrderToDeleteId) : null;
 
     const filteredPOs = React.useMemo(() => {
@@ -156,9 +156,9 @@ export default function PurchaseOrdersPage() {
         switch (status) {
             case 'Draft': return 'secondary';
             case 'Pending Approval': return 'outline';
-            case 'Approved': return 'default'; 
-            case 'Ordered': return 'default'; 
-            case 'Received': return 'success'; 
+            case 'Approved': return 'default';
+            case 'Ordered': return 'default';
+            case 'Received': return 'success';
             case 'Cancelled': return 'destructive';
             default: return 'secondary';
         }
@@ -168,7 +168,7 @@ export default function PurchaseOrdersPage() {
         addPOForm.reset(defaultPurchaseOrderFormValues);
         openAddPurchaseOrderDialog();
     };
-    
+
     const handleAddPOSubmit = (values: PurchaseOrderFormValues) => {
         const orderItems: PurchaseOrderItem[] = values.items.map(item => ({
             itemId: item.itemId, itemName: item.itemName, quantity: item.quantity, description: item.description, unit: item.unit,
@@ -192,7 +192,7 @@ export default function PurchaseOrdersPage() {
                  toast({ title: "Cannot Edit", description: `Purchase Order ${currentPO.poNumber} is ${currentPO.status} and cannot be edited.`, variant: "destructive" });
                 return;
             }
-            openEditPurchaseOrderDialog(poId); 
+            openEditPurchaseOrderDialog(poId);
         } else {
             toast({ title: "Error", description: "Purchase Order not found for editing.", variant: "destructive" });
             logAuditEvent('UPDATE_PO_FAILURE', `Purchase Order not found for edit: ID ${poId}`, 'failure');
@@ -234,7 +234,7 @@ export default function PurchaseOrdersPage() {
         const po = purchaseOrders.find(p => p.id === poId);
         if (po) {
             po.items.forEach(orderItem => {
-                let stockItem = getInventoryItemById(orderItem.itemId || ''); 
+                let stockItem = getInventoryItemById(orderItem.itemId || '');
                 if (!stockItem && orderItem.itemId) { stockItem = inventoryItems.find(i => i.id === orderItem.itemId); }
                 else if (!stockItem) { stockItem = inventoryItems.find(i => i.name.toLowerCase() === orderItem.itemName.toLowerCase()); }
 
@@ -276,42 +276,38 @@ export default function PurchaseOrdersPage() {
             logAuditEvent('CREATE_PO_AUTO_SKIP', 'No low stock items to generate POs for.', 'info');
             return;
         }
-    
+
         // Get item IDs for which an open PO (Draft, Pending Approval, Approved, Ordered) already exists
         const openPOItemIds = new Set<string>();
         purchaseOrders.forEach(po => {
             if (po.status !== 'Received' && po.status !== 'Cancelled') {
                 po.items.forEach(item => {
                     if (item.itemId) openPOItemIds.add(item.itemId);
-                    // Could also check by item name if itemId is not always present, but itemId is safer
                 });
             }
         });
-    
+
         const itemsToOrder = lowStockItemsList.filter(item => !openPOItemIds.has(item.id));
-    
+
         if (itemsToOrder.length === 0) {
             toast({ title: "No Action Needed", description: "Open purchase orders may already exist for all low stock items." });
             logAuditEvent('CREATE_PO_AUTO_SKIP', 'All low stock items already have open POs.', 'info');
             return;
         }
-    
-        // Group items by supplier.
+
         const itemsBySupplier: Record<string, InventoryItemType[]> = {};
         itemsToOrder.forEach(item => {
-            const supplierKey = item.supplier || 'NO_SUPPLIER_ASSIGNED'; // Group items without a supplier
+            const supplierKey = item.supplier || 'NO_SUPPLIER_ASSIGNED';
             if (!itemsBySupplier[supplierKey]) {
                 itemsBySupplier[supplierKey] = [];
             }
             itemsBySupplier[supplierKey].push(item);
         });
-    
+
         let poCreatedCount = 0;
         let itemsAddedToPOCount = 0;
         Object.entries(itemsBySupplier).forEach(([supplierNameOrKey, supplierItems]) => {
             const poItems: PurchaseOrderItem[] = supplierItems.map(item => {
-                // Example: Order quantity to bring stock to 2x reorder point, or at least 1
-                // Ensure reorderPoint and quantity are numbers. Default reorderPoint to 0 if undefined.
                 const reorderPt = typeof item.reorderPoint === 'number' ? item.reorderPoint : 0;
                 const currentQty = typeof item.quantity === 'number' ? item.quantity : 0;
                 const quantityToOrder = Math.max(1, (reorderPt * 2) - currentQty);
@@ -324,13 +320,13 @@ export default function PurchaseOrdersPage() {
                     unit: item.unit,
                 };
             });
-    
+
             if (poItems.length > 0) {
                 try {
                     const newPO = addPurchaseOrder({
                         supplier: supplierNameOrKey === 'NO_SUPPLIER_ASSIGNED' ? undefined : supplierNameOrKey,
                         items: poItems,
-                        createdBy: "System Generated", // Or get current user
+                        createdBy: "System Generated",
                         notes: "Automatically generated for low stock items.",
                     });
                     logAuditEvent('CREATE_PO_AUTO', `Auto-generated PO draft ${newPO.poNumber} for ${poItems.length} item(s). Supplier: ${supplierNameOrKey}`, 'success', undefined, newPO.id, undefined, { items: poItems.map(i => `${i.itemName} (Qty: ${i.quantity})`).join(', ') });
@@ -341,12 +337,12 @@ export default function PurchaseOrdersPage() {
                 }
             }
         });
-    
+
         if (poCreatedCount > 0) {
             toast({ title: "Draft POs Generated", description: `${poCreatedCount} draft purchase order(s) created, covering ${itemsAddedToPOCount} total item units.` });
-        } else if (itemsToOrder.length > 0) { // Items needed ordering, but no POs created (e.g., due to errors)
+        } else if (itemsToOrder.length > 0) {
              toast({ title: "No New POs Generated", description: "Could not generate new POs. Please check logs or try manually.", variant: "destructive" });
-        } else { // This case should be caught earlier if itemsToOrder was empty
+        } else {
             toast({ title: "No Action Needed", description: "All low stock items are already covered or no items are low." });
         }
     };
@@ -437,13 +433,13 @@ export default function PurchaseOrdersPage() {
             <Dialog open={isViewPurchaseOrderDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeViewPurchaseOrderDialog(); }}>
                  <DialogContent className={cn("sm:max-w-3xl po-print-dialog")}> <div className="print-content">
                     <DialogHeader> <DialogTitle>Purchase Order Details: {poToView?.poNumber}</DialogTitle> <DialogDescription> Preview of Purchase Order {poToView?.poNumber}. Generated on <ClientOnlyDate date={poToView?.dateGenerated || new Date()} />. </DialogDescription> </DialogHeader>
-                    {poToView ? ( <div className="grid gap-6 py-4 max-h-[70vh] overflow-y-auto pr-4"> <Card> <CardHeader><CardTitle className="text-lg">Supplier Information</CardTitle></CardHeader> <CardContent className="text-sm space-y-1"> <p><span className="font-semibold">Supplier:</span> {poToView.supplier || 'N/A'}</p> </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Items</CardTitle></CardHeader> 
-                    <CardContent> 
-                        {poToView.items.length > 0 ? ( 
+                    {poToView ? ( <div className="grid gap-6 py-4 max-h-[70vh] overflow-y-auto pr-4"> <Card> <CardHeader><CardTitle className="text-lg">Supplier Information</CardTitle></CardHeader> <CardContent className="text-sm space-y-1"> <p><span className="font-semibold">Supplier:</span> {poToView.supplier || 'N/A'}</p> </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Items</CardTitle></CardHeader>
+                    <CardContent>
+                        {poToView.items.length > 0 ? (
                         <div className="overflow-x-auto">
-                            <Table> <TableHeader><TableRow><TableHead>Item Name</TableHead><TableHead className="hidden sm:table-cell">Description</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="text-right">Unit</TableHead></TableRow></TableHeader> <TableBody> {poToView.items.map((item, index) => ( <TableRow key={`${item.itemName}-${index}`}> <TableCell className="font-medium">{item.itemName}</TableCell> <TableCell className="hidden sm:table-cell text-muted-foreground">{item.description || '-'}</TableCell> <TableCell className="text-right">{item.quantity}</TableCell> <TableCell className="text-right">{item.unit || 'N/A'}</TableCell> </TableRow> ))} </TableBody> </Table> 
+                            <Table> <TableHeader><TableRow><TableHead>Item Name</TableHead><TableHead className="hidden sm:table-cell">Description</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="text-right">Unit</TableHead></TableRow></TableHeader> <TableBody> {poToView.items.map((item, index) => ( <TableRow key={`${item.itemName}-${index}`}> <TableCell className="font-medium">{item.itemName}</TableCell> <TableCell className="hidden sm:table-cell text-muted-foreground">{item.description || '-'}</TableCell> <TableCell className="text-right">{item.quantity}</TableCell> <TableCell className="text-right">{item.unit || 'N/A'}</TableCell> </TableRow> ))} </TableBody> </Table>
                         </div>
-                        ) : ( <p className="text-muted-foreground text-center">No items in this purchase order.</p> )} 
+                        ) : ( <p className="text-muted-foreground text-center">No items in this purchase order.</p> )}
                     </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Summary & Notes</CardTitle></CardHeader> <CardContent className="space-y-2 text-sm"> <div className="flex justify-between"><span className="font-semibold">Status:</span><Badge variant={getStatusBadgeVariant(poToView.status)}>{poToView.status}</Badge></div> <div className="flex justify-between"><span className="font-semibold">Generated By:</span><span>{poToView.createdBy}</span></div> <Separator className="my-2"/> <p><span className="font-semibold">Notes:</span> {poToView.notes || 'No notes provided.'}</p> </CardContent> </Card> </div>
                     ) : <div className="py-10 text-center"><p className="text-muted-foreground">Loading purchase order details...</p></div>}
                     <div className="pt-4 flex justify-end space-x-2 dialog-footer-print-hidden"> <Button variant="outline" onClick={() => window.print()} className="w-full sm:w-auto"><Printer className="mr-2 h-4 w-4" /> Print PO</Button> <DialogClose asChild><Button type="button" className="w-full sm:w-auto" onClick={closeViewPurchaseOrderDialog}>Close</Button></DialogClose> </div>
