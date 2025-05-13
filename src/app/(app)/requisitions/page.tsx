@@ -335,7 +335,7 @@ export default function RequisitionsPage() {
 
     return (
         <motion.div 
-          className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full"
+          className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
           variants={pageVariants}
           initial="hidden"
           animate="visible"

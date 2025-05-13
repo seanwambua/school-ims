@@ -1,4 +1,3 @@
-
 import type { ObjectId } from 'mongodb';
 
 export interface Item {
@@ -137,6 +136,7 @@ export type AuditLogActionType =
   | 'CREATE_PO_AUTO' | 'CREATE_PO_AUTO_FAILURE' | 'CREATE_PO_AUTO_SKIP' 
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
   | 'SETTINGS_UPDATE' 
+  | 'DATA_SYNC_START' | 'DATA_SYNC_SUCCESS' | 'DATA_SYNC_FAILURE' // Added sync actions
   | 'UNKNOWN_ACTION'
   | 'API_ERROR'
   | 'VIEW_INVENTORY_PAGE' | 'VIEW_REQUISITION_LIST' | 'VIEW_FULFILLMENT_LOG' | 'VIEW_PO_LIST' | 'VIEW_REPORTS_PAGE' | 'VIEW_SETTINGS_PAGE' | 'VIEW_DASHBOARD' | 'VIEW_AUDIT_LOG_PAGE'

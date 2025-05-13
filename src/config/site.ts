@@ -1,6 +1,5 @@
-
 import type { NavItem } from '@/lib/types/nav';
-import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart2 as BarChart, Settings, Users, BookOpen, FileQuestion, FileCheck, ListChecks, FileArchive, LogOut, CloudCog, History, UserCog } from 'lucide-react'; // Added more specific icons
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart2 as BarChart, Settings, Users, BookOpen, FileQuestion, FileCheck, ListChecks, FileArchive, LogOut, CloudCog, History, UserCog } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export type SiteConfig = typeof siteConfig;
@@ -39,13 +38,12 @@ export const siteConfig = {
       href: '/reports',
       icon: BarChart,
     },
-    // Removed Audit Log and Settings from mainNav
   ] satisfies NavItem[],
   userNav: [ 
-    { title: "Profile", href: "/profile", icon: Users }, // Kept as example, can be implemented or removed
+    // { title: "Profile", href: "/profile", icon: Users }, // Kept as example, can be implemented or removed
     { title: "Audit Log", href: "/audit-log", icon: History },
     { title: "Settings", href: "/settings", icon: UserCog }, // Changed icon for user-related settings
-    { title: "Data Sync", href: "/sync-status", icon: CloudCog }, 
+    { title: "Data Sync", action: "sync", icon: CloudCog }, // Changed to action
     { title: "Logout", action: "logout", icon: LogOut }, 
   ],
   links: {
@@ -55,6 +53,7 @@ export const siteConfig = {
 
 // NavItem definition is in src/lib/types/nav.ts, ensure it matches.
 // Re-exporting or referencing from there is also an option.
+// Ensure this interface is consistent with its definition in src/lib/types/nav.ts
 export interface NavItem {
   title: string;
   href?: string;
@@ -64,6 +63,5 @@ export interface NavItem {
   label?: string;
   description?: string;
   subItems?: NavItem[];
-  action?: string; // For non-link actions like logout
+  action?: 'logout' | 'sync' | string; // Added 'sync' and made action more specific
 }
-

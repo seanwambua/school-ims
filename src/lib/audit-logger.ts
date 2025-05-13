@@ -1,7 +1,6 @@
-
 import type { AuditLogActionType, AuditLogStatus, AuditLogEntry } from '@/lib/types';
 import { addAuditLogEntryAction } from '@/app/actions/auditLogActions';
-import { generateId } from '@/lib/utils';
+// import { generateId } from '@/lib/utils'; // generateId is handled by MongoDB now
 
 // Mock user for now, replace with actual user context when auth is implemented
 const MOCK_USER = "Admin User"; 

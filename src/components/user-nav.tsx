@@ -1,7 +1,6 @@
-
 "use client";
 
-import Link from 'next/link'; // Import Link
+import Link from 'next/link';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,46 +10,106 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Settings, User, Cloud, History, UserCog } from "lucide-react"; 
+import { LogOut, UserCog, CloudCog, History, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { siteConfig } from '@/config/site'; // Import siteConfig for userNav items
+import { siteConfig } from '@/config/site';
+import { useToast } from "@/hooks/use-toast";
+import { cn } from '@/lib/utils';
+import { logAuditEvent } from '@/lib/audit-logger';
 
 // Placeholder function for user data - replace with actual auth logic
 const getUser = () => {
   return {
     name: "Admin User",
     email: "admin@school.org",
-    avatar: "https://picsum.photos/100/100", 
+    avatar: "https://picsum.photos/seed/useravatar/100/100",
   };
 };
 
+type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
 export function UserNav() {
   const user = getUser();
+  const { toast } = useToast();
   const [isClient, setIsClient] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
 
   useEffect(() => {
     setIsClient(true);
+    // Potentially fetch initial sync status here
   }, []);
 
   const handleSignOut = () => {
-    console.log("Signing out...");
-    // Add sign out logic here
+    logAuditEvent('LOGOUT', 'User logged out successfully.', 'success', user.name);
+    toast({ title: "Logged Out", description: "You have been successfully logged out." });
+    // Add actual sign out logic here (e.g., redirect, clear session)
   };
 
-  const [isSynced, setIsSynced] = useState(true); 
-  useEffect(() => {
-    // Simulate sync status
-  }, []);
+  const handleDataSync = async () => {
+    setSyncStatus('syncing');
+    logAuditEvent('DATA_SYNC_START', 'User initiated data synchronization.', 'pending', user.name);
+    toast({ title: "Syncing Data...", description: "Please wait while your data is being synchronized with the cloud." });
 
+    // Simulate API call for data sync
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // Simulate success/failure
+    const isSuccess = Math.random() > 0.2; // 80% success rate for demo
+
+    if (isSuccess) {
+      setSyncStatus('synced');
+      logAuditEvent('DATA_SYNC_SUCCESS', 'Data synchronized successfully.', 'success', user.name);
+      toast({ title: "Data Synced", description: "Your data has been successfully synchronized.", variant: "default" });
+    } else {
+      setSyncStatus('error');
+      logAuditEvent('DATA_SYNC_FAILURE', 'Data synchronization failed.', 'failure', user.name);
+      toast({ title: "Sync Failed", description: "Could not synchronize data. Please try again.", variant: "destructive" });
+    }
+  };
+
+  const getSyncIcon = () => {
+    if (!isClient) return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
+    switch (syncStatus) {
+      case 'syncing':
+        return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
+      case 'synced':
+        return <CheckCircle className="mr-2 h-4 w-4 text-green-500" />;
+      case 'error':
+        return <AlertCircle className="mr-2 h-4 w-4 text-destructive" />;
+      case 'idle':
+      default:
+        return <CloudCog className="mr-2 h-4 w-4" />;
+    }
+  };
+
+  const getSyncText = () => {
+    if (!isClient) return "Loading sync...";
+    switch (syncStatus) {
+      case 'syncing':
+        return "Syncing...";
+      case 'synced':
+        return "Data Synced";
+      case 'error':
+        return "Sync Error";
+      case 'idle':
+      default:
+        return "Data Sync";
+    }
+  };
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="relative h-8 w-8 rounded-full">
-          <Avatar className="h-8 w-8">
+        <Button 
+          variant="ghost" 
+          className={cn(
+            "relative h-9 w-9 rounded-full", // Adjusted size for slightly larger avatar
+            isClient && syncStatus === 'synced' && "ring-2 ring-accent focus-visible:ring-accent"
+          )}
+        >
+          <Avatar className="h-9 w-9">
             <AvatarImage src={user.avatar} alt={user.name} data-ai-hint="person avatar" />
             <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
           </Avatar>
@@ -74,7 +133,6 @@ export function UserNav() {
                   <Link href={item.href} className="flex items-center w-full">
                     {item.icon && <item.icon className="mr-2 h-4 w-4" />}
                     <span>{item.title}</span>
-                    {/* Add shortcut if defined, though less common for links */}
                   </Link>
                 </DropdownMenuItem>
               );
@@ -82,27 +140,23 @@ export function UserNav() {
             if (item.action === "logout") {
               return (
                 <DropdownMenuItem key={item.title} onClick={handleSignOut}>
-                  {item.icon && <item.icon className="mr-2 h-4 w-4" />}
+                  <LogOut className="mr-2 h-4 w-4" /> 
                   <span>{item.title}</span>
-                  {/* Add shortcut if defined */}
                 </DropdownMenuItem>
               );
             }
-            // Handle other non-href, non-action items like Data Sync (if it's not a link)
-            if (item.title === "Data Sync") { // Example for non-link item
-                 return (
-                    <DropdownMenuItem key={item.title}>
-                        {item.icon && <item.icon className={`mr-2 h-4 w-4 ${isClient && isSynced ? 'text-green-500' : (isClient ? 'text-yellow-500 animate-pulse' : 'text-muted-foreground')}`} />}
-                        <span>{isClient ? (isSynced ? "Data Synced" : "Syncing...") : "Loading sync..."}</span>
-                    </DropdownMenuItem>
-                 );
+            if (item.action === "sync") {
+              return (
+                <DropdownMenuItem key={item.title} onClick={handleDataSync} disabled={syncStatus === 'syncing'}>
+                  {getSyncIcon()}
+                  <span>{getSyncText()}</span>
+                </DropdownMenuItem>
+              );
             }
             return null;
           })}
         </DropdownMenuGroup>
-        {/* Removed specific logout item as it's now handled by the loop if present in siteConfig.userNav */}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
-
