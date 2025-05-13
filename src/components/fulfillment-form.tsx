@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -47,26 +48,35 @@ export function FulfillmentForm({
   linkedRequisition,
   isEditing = false, 
 }: FulfillmentFormProps) {
-  const { items: inventoryItems } = useInventoryStore(); 
+  const { items: inventoryItems, getItemById } = useInventoryStore(); 
 
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, remove, replace } = useFieldArray({
     control: form.control,
     name: "items",
   });
 
   React.useEffect(() => {
     if (linkedRequisition) {
+        const reqItemsForForm = linkedRequisition.items.map(reqItem => {
+            const stockItem = getItemById(reqItem.itemId || ''); // Prioritize itemId
+            const availableStock = stockItem ? stockItem.quantity : 0;
+            // If quantityIssued was on reqItem (for partially issued), use that as a base
+            // Otherwise, start with requested quantity, capped by available stock.
+            const initialQuantity = reqItem.quantityIssued ? 
+                                  Math.min(reqItem.quantityIssued, availableStock) :
+                                  Math.min(reqItem.quantityRequested, availableStock);
+            return {
+                itemId: reqItem.itemId || '', // If no itemId, it means it was a new item on requisition
+                itemName: stockItem?.name || reqItem.itemName, // For display or if it was a new item
+                quantityIssued: Math.max(1, initialQuantity) // Ensure at least 1 if available
+            };
+        }).filter(item => item.itemId && getItemById(item.itemId)); // Only include items that exist in inventory
+
         form.reset({
             recipientType: linkedRequisition.requestedBy.type,
             recipientId: linkedRequisition.requestedBy.id,
             notes: linkedRequisition.reason || '',
-            items: linkedRequisition.items.map(item => ({
-                itemId: item.itemId,
-                quantityIssued: Math.min(
-                    item.quantityRequested,
-                    inventoryItems.find(invItem => invItem.id === item.itemId)?.quantity || 0
-                ) || 1,
-            })),
+            items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ itemId: "", quantityIssued: 1 }],
             requisitionId: linkedRequisition.id,
         });
     } else if (!isEditing) { 
@@ -79,7 +89,7 @@ export function FulfillmentForm({
         });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedRequisition, inventoryItems, isEditing]); 
+  }, [linkedRequisition, isEditing, form.reset, getItemById]); // Added getItemById
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -178,7 +188,8 @@ export function FulfillmentForm({
                 </p>
             )}
             {fields.map((field, index) => {
-            const selectedItemInfo = inventoryItems.find(i => i.id === form.watch(`items.${index}.itemId`));
+            const currentItemId = form.watch(`items.${index}.itemId`);
+            const selectedItemInfo = currentItemId ? getItemById(currentItemId) : null;
             return (
                 <div key={field.id} className="flex flex-col sm:flex-row items-start sm:items-end gap-4 p-4 border rounded-md bg-muted/30">
                 <FormField
@@ -190,7 +201,7 @@ export function FulfillmentForm({
                         <Select 
                             onValueChange={itemField.onChange} 
                             value={itemField.value ?? ''} 
-                            disabled={!!linkedRequisition && !!itemField.value} 
+                            disabled={!!linkedRequisition} // Disable if linked to a requisition, items are pre-filled
                         >
                         <FormControl>
                             <SelectTrigger>
@@ -233,7 +244,7 @@ export function FulfillmentForm({
                     variant="ghost"
                     size="icon"
                     onClick={() => remove(index)}
-                    disabled={fields.length <= 1 || (!!linkedRequisition && fields.length === 1)} 
+                    disabled={fields.length <= 1 || !!linkedRequisition} // Disable if linked and only one item (which would be from req)
                     className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                     aria-label="Remove item"
                 >
@@ -242,7 +253,7 @@ export function FulfillmentForm({
                 </div>
             );
             })}
-            {(!linkedRequisition || fields.length === 0 ) && ( 
+            {!linkedRequisition && ( // Only allow adding more items if it's an impromptu fulfillment
                 <Button
                 type="button"
                 variant="outline"

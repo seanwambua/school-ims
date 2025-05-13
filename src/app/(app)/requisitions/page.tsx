@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -281,15 +282,13 @@ export default function RequisitionsPage() {
 
         try {
             updateRequisition({
-                ...requisitionToUpdate, 
-                id: editingRequisitionId, 
+                //...requisitionToUpdate, // This was causing issues by potentially overriding id and other critical fields incorrectly
+                id: editingRequisitionId, // Ensure ID is explicitly passed
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
                 items: requisitionItems,
                 reason: values.reason,
-                status: 'Pending', 
-                dateApproved: undefined, 
-                approvedBy: undefined,
-                dateIssued: undefined, 
+                status: 'Pending', // Always reset to pending on edit
+                // Let store handle dateRequested, dateApproved, approvedBy, dateIssued logic based on status or if they are part of updatedRequisitionData in store
             });
             logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Updated", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been updated and reset to Pending.` });
@@ -406,7 +405,7 @@ export default function RequisitionsPage() {
             <Card>
                 <CardHeader>
                     <CardTitle>Requisition List</CardTitle>
-                    <CardDescription>Manage and track all item requests. Actionable requisitions (approve, reject, fulfill) are managed on the Fulfillment page.</CardDescription>
+                    <CardDescription>Manage and track all item requests. Actionable requisitions (approve, reject, fulfill) are managed on the <Link href="/fulfillment" className="text-primary underline">Fulfillment page</Link>.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="overflow-x-auto">

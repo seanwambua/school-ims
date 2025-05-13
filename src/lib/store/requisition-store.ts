@@ -11,7 +11,7 @@ interface RequisitionState {
   requisitions: Requisition[];
   addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
-  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber'> & { id: string }) => void; // Adjusted for partial update
+  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber'> & { id: string }) => void; 
   deleteRequisition: (requisitionId: string) => void;
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
@@ -27,7 +27,7 @@ export const useRequisitionStore = create(
         const newRequisition: Requisition = {
           ...requisitionData,
           id: generateId('req'),
-          requisitionNumber: `REQ-${generateId('').split('-')[1]}`, // Use part of generated ID for user-facing number
+          requisitionNumber: `REQ-${generateId('').split('-')[1]}`, 
           dateRequested: new Date(),
           status: 'Pending',
         };
@@ -40,10 +40,14 @@ export const useRequisitionStore = create(
         if (!reqToUpdate) return;
         
         const updatedReq: Requisition = {
-          ...reqToUpdate, // Spread existing requisition
-          ...updatedRequisitionData, // Spread updates (this will override fields like items, requestedBy, reason, status)
-          dateRequested: new Date(reqToUpdate.dateRequested), // Preserve original request date or update if needed
-                                                               // dateApproved, approvedBy, dateIssued are also preserved unless explicitly changed
+          ...reqToUpdate, 
+          ...updatedRequisitionData, 
+          // Preserve original request date unless explicitly changed in updatedRequisitionData
+          dateRequested: updatedRequisitionData.dateRequested ? new Date(updatedRequisitionData.dateRequested) : new Date(reqToUpdate.dateRequested),
+          // If status is reset to Pending (e.g., after edit), clear approval/issue dates
+          dateApproved: updatedRequisitionData.status === 'Pending' ? undefined : (updatedRequisitionData.dateApproved ? new Date(updatedRequisitionData.dateApproved) : reqToUpdate.dateApproved),
+          approvedBy: updatedRequisitionData.status === 'Pending' ? undefined : (updatedRequisitionData.approvedBy || reqToUpdate.approvedBy),
+          dateIssued: updatedRequisitionData.status === 'Pending' ? undefined : (updatedRequisitionData.dateIssued ? new Date(updatedRequisitionData.dateIssued) : reqToUpdate.dateIssued),
         };
 
         set((state) => ({
@@ -55,17 +59,28 @@ export const useRequisitionStore = create(
 
       updateRequisitionStatus: (requisitionId, status, adminId) => {
         set((state) => ({
-          requisitions: state.requisitions.map((req) =>
-            req.id === requisitionId
-              ? {
-                  ...req,
-                  status,
-                  dateApproved: (status === 'Approved' || status === 'Issued' || status === 'Partially Issued') && !req.dateApproved ? new Date() : req.dateApproved,
-                  approvedBy: (status === 'Approved' || status === 'Issued' || status === 'Partially Issued') && adminId ? adminId : req.approvedBy,
-                  dateIssued: (status === 'Issued' || status === 'Partially Issued') && !req.dateIssued ? new Date() : req.dateIssued,
-                }
-              : req
-          ).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
+          requisitions: state.requisitions.map((req) => {
+            if (req.id === requisitionId) {
+              const updatedReq = { ...req, status };
+              if (status === 'Approved' && !req.dateApproved) {
+                updatedReq.dateApproved = new Date();
+                if (adminId) updatedReq.approvedBy = adminId;
+              }
+              if ((status === 'Issued' || status === 'Partially Issued') && !req.dateIssued) {
+                 // Ensure dateApproved is set if moving to Issued/Partially Issued from an earlier state
+                if(!updatedReq.dateApproved) updatedReq.dateApproved = new Date(); 
+                if(adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
+                updatedReq.dateIssued = new Date();
+              }
+              if (status === 'Rejected' || status === 'Pending') { // Resetting
+                updatedReq.dateApproved = undefined;
+                updatedReq.approvedBy = undefined;
+                updatedReq.dateIssued = undefined;
+              }
+              return updatedReq;
+            }
+            return req;
+          }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
         }));
       },
 
@@ -83,7 +98,6 @@ export const useRequisitionStore = create(
       
       getRequisitionById: (requisitionId: string): Requisition | undefined => {
         const requisition = get().requisitions.find(req => req.id === requisitionId);
-        // Ensure dates are Date objects if they exist
         return requisition ? { 
           ...requisition,
           dateRequested: new Date(requisition.dateRequested),
@@ -114,16 +128,17 @@ export const useRequisitionStore = create(
       },
       deserialize: (str) => {
         const data = JSON.parse(str);
+        const state = data.state || {};
         return {
           ...data,
           state: {
-            ...data.state,
-            requisitions: data.state.requisitions.map((req: Requisition & { dateRequested: string, dateApproved?: string, dateIssued?: string }) => ({
+            ...state,
+            requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: Requisition & { dateRequested: string | Date, dateApproved?: string | Date, dateIssued?: string | Date }) => ({
               ...req,
               dateRequested: new Date(req.dateRequested),
               dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
               dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
-            })),
+            })) : initialMockRequisitions,
           },
         };
       },

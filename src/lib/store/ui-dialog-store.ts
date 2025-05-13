@@ -6,13 +6,13 @@ interface UIDialogState {
   isAddItemDialogOpen: boolean;
   isEditItemDialogOpen: boolean;
   editingItemId: string | null;
-  isBatchEditItemDialogOpen: boolean; // New state for batch edit
+  isBatchEditItemDialogOpen: boolean; 
   openAddItemDialog: () => void;
   closeAddItemDialog: () => void;
   openEditItemDialog: (itemId: string) => void;
   closeEditItemDialog: () => void;
-  openBatchEditItemDialog: () => void; // New action
-  closeBatchEditItemDialog: () => void; // New action
+  openBatchEditItemDialog: () => void; 
+  closeBatchEditItemDialog: () => void; 
 
   // Location Dialogs
   isAddLocationDialogOpen: boolean;
@@ -113,8 +113,14 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   // Fulfillment Dialog
   isAddFulfillmentDialogOpen: false,
   fulfillingRequisitionId: null,
-  openAddFulfillmentDialog: (requisitionId) => set({ isAddFulfillmentDialogOpen: true, fulfillingRequisitionId: requisitionId || null }),
-  closeAddFulfillmentDialog: () => set({ isAddFulfillmentDialogOpen: false, fulfillingRequisitionId: null }),
+  openAddFulfillmentDialog: (requisitionId) => set( state => ({ 
+    isAddFulfillmentDialogOpen: true, 
+    fulfillingRequisitionId: requisitionId || null 
+  })),
+  closeAddFulfillmentDialog: () => set( state => ({ 
+    isAddFulfillmentDialogOpen: false, 
+    fulfillingRequisitionId: null 
+  })),
 
   // Inventory Import Dialog
   isInventoryImportDialogOpen: false,
