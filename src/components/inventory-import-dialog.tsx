@@ -1,4 +1,5 @@
 
+      
 'use client';
 
 import * as React from 'react';
@@ -37,10 +38,10 @@ type ParsedItem = Partial<ItemFormValues> & {
   _originalRow?: any;
   _importErrors?: string[];
   _rowIndex?: number;
-  _isPotentialDuplicate?: boolean; // System-identified based on name+desc
-  _existingDuplicateDetails?: { id: string, name: string, description?: string }; // Details of the matched existing item
-  _duplicateResolutionAction?: 'import_as_new' | 'map_to_existing' | 'skip_import' | null; // User's choice
-  _selectedExistingItemId?: string | null; // ID of the existing item if user chose 'map_to_existing'
+  _isPotentialDuplicate?: boolean; 
+  _existingDuplicateDetails?: { id: string, name: string, description?: string }; 
+  _duplicateResolutionAction?: 'import_as_new' | 'map_to_existing' | 'skip_import' | null; 
+  _selectedExistingItemId?: string | null; 
 };
 
 
@@ -272,7 +273,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     if (unresolvedDuplicates.length > 0) {
         toast({ title: "Unresolved Duplicates", description: `Please resolve ${unresolvedDuplicates.length} potential duplicate(s) before importing.`, variant: "destructive", duration: 7000 });
         setPreviewData(prev => prev.map(item => {
-            if (item._isPotentialDuplicate && !item._duplicateResolutionAction && !item._importErrors?.some(e => e.includes("Choose an action"))) {
+            if (item._isPotentialDuplicate && !item._duplicateResolutionAction && !(item._importErrors || []).some(e => e.includes("Choose an action"))) {
                 return { ...item, _importErrors: [...(item._importErrors || []), "Please resolve potential duplicate."] };
             }
             return item;
@@ -285,13 +286,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     let errorCount = 0;
     let skippedCount = 0;
     const newlyAddedThisBatchIdentifiers: string[] = []; 
-    const finalDataForImportProcessing = [...previewData]; // To update errors inline
+    const finalDataForImportProcessing = [...previewData]; 
 
     finalDataForImportProcessing.forEach((itemData, index) => {
       let currentItemErrors: string[] = [...(itemData._importErrors || [])].filter(err => !err.startsWith("Potential duplicate") && !err.startsWith("Please resolve"));
       
       const itemToValidate: Partial<ItemFormValues> = { ...itemData };
-      // Remove internal fields before Zod validation
       delete itemToValidate._originalRow; delete itemToValidate._importErrors; delete itemToValidate._rowIndex;
       delete itemToValidate._isPotentialDuplicate; delete itemToValidate._existingDuplicateDetails;
       delete itemToValidate._duplicateResolutionAction; delete itemToValidate._selectedExistingItemId;
@@ -315,7 +315,6 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             finalDataForImportProcessing[index]._importErrors = currentItemErrors;
             return;
           }
-          // Validate quantity for update
           const quantityToAdd = Number(itemData.quantity);
           if (isNaN(quantityToAdd) || quantityToAdd <= 0) {
             currentItemErrors.push("Quantity to add must be a positive number for mapping.");
@@ -329,12 +328,10 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
              }
           }
           if (currentItemErrors.length > 0) { errorCount++; finalDataForImportProcessing[index]._importErrors = currentItemErrors; }
-          return; // End processing for this mapped item
+          return; 
         }
-        // If 'import_as_new', continue to standard validation and add logic below
       }
       
-      // Standard validation for new items or 'import_as_new'
       if (itemToValidate.reorderPoint === undefined || itemToValidate.reorderPoint === null || String(itemToValidate.reorderPoint).trim() === "") {
         itemToValidate.reorderPoint = 0;
       }
@@ -343,7 +340,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         validation.error.errors.forEach(err => currentItemErrors.push(`${err.path.join('.') || 'Item'}: ${err.message}`));
       }
       
-      if (currentItemErrors.length > 0) {
+      if (currentItemErrors.length > 0 && !(itemData._isPotentialDuplicate && itemData._duplicateResolutionAction === 'skip_import')) { // Don't double count errors for skipped items
         errorCount++;
         finalDataForImportProcessing[index]._importErrors = currentItemErrors;
         return;
@@ -353,41 +350,74 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       const itemIdentifier = getItemIdentifier(validatedData.name, validatedData.description);
 
       if (existingItems.some(existing => getItemIdentifier(existing.name, existing.description) === itemIdentifier) && !(itemData._isPotentialDuplicate && itemData._duplicateResolutionAction === 'import_as_new')) {
-        currentItemErrors.push(`Item name "${validatedData.name}" with description "${validatedData.description || ''}" already exists (final check).`);
+        if(!finalDataForImportProcessing[index]._importErrors?.some(e => e.includes("already exists"))) {
+            finalDataForImportProcessing[index]._importErrors = [...(finalDataForImportProcessing[index]._importErrors || []), `Item name "${validatedData.name}" with description "${validatedData.description || ''}" already exists (final check).`];
+        }
         skippedCount++; 
-        finalDataForImportProcessing[index]._importErrors = currentItemErrors;
         return;
       }
       if (newlyAddedThisBatchIdentifiers.includes(itemIdentifier)) {
-        currentItemErrors.push(`Item name "${validatedData.name}" with description "${validatedData.description || ''}" is duplicated in this import file.`);
+         if(!finalDataForImportProcessing[index]._importErrors?.some(e => e.includes("duplicated in this import file"))) {
+            finalDataForImportProcessing[index]._importErrors = [...(finalDataForImportProcessing[index]._importErrors || []), `Item name "${validatedData.name}" with description "${validatedData.description || ''}" is duplicated in this import file.`];
+         }
         skippedCount++;
-        finalDataForImportProcessing[index]._importErrors = currentItemErrors;
         return;
       }
       
-      if (validatedData.category && !categories.includes(validatedData.category)) {
-        const catResult = addCategory(validatedData.category);
-        if (!catResult.success) currentItemErrors.push(`Failed to add new category: ${catResult.message}`);
-      }
-      if (validatedData.unit && !units.includes(validatedData.unit)) {
-        const unitResult = addUnit(validatedData.unit);
-         if (!unitResult.success) currentItemErrors.push(`Failed to add new unit: ${unitResult.message}`);
-      }
-      if (validatedData.location && !locations.some(l => l.name === validatedData.location)) {
-        const locResult = addLocationToStore({ name: validatedData.location, description: `Imported with ${validatedData.name}`});
-        if (!locResult) currentItemErrors.push(`Failed to add new location: ${validatedData.location}`);
-      }
-      if (validatedData.supplier && !suppliers.includes(validatedData.supplier)) {
-        const supResult = addSupplier(validatedData.supplier);
-         if (!supResult.success) currentItemErrors.push(`Failed to add new supplier: ${supResult.message}`);
+      // Refined handling for settings entities
+      let settingsEntityError = false;
+      if (validatedData.category) {
+        const categoryExists = categories.some(cat => cat.toLowerCase() === validatedData.category!.toLowerCase());
+        if (!categoryExists) {
+          const catResult = addCategory(validatedData.category);
+          if (!catResult.success && !(catResult.message && catResult.message.toLowerCase().includes("already exists"))) {
+            currentItemErrors.push(`Category "${validatedData.category}": ${catResult.message || "Failed to add."}`);
+            settingsEntityError = true;
+          }
+        }
       }
 
-      if (currentItemErrors.length > 0) { 
+      if (validatedData.unit) {
+        const unitExists = units.some(u => u.toLowerCase() === validatedData.unit!.toLowerCase());
+        if (!unitExists) {
+          const unitResult = addUnit(validatedData.unit);
+          if (!unitResult.success && !(unitResult.message && unitResult.message.toLowerCase().includes("already exists"))) {
+            currentItemErrors.push(`Unit "${validatedData.unit}": ${unitResult.message || "Failed to add."}`);
+            settingsEntityError = true;
+          }
+        }
+      }
+      
+      if (validatedData.location) {
+        const locationExists = locations.some(loc => loc.name.toLowerCase() === validatedData.location!.toLowerCase());
+        if (!locationExists) {
+          const locResult = addLocationToStore({ name: validatedData.location, description: `Imported with ${validatedData.name}` });
+          const nowExistsAfterAttempt = get().locations.some(l => l.name.toLowerCase() === validatedData.location!.toLowerCase());
+          if (!locResult && !nowExistsAfterAttempt) { 
+            currentItemErrors.push(`Location "${validatedData.location}": Failed to add (possibly invalid name).`);
+            settingsEntityError = true;
+          }
+        }
+      }
+      
+      if (validatedData.supplier) {
+        const supplierExists = suppliers.some(sup => sup.toLowerCase() === validatedData.supplier!.toLowerCase());
+        if (!supplierExists) {
+          const supResult = addSupplier(validatedData.supplier);
+          if (!supResult.success && !(supResult.message && supResult.message.toLowerCase().includes("already exists"))) {
+            currentItemErrors.push(`Supplier "${validatedData.supplier}": ${supResult.message || "Failed to add."}`);
+            settingsEntityError = true;
+          }
+        }
+      }
+
+      if (settingsEntityError) {
         errorCount++;
         finalDataForImportProcessing[index]._importErrors = currentItemErrors;
+        logAuditEvent('IMPORT_ITEMS_FAILURE', `Failed to process item "${validatedData.name}" due to settings entity errors: ${currentItemErrors.join(', ')}`, 'failure', undefined, undefined, validatedData);
         return;
       }
-
+      
       try {
         const newItem = addItemToStore(validatedData);
         successCount++;
@@ -417,9 +447,10 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       logAuditEvent('IMPORT_ITEMS_PARTIAL_FAILURE', `${errorCount} items failed to import. ${skippedCount} skipped.`, 'failure');
     }
     
-    if (successCount > 0 && errorCount === 0 && skippedCount === 0 && finalDataForImportProcessing.filter(item => item._isPotentialDuplicate && !item._duplicateResolutionAction).length === 0) {
+    const remainingUnresolvedDuplicates = finalDataForImportProcessing.filter(item => item._isPotentialDuplicate && !item._duplicateResolutionAction).length;
+    if (successCount > 0 && errorCount === 0 && skippedCount === 0 && remainingUnresolvedDuplicates === 0) {
       onCloseDialog(); 
-    } else if (successCount === 0 && errorCount === 0 && skippedCount === 0 && previewData.length > 0 && finalDataForImportProcessing.filter(item => item._isPotentialDuplicate && !item._duplicateResolutionAction).length === 0){
+    } else if (successCount === 0 && errorCount === 0 && skippedCount === 0 && previewData.length > 0 && remainingUnresolvedDuplicates === 0){
       toast({ title: "No Items Imported", description: "No items were imported. Please check your file and mappings.", variant: "destructive" });
     } else if (previewData.length === 0) {
        toast({ title: "No Data", description: "The file had no data rows to import after headers.", variant: "destructive" });
@@ -448,7 +479,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             </div>
         )}
         
-        {isLoading && <div className="flex justify-center items-center py-10"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing, please wait...</p></div>}
+        {isLoading && <div className="flex justify-center items-center py-10 flex-grow"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing, please wait...</p></div>}
 
         {isMappingStep && !isLoading && fileHeaders.length > 0 && (
           <div className="flex-grow flex flex-col min-h-0 space-y-4 py-4">
@@ -563,13 +594,13 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             )}
             <div className="pt-4 flex justify-end">
                 <Button onClick={handleImportConfirm} disabled={isLoading || previewData.length === 0 || !allDuplicatesResolved || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._duplicateResolutionAction === 'skip_import' || (item._isPotentialDuplicate && !item._duplicateResolutionAction))}>
-                    {isLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => (!item._importErrors || item._importErrors.length === 0) && ((item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import') || !item._isPotentialDuplicate)).length} valid)`}
+                    {isLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => ((!item._importErrors || item._importErrors.length === 0) || (item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import' && (item._duplicateResolutionAction !== 'map_to_existing' || item._selectedExistingItemId) ) ) && !((item._importErrors && item._importErrors.length > 0) && !(item._isPotentialDuplicate && (item._duplicateResolutionAction === 'import_as_new' || item._duplicateResolutionAction === 'map_to_existing')))).length} valid)`}
                 </Button>
             </div>
           </div>
         )}
          {isPreviewStep && !isLoading && previewData.length === 0 && (
-            <div className="py-10 text-center text-muted-foreground">
+            <div className="py-10 text-center text-muted-foreground flex-grow">
                 <p>No data rows were found/parsed. Check file or mappings.</p>
             </div>
         )}
@@ -582,3 +613,4 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   );
 }
 
+    
