@@ -11,7 +11,8 @@ interface PurchaseOrderState {
   purchaseOrders: PurchaseOrder[];
   addPurchaseOrder: (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'dateGenerated' | 'status'>) => PurchaseOrder; 
   updatePurchaseOrder: (updatedPO: Omit<PurchaseOrder, 'totalAmount'>) => void; 
-  updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus) => void;
+  updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus, adminId?: string) => void;
+  batchUpdatePurchaseOrderStatus: (poIds: string[], targetStatus: PurchaseOrderStatus, adminId?: string) => number; // Returns count of updated POs
   deletePurchaseOrder: (poId: string) => void;
   deleteMultiplePurchaseOrders: (poIds: string[]) => void; 
   getPurchaseOrderById: (poId: string) => PurchaseOrder | undefined;
@@ -56,13 +57,85 @@ export const usePurchaseOrderStore = create(
         }));
       },
 
-      updatePurchaseOrderStatus: (poId, status) => {
+      updatePurchaseOrderStatus: (poId, status, adminId) => {
         set((state) => ({
-          purchaseOrders: state.purchaseOrders.map((po) =>
-            po.id === poId ? { ...po, status } : po
-          ).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          purchaseOrders: state.purchaseOrders.map((po) => {
+            if (po.id === poId) {
+              const updatedPo = { ...po, status };
+              if (status === 'Approved' && !po.dateApproved) {
+                updatedPo.dateApproved = new Date();
+                if (adminId) updatedPo.approvedBy = adminId;
+              }
+              if (status === 'Ordered' && po.status === 'Approved' && !updatedPo.dateOrdered) {
+                updatedPo.dateOrdered = new Date();
+              }
+              if (status === 'Received' && po.status === 'Ordered' && !updatedPo.dateReceived) {
+                updatedPo.dateReceived = new Date();
+              }
+              if (status === 'Cancelled' && !updatedPo.dateCancelled) {
+                updatedPo.dateCancelled = new Date();
+              }
+              // If reverting to an earlier state, clear subsequent dates
+              if (status === 'Pending Approval' || status === 'Draft') {
+                updatedPo.dateApproved = undefined;
+                updatedPo.approvedBy = undefined;
+                updatedPo.dateOrdered = undefined;
+                updatedPo.dateReceived = undefined;
+                updatedPo.dateCancelled = undefined;
+              }
+              return updatedPo;
+            }
+            return po;
+          }).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
         }));
       },
+      
+      batchUpdatePurchaseOrderStatus: (poIds, targetStatus, adminId) => {
+        let updatedCount = 0;
+        const validTransitions: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
+          Draft: ['Pending Approval', 'Cancelled'],
+          'Pending Approval': ['Approved', 'Draft', 'Cancelled'],
+          Approved: ['Ordered', 'Cancelled'],
+          Ordered: ['Received', 'Cancelled'], // Note: 'Received' here is a state, actual inventory update is separate
+          Received: [],
+          Cancelled: [],
+        };
+
+        set((state) => {
+          const newPurchaseOrders = state.purchaseOrders.map((po) => {
+            if (poIds.includes(po.id)) {
+              const allowedTargetStatuses = validTransitions[po.status] || [];
+              if (allowedTargetStatuses.includes(targetStatus)) {
+                const updatedPo = { ...po, status: targetStatus };
+                 if (targetStatus === 'Approved' && !po.dateApproved) {
+                    updatedPo.dateApproved = new Date();
+                    if (adminId) updatedPo.approvedBy = adminId;
+                }
+                 if (targetStatus === 'Ordered' && po.status === 'Approved' && !updatedPo.dateOrdered) {
+                    updatedPo.dateOrdered = new Date();
+                }
+                if (targetStatus === 'Cancelled' && !updatedPo.dateCancelled) {
+                    updatedPo.dateCancelled = new Date();
+                }
+                // If reverting
+                if (targetStatus === 'Draft' || targetStatus === 'Pending Approval') {
+                    updatedPo.dateApproved = undefined;
+                    updatedPo.approvedBy = undefined;
+                    updatedPo.dateOrdered = undefined;
+                    updatedPo.dateReceived = undefined;
+                    updatedPo.dateCancelled = undefined;
+                }
+                updatedCount++;
+                return updatedPo;
+              }
+            }
+            return po;
+          });
+          return { purchaseOrders: newPurchaseOrders.sort((a, b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) };
+        });
+        return updatedCount;
+      },
+
 
       deletePurchaseOrder: (poId) => {
         set((state) => ({
@@ -77,7 +150,6 @@ export const usePurchaseOrderStore = create(
       },
 
       getPurchaseOrderById: (poId: string) => {
-        // Returns direct reference; Date conversion handled by deserialize.
         return get().purchaseOrders.find(po => po.id === poId);
       },
       getPendingPurchaseOrdersCount: () => {
@@ -95,6 +167,10 @@ export const usePurchaseOrderStore = create(
             purchaseOrders: data.state.purchaseOrders.map(po => ({
               ...po,
               dateGenerated: po.dateGenerated instanceof Date ? po.dateGenerated.toISOString() : po.dateGenerated,
+              dateApproved: po.dateApproved instanceof Date ? po.dateApproved.toISOString() : po.dateApproved,
+              dateOrdered: po.dateOrdered instanceof Date ? po.dateOrdered.toISOString() : po.dateOrdered,
+              dateReceived: po.dateReceived instanceof Date ? po.dateReceived.toISOString() : po.dateReceived,
+              dateCancelled: po.dateCancelled instanceof Date ? po.dateCancelled.toISOString() : po.dateCancelled,
             })),
           },
         });
@@ -106,9 +182,13 @@ export const usePurchaseOrderStore = create(
           ...data,
           state: {
             ...state,
-            purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: PurchaseOrder & { dateGenerated: string | Date }) => ({
+            purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: PurchaseOrder & { dateGenerated: string | Date, dateApproved?: string | Date, dateOrdered?: string | Date, dateReceived?: string | Date, dateCancelled?: string | Date }) => ({
               ...po,
               dateGenerated: new Date(po.dateGenerated),
+              dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined,
+              dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined,
+              dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined,
+              dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined,
             })) : initialMockPurchaseOrders,
           },
         };

@@ -104,7 +104,12 @@ export interface PurchaseOrder {
   items: PurchaseOrderItem[];
   status: PurchaseOrderStatus;
   notes?: string;
-  createdBy: string; 
+  createdBy: string;
+  approvedBy?: string; 
+  dateApproved?: Date;
+  dateOrdered?: Date;
+  dateReceived?: Date;
+  dateCancelled?: Date;
 }
 
 // Audit Logging Types
@@ -119,8 +124,8 @@ export type AuditLogActionType =
   | 'CREATE_REQUISITION' | 'UPDATE_REQUISITION' | 'APPROVE_REQUISITION' | 'REJECT_REQUISITION' | 'DELETE_REQUISITION' | 'BATCH_DELETE_REQUISITIONS'
   | 'CREATE_FULFILLMENT' | 'DELETE_FULFILLMENT' | 'BATCH_DELETE_FULFILLMENTS'
   | 'PROCESS_REQUISITION_FULFILLMENT' | 'CREATE_IMPROMPTU_FULFILLMENT'
-  | 'CREATE_PO' | 'UPDATE_PO' | 'APPROVE_PO' | 'ORDER_PO' | 'RECEIVE_PO' | 'CANCEL_PO' | 'DELETE_PO' | 'BATCH_DELETE_POS'
-  | 'CREATE_PO_AUTO' | 'CREATE_PO_AUTO_FAILURE' | 'CREATE_PO_AUTO_SKIP' // For auto-generated POs
+  | 'CREATE_PO' | 'UPDATE_PO' | 'APPROVE_PO' | 'ORDER_PO' | 'RECEIVE_PO' | 'CANCEL_PO' | 'DELETE_PO' | 'BATCH_DELETE_POS' | 'BATCH_UPDATE_PO_STATUS' | 'BATCH_UPDATE_PO_STATUS_NO_ACTION'
+  | 'CREATE_PO_AUTO' | 'CREATE_PO_AUTO_FAILURE' | 'CREATE_PO_AUTO_SKIP' 
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
   | 'SETTINGS_UPDATE' 
   | 'UNKNOWN_ACTION'
@@ -146,5 +151,6 @@ export interface AuditLogEntry {
   previousState?: Record<string, any> | any[]; 
   newState?: Record<string, any> | any[];
 }
+
 
 
