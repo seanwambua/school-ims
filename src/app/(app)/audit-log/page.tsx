@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, FileDown, Eye } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileDown, Eye, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types';
 import { ClientOnlyDate } from '@/components/client-only-date';
@@ -31,27 +31,9 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { motion } from "framer-motion";
+import { useAuditLogStore } from '@/lib/store/audit-log-store'; // Updated path
 
 const LOGS_PER_PAGE = 15;
-
-const fetchAuditLogs = (): AuditLogEntry[] => {
-  if (typeof window !== 'undefined') {
-    const logsString = localStorage.getItem('audit-logs'); 
-    if (logsString) {
-      try {
-        const parsedLogs = JSON.parse(logsString);
-        return parsedLogs.map((log: any) => ({
-          ...log,
-          timestamp: new Date(log.timestamp),
-        })).sort((a: AuditLogEntry, b: AuditLogEntry) => b.timestamp.getTime() - a.timestamp.getTime());
-      } catch (e) {
-        console.error("Failed to parse audit logs from localStorage", e);
-        return [];
-      }
-    }
-  }
-  return [];
-};
 
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -67,9 +49,9 @@ const pageVariants = {
 
 export default function AuditLogPage() {
   const { toast } = useToast();
-  const [allLogs, setAllLogs] = React.useState<AuditLogEntry[]>([]);
+  const { logs: allLogs, totalLogCount, isLoading, error, fetchLogs, clearLogs } = useAuditLogStore();
+  
   const [isClient, setIsClient] = React.useState(false);
-
   const [currentPage, setCurrentPage] = React.useState(1);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [actionFilter, setActionFilter] = React.useState<AuditLogActionType | 'all'>('all');
@@ -79,42 +61,43 @@ export default function AuditLogPage() {
   const [viewingLog, setViewingLog] = React.useState<AuditLogEntry | null>(null);
   const [isViewLogDialogOpen, setIsViewLogDialogOpen] = React.useState(false);
 
+  const loadLogs = React.useCallback(async () => {
+    const filters: any = {};
+    if (actionFilter !== 'all') filters.action = actionFilter;
+    if (statusFilter !== 'all') filters.status = statusFilter;
+    if (userFilter) filters.user = userFilter;
+    if (searchTerm) filters.searchTerm = searchTerm;
+
+    await fetchLogs({ page: currentPage, limit: LOGS_PER_PAGE, filters });
+  }, [fetchLogs, currentPage, actionFilter, statusFilter, userFilter, searchTerm]);
 
   React.useEffect(() => {
     setIsClient(true);
-    if (typeof window !== 'undefined') {
-      setAllLogs(fetchAuditLogs());
-    }
-  }, []);
+    loadLogs();
+    // Clear logs on unmount if desired, or manage caching differently
+    // return () => clearLogs(); 
+  }, [loadLogs]); // Re-run loadLogs if its dependencies change
+
+  // Reset page to 1 when filters change
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, actionFilter, statusFilter, userFilter]);
 
   const uniqueUsers = React.useMemo(() => {
-    if (!isClient) return [];
+    if (!isClient || !allLogs) return [];
     const users = new Set(allLogs.map(log => log.user));
     return Array.from(users);
   }, [isClient, allLogs]);
 
   const uniqueActions = React.useMemo(() => {
-    if (!isClient) return [];
+    if (!isClient || !allLogs) return [];
     const actions = new Set(allLogs.map(log => log.action));
     return Array.from(actions).sort();
   }, [isClient, allLogs]);
 
-  const filteredLogs = React.useMemo(() => {
-    return allLogs.filter(log => {
-      const matchesSearch = searchTerm === '' ||
-        log.details.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (log.targetId && log.targetId.toLowerCase().includes(searchTerm.toLowerCase()));
-      const matchesAction = actionFilter === 'all' || log.action === actionFilter;
-      const matchesStatus = statusFilter === 'all' || log.status === statusFilter;
-      const matchesUser = userFilter === '' || log.user.toLowerCase().includes(userFilter.toLowerCase());
-      return matchesSearch && matchesAction && matchesStatus && matchesUser;
-    });
-  }, [allLogs, searchTerm, actionFilter, statusFilter, userFilter]);
-
-  const totalPages = Math.ceil(filteredLogs.length / LOGS_PER_PAGE);
-  const startIndex = (currentPage - 1) * LOGS_PER_PAGE;
-  const endIndex = startIndex + LOGS_PER_PAGE;
-  const currentLogs = filteredLogs.slice(startIndex, endIndex);
+  const totalPages = Math.ceil(totalLogCount / LOGS_PER_PAGE);
+  // Note: currentLogs for display are directly from the `allLogs` state,
+  // as `fetchLogs` now handles pagination server-side.
 
   const handlePreviousPage = () => setCurrentPage((prev) => Math.max(prev - 1, 1));
   const handleNextPage = () => setCurrentPage((prev) => Math.min(prev + 1, totalPages));
@@ -141,7 +124,6 @@ export default function AuditLogPage() {
     }
   };
 
-
   return (
     <motion.div 
       className="flex flex-col gap-6 md:gap-8 w-full"
@@ -151,9 +133,14 @@ export default function AuditLogPage() {
     >
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl sm:text-3xl font-bold">Audit Log Trail</h1>
-        <Button onClick={handleExportLogs} variant="outline" className="w-full sm:w-auto">
-          <FileDown className="mr-2 h-4 w-4" /> Export Logs
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={loadLogs} variant="outline" className="w-full sm:w-auto" disabled={isLoading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Refresh Logs
+          </Button>
+          <Button onClick={handleExportLogs} variant="outline" className="w-full sm:w-auto">
+            <FileDown className="mr-2 h-4 w-4" /> Export Logs
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -166,17 +153,18 @@ export default function AuditLogPage() {
             <Input
               placeholder="Search details, target ID..."
               value={searchTerm}
-              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+              onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full"
+              disabled={isLoading}
             />
-            <Select value={actionFilter} onValueChange={(value) => { setActionFilter(value as AuditLogActionType | 'all'); setCurrentPage(1); }}>
+            <Select value={actionFilter} onValueChange={(value) => setActionFilter(value as AuditLogActionType | 'all')} disabled={isLoading}>
               <SelectTrigger className="w-full"><SelectValue placeholder="Filter by action" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Actions</SelectItem>
                 {uniqueActions.map(action => <SelectItem key={action} value={action}>{action}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value as AuditLogStatus | 'all'); setCurrentPage(1); }}>
+            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as AuditLogStatus | 'all')} disabled={isLoading}>
               <SelectTrigger className="w-full"><SelectValue placeholder="Filter by status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
@@ -189,11 +177,12 @@ export default function AuditLogPage() {
             <Input
               placeholder="Filter by user..."
               value={userFilter}
-              onChange={(e) => { setUserFilter(e.target.value); setCurrentPage(1); }}
+              onChange={(e) => setUserFilter(e.target.value)}
               className="w-full"
+              disabled={isLoading}
             />
           </div>
-
+          {error && <p className="text-destructive text-center mb-4">Error fetching logs: {error}</p>}
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -208,13 +197,13 @@ export default function AuditLogPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!isClient && allLogs.length === 0 ? (
-                  Array(5).fill(null).map((_, index) => (
+                {isLoading ? (
+                  Array(LOGS_PER_PAGE).fill(null).map((_, index) => (
                     <TableRow key={`skel-log-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-48 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
                   ))
-                ) : currentLogs.length > 0 ? (
-                  currentLogs.map((log, index) => (
-                    <TableRow key={log.id}><TableCell>{startIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={log.timestamp} options={{ year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }} /></TableCell><TableCell>{log.user}</TableCell><TableCell><Badge variant="secondary" className="whitespace-nowrap">{log.action}</Badge></TableCell><TableCell className="hidden md:table-cell truncate max-w-sm">{log.details}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(log.status)}>{log.status}</Badge></TableCell><TableCell className="text-right"><Button variant="ghost" size="icon" onClick={() => handleOpenViewLogDialog(log)}><Eye className="h-4 w-4" /><span className="sr-only">View Log Details</span></Button></TableCell></TableRow>
+                ) : allLogs.length > 0 ? (
+                  allLogs.map((log, index) => (
+                    <TableRow key={log.id}><TableCell>{(currentPage - 1) * LOGS_PER_PAGE + index + 1}</TableCell><TableCell><ClientOnlyDate date={log.timestamp} options={{ year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }} /></TableCell><TableCell>{log.user}</TableCell><TableCell><Badge variant="secondary" className="whitespace-nowrap">{log.action}</Badge></TableCell><TableCell className="hidden md:table-cell truncate max-w-sm">{log.details}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(log.status)}>{log.status}</Badge></TableCell><TableCell className="text-right"><Button variant="ghost" size="icon" onClick={() => handleOpenViewLogDialog(log)}><Eye className="h-4 w-4" /><span className="sr-only">View Log Details</span></Button></TableCell></TableRow>
                   ))
                 ) : (
                   <TableRow><TableCell colSpan={7} className="h-24 text-center">No audit logs found matching your criteria.</TableCell></TableRow>
@@ -222,16 +211,16 @@ export default function AuditLogPage() {
               </TableBody>
             </Table>
           </div>
-          {isClient && totalPages > 1 && (
+          {isClient && totalPages > 1 && !isLoading && (
             <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
               <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                Page {currentPage} of {totalPages}
+                Page {currentPage} of {totalPages} (Total: {totalLogCount} logs)
               </span>
               <div className="flex space-x-2">
-                <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1}>
+                <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1 || isLoading}>
                   <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
                 </Button>
-                <Button variant="outline" size="sm" onClick={handleNextPage} disabled={currentPage === totalPages}>
+                <Button variant="outline" size="sm" onClick={handleNextPage} disabled={currentPage === totalPages || isLoading}>
                   <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
                 </Button>
               </div>

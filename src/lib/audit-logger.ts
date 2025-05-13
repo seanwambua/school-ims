@@ -1,11 +1,13 @@
 
-import type { AuditLogActionType, AuditLogStatus } from '@/lib/types';
+import type { AuditLogActionType, AuditLogStatus, AuditLogEntry } from '@/lib/types';
+import { addAuditLogEntryAction } from '@/app/actions/auditLogActions';
+import { generateId } from '@/lib/utils';
 
 // Mock user for now, replace with actual user context when auth is implemented
 const MOCK_USER = "Admin User"; 
 
 /**
- * Logs an audit event using console.
+ * Logs an audit event. It now sends the log entry to a server action to be saved in MongoDB.
  * @param action The type of action performed.
  * @param details A human-readable description of the event.
  * @param status The status of the action (success, failure, info, pending).
@@ -14,17 +16,17 @@ const MOCK_USER = "Admin User";
  * @param previousState Optional previous state for update actions.
  * @param newState Optional new state for update actions.
  */
-export function logAuditEvent(
+export async function logAuditEvent(
   action: AuditLogActionType,
   details: string,
   status: AuditLogStatus = 'info',
   user: string = MOCK_USER,
   targetId?: string,
-  previousState?: Record<string, any> | any[], // Allow arrays for batch IDs
-  newState?: Record<string, any> | any[] // Allow arrays for batch values
-): void {
-  const logEntry: Record<string, any> = {
-    timestamp: new Date().toISOString(),
+  previousState?: Record<string, any> | any[], 
+  newState?: Record<string, any> | any[] 
+): Promise<void> {
+  const newLogEntry: Omit<AuditLogEntry, 'id' | 'timestamp'> & { timestampValue: Date } = {
+    timestampValue: new Date(), // Server action will convert this to Date object
     action,
     user,
     details,
@@ -32,54 +34,34 @@ export function logAuditEvent(
   };
 
   if (targetId) {
-    logEntry.targetId = targetId;
+    newLogEntry.targetId = targetId;
+  }
+  if (previousState !== undefined) {
+    newLogEntry.previousState = previousState;
+  }
+  if (newState !== undefined) {
+    newLogEntry.newState = newState;
   }
 
-  // Ensure previousState and newState are stringified if they are objects/arrays
-  if (previousState && (typeof previousState === 'object' || Array.isArray(previousState))) {
-    try {
-      logEntry.previousState = JSON.parse(JSON.stringify(previousState)); // Deep clone and handle complex objects
-    } catch (e) {
-      logEntry.previousState = "Error serializing previousState";
+  try {
+    await addAuditLogEntryAction(newLogEntry);
+    // Console logging can still be useful for local development visibility
+    const consoleMessage = `[AUDIT] ${newLogEntry.timestampValue.toISOString()} | ${status.toUpperCase()} | User: ${user} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
+    
+    const logObjectForConsole = {
+      messageOnly: consoleMessage, 
+      fullEntryDataSent: newLogEntry 
+    };
+
+    switch (status) {
+      case 'success': console.info(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); break;
+      case 'failure': console.error(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); break;
+      case 'pending': console.warn(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); break;
+      case 'info': default: console.log(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); break;
     }
-  } else if (previousState !== undefined) {
-     logEntry.previousState = previousState;
-  }
 
-
-  if (newState && (typeof newState === 'object' || Array.isArray(newState))) {
-     try {
-      logEntry.newState = JSON.parse(JSON.stringify(newState)); // Deep clone
-    } catch (e) {
-      logEntry.newState = "Error serializing newState";
-    }
-  } else if (newState !== undefined) {
-    logEntry.newState = newState;
-  }
-
-
-  const message = `[AUDIT] ${logEntry.timestamp} | ${status.toUpperCase()} | User: ${user} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
-
-  // Prepare an object to log that's more structured than just the message
-  const logObject = {
-    messageOnly: message, // Keep the original concise message
-    fullEntry: logEntry // Include the detailed entry object
-  };
-
-  switch (status) {
-    case 'success':
-      console.info(logObject.messageOnly, logObject.fullEntry);
-      break;
-    case 'failure':
-      console.error(logObject.messageOnly, logObject.fullEntry);
-      break;
-    case 'pending':
-      console.warn(logObject.messageOnly, logObject.fullEntry); 
-      break;
-    case 'info':
-    default:
-      console.log(logObject.messageOnly, logObject.fullEntry); // Use console.log for info
-      break;
+  } catch (error) {
+    console.error("Failed to save audit log to MongoDB:", error);
+    // Fallback or further error handling if DB save fails (e.g., local log, retry mechanism)
   }
 }
-

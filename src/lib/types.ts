@@ -1,7 +1,9 @@
 
+import type { ObjectId } from 'mongodb';
 
 export interface Item {
-  id: string;
+  id: string; // Application-level ID
+  // _id?: ObjectId | string; // MongoDB ObjectId, optional on client/creation
   name: string;
   description?: string; 
   category: string; 
@@ -17,7 +19,8 @@ export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit'
 
 
 export interface StorageLocation {
-    id: string;
+    id: string; // Application-level ID
+    // _id?: ObjectId | string;
     name: string;
     description?: string;
 }
@@ -35,7 +38,8 @@ export interface RequisitionItem {
 }
 
 export interface Requisition {
-  id: string;
+  id: string; // Application-level ID
+  // _id?: ObjectId | string;
   requisitionNumber: string; 
   requestedBy: {
     id: string;
@@ -50,11 +54,12 @@ export interface Requisition {
   dateApproved?: Date;
   dateIssued?: Date; 
   notes?: string;
-  isAmended?: boolean; // Added to track if the requisition has been amended
+  isAmended?: boolean; 
 }
 
 export interface StaffMember {
-  id: string;
+  id: string; // Application-level ID
+  // _id?: ObjectId | string;
   name: string;
   department?: string; 
   role: string; 
@@ -63,7 +68,8 @@ export interface StaffMember {
 }
 
 export interface Grade {
-  id: string;
+  id: string; // Application-level ID
+  // _id?: ObjectId | string;
   name: string; 
   teacherInCharge?: string; 
 }
@@ -71,7 +77,8 @@ export interface Grade {
 export type FulfillmentType = 'Requisition' | 'Impromptu';
 
 export interface Fulfillment {
-  id: string;
+  id: string; // Application-level ID
+  // _id?: ObjectId | string;
   itemId: string;
   itemName: string; 
   quantityIssued: number;
@@ -98,7 +105,8 @@ export interface PurchaseOrderItem {
 }
 
 export interface PurchaseOrder {
-  id: string;
+  id: string; // Application-level ID
+  // _id?: ObjectId | string;
   poNumber: string; 
   dateGenerated: Date;
   supplier?: string;
@@ -143,9 +151,10 @@ export type AuditLogActionType =
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
+// This is the shape used in the application (frontend and server actions for consistency)
 export interface AuditLogEntry {
-  id: string;
-  timestamp: Date;
+  id: string; // string representation of MongoDB ObjectId
+  timestamp: Date; // Always Date object in application logic
   action: AuditLogActionType;
   details: string; 
   user: string; 
@@ -165,6 +174,3 @@ export interface RequisitionSummaryItem {
   reorderPoint: number;
   fulfillableBySystemFCFS: number; 
 }
-
-
-

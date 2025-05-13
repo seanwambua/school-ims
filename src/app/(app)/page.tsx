@@ -254,7 +254,7 @@ const ClientOnlyRecentActivity = () => {
 
   return (
     <motion.div 
-      className="flex flex-col gap-6 md:gap-8 w-full"
+      className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full"
       initial="hidden"
       animate="visible"
       variants={{ visible: { transition: { staggerChildren: 0.1 } } }}
