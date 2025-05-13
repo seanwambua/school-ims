@@ -1,21 +1,41 @@
-import type { AuditLogActionType, AuditLogStatus, AuditLogEntry } from '@/lib/types';
 
-// Mock user for now, replace with actual user context when auth is implemented
-const MOCK_USER = "Admin User"; 
+import type { AuditLogActionType, AuditLogStatus, AuditLogEntry } from '@/lib/types';
+// Clerk's useUser can only be used in client components.
+// For server-side logging (e.g. in API routes), getAuth from @clerk/nextjs/server is used.
+// This client-side logger will try to get user, but might fall back.
+
+let clerkUserEmail: string | null | undefined = undefined;
+
+// Attempt to get user info if in a client context where Clerk might be available
+if (typeof window !== 'undefined') {
+  try {
+    // This is a simplified approach. In a real app, you'd likely have Clerk context available.
+    // For now, we'll assume a global or easily accessible way to get user, or fallback.
+    // This part is tricky without full Clerk client-side setup visible.
+    // A more robust way would be to pass the user from the component calling logAuditEvent.
+  } catch (e) {
+    // Clerk not available or error fetching user
+  }
+}
+
+const MOCK_USER = "Admin User"; // Fallback if Clerk user isn't available
 
 export async function logAuditEvent(
   action: AuditLogActionType,
   details: string,
   status: AuditLogStatus = 'info',
-  user: string = MOCK_USER,
+  userFromContext?: string, // Allow passing user explicitly
   targetId?: string,
   previousState?: Record<string, any> | any[], 
   newState?: Record<string, any> | any[] 
 ): Promise<void> {
+  
+  const determinedUser = userFromContext || clerkUserEmail || MOCK_USER;
+
   const logEntryPayload = {
-    timestampValue: new Date().toISOString(), // Send as ISO string
+    timestampValue: new Date().toISOString(),
     action,
-    user,
+    user: determinedUser, // Use determined user
     details,
     status,
     targetId,
@@ -34,11 +54,10 @@ export async function logAuditEvent(
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ error: 'Failed to parse error response from audit log API.' }));
-      throw new Error(`API Error (${response.status}): ${errorData.error || 'Unknown error saving audit log'}`);
+      throw new Error(\`API Error (\${response.status}): \${errorData.error || 'Unknown error saving audit log'}\`);
     }
     
-    // Console logging for local development visibility
-    const consoleMessage = `[AUDIT] ${logEntryPayload.timestampValue} | ${status.toUpperCase()} | User: ${user} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
+    const consoleMessage = \`[AUDIT] \${logEntryPayload.timestampValue} | \${status.toUpperCase()} | User: \${determinedUser} | Action: \${action} | Details: \${details}\${targetId ? \` | Target: \${targetId}\` : ''}\`;
     const logObjectForConsole = { messageOnly: consoleMessage, fullEntryDataSent: logEntryPayload };
 
     switch (status) {
@@ -50,6 +69,5 @@ export async function logAuditEvent(
 
   } catch (error) {
     console.error("Failed to send audit log to API:", error);
-    // Fallback or further error handling if API save fails
   }
 }

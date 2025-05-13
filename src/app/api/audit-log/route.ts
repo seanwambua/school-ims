@@ -1,21 +1,21 @@
+
 import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { dbName } from '@/lib/mongodb';
 import type { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types';
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
+import { getAuth } from '@clerk/nextjs/server';
 
-// Schema for validating incoming audit log entry data for POST requests
 const auditLogEntrySchema = z.object({
-  action: z.string(), // Adjust based on your AuditLogActionType if it's an enum/union
-  user: z.string(),
+  action: z.string(), 
   details: z.string(),
   status: z.enum(['success', 'failure', 'pending', 'info']),
   targetId: z.string().optional(),
   previousState: z.record(z.any()).optional(),
   newState: z.record(z.any()).optional(),
-  timestampValue: z.string().datetime(), // Expecting ISO string from client
+  timestampValue: z.string().datetime(), 
+  // User will be taken from Clerk session server-side
 });
-
 
 export interface AuditLogEntryFromDB extends Omit<AuditLogEntry, 'id' | 'timestamp'> {
   _id: ObjectId;
@@ -24,8 +24,13 @@ export interface AuditLogEntryFromDB extends Omit<AuditLogEntry, 'id' | 'timesta
 
 export async function POST(request: NextRequest) {
   try {
+    const { userId, sessionClaims } = getAuth(request);
+    const userEmail = sessionClaims?.email || userId || "System/Unknown"; // Prefer email, fallback to userId, then to generic
+
     const body = await request.json();
-    const validation = auditLogEntrySchema.safeParse(body);
+    // Remove user from body if present, as we're taking it from Clerk
+    const { user, ...restOfBody } = body; 
+    const validation = auditLogEntrySchema.safeParse(restOfBody);
 
     if (!validation.success) {
       return NextResponse.json({ error: "Invalid input", details: validation.error.flatten() }, { status: 400 });
@@ -39,7 +44,7 @@ export async function POST(request: NextRequest) {
 
     const newEntry = {
       action: entryData.action as AuditLogActionType,
-      user: entryData.user,
+      user: userEmail, // Use user from Clerk
       details: entryData.details,
       status: entryData.status,
       targetId: entryData.targetId,
@@ -57,7 +62,7 @@ export async function POST(request: NextRequest) {
     let detailedMessage = 'Failed to add audit log entry.';
     if (error.name && error.message) {
         detailedMessage += ` MongoDB Error (${error.name}): ${error.message}`;
-    } else if (error instanceof SyntaxError) { // JSON parsing error
+    } else if (error instanceof SyntaxError) { 
         detailedMessage = 'Invalid JSON payload.';
     } else {
         detailedMessage += ` Unexpected error: ${String(error)}`;
@@ -68,6 +73,12 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    const { userId } = getAuth(request);
+    // Optional: Restrict access to audit logs if needed
+    // if (!userId || !userHasPermissionToViewAuditLogs(userId)) { 
+    //   return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    // }
+
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '50', 10);
@@ -102,7 +113,6 @@ export async function GET(request: NextRequest) {
     const sortOptions: any = {};
     sortOptions[sortField === 'id' ? '_id' : sortField] = sortDirection;
 
-
     const client = await clientPromise;
     const db = client.db(dbName);
     const collection = db.collection<AuditLogEntryFromDB>('audit_logs');
@@ -125,8 +135,8 @@ export async function GET(request: NextRequest) {
     let detailedMessage = 'Failed to fetch audit log entries.';
      if (error.name && error.message) {
         detailedMessage += ` Details: ${error.name} - ${error.message}`;
-        if (error.code) { 
-            detailedMessage += ` (Code: ${error.code})`;
+        if ((error as any).code) { 
+            detailedMessage += ` (Code: ${(error as any).code})`;
         }
     } else {
         detailedMessage += ` Unexpected error: ${String(error)}`;
