@@ -2,7 +2,7 @@
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button"; 
-import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck } from "lucide-react"; 
+import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck, PackageSearch } from "lucide-react"; 
 import Link from "next/link";
 import { FulfillmentHistoryChart } from "@/components/fulfillment-history-chart";
 import * as React from 'react';
@@ -63,7 +63,7 @@ export default function DashboardPage() {
   }, []);
 
   const summaryData = React.useMemo(() => {
-    if (!isClient) return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0 };
+    if (!isClient) return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
     try {
       const lowStockItems = inventoryItems.filter(item => item && typeof item.quantity === 'number' && typeof item.reorderPoint === 'number' && item.quantity <= item.reorderPoint).length;
       const pendingRequisitions = requisitions.filter(req => req && (req.status === 'Pending' || req.status === 'Approved')).length;
@@ -76,18 +76,29 @@ export default function DashboardPage() {
         return isValid(fulfillmentDate) && isSameDay(fulfillmentDate, today);
       }).length;
 
+      const orderedPOItemRefs = new Set<string>();
+      purchaseOrders
+          .filter(po => po && po.status === 'Ordered')
+          .forEach(po => {
+              po.items.forEach(item => {
+                  orderedPOItemRefs.add(item.itemId || item.itemName); 
+              });
+          });
+      const itemsAwaitingDeliveryCalc = orderedPOItemRefs.size;
+
       return {
         lowStockItems,
         pendingRequisitions,
         pendingPOs,
         impromptuFulfillmentsToday,
+        itemsAwaitingDelivery: itemsAwaitingDeliveryCalc,
       };
     } catch (error: any) {
       logAuditEvent('CALCULATE_SUMMARY_FAILURE', `Error in dashboard summary calculation: ${error.message}`, 'failure', undefined, undefined, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
       if (isClient) { 
         toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
       }
-      return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0 };
+      return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
     }
   }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast]);
 
@@ -209,13 +220,13 @@ const ClientOnlyRecentActivity = () => {
 
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 w-full text-pretty text-center">
+    <div className="flex flex-col gap-6 md:gap-8 w-full">
 
       {/* Summary Cards - Adjusted grid for responsiveness */}
-      <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm text-center font-medium">Low Stock Items</CardTitle>
+            <CardTitle className="text-sm font-medium">Low Stock Items</CardTitle>
             <AlertTriangle className="h-4 w-4 text-destructive" />
           </CardHeader>
           <CardContent className="pt-2"> 
@@ -270,6 +281,21 @@ const ClientOnlyRecentActivity = () => {
             <p className="text-xs text-muted-foreground">Items fulfilled without requisition</p>
              <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
                <Link href="/fulfillment?type=impromptu&period=today">View Fulfillments</Link>
+            </Button>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Items Awaiting Delivery</CardTitle>
+            <PackageSearch className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent className="pt-2"> 
+            <div className="text-2xl font-bold">
+                {isClient ? summaryData.itemsAwaitingDelivery : <Skeleton className="h-8 w-12 inline-block" />}
+            </div>
+            <p className="text-xs text-muted-foreground">Distinct items on 'Ordered' POs</p>
+             <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
+               <Link href="/purchase-orders?status=ordered">View POs</Link>
             </Button>
           </CardContent>
         </Card>
