@@ -22,6 +22,7 @@ import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { useUser, useClerk } from '@clerk/nextjs';
 // import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
 import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog';
+import { Skeleton } from './ui/skeleton';
 // import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types';
 // import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore } from '@/lib/store';
 

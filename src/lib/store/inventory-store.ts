@@ -150,7 +150,7 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
       (loc) => loc.name.toLowerCase() === trimmedName.toLowerCase()
     );
     if (existingLocation) {
-      console.error(\`Location with name "\${trimmedName}" already exists.\`);
+      console.error(`Location with name "\${trimmedName}" already exists.`);
       return null;
     }
     const newLocation: StorageLocation = {
