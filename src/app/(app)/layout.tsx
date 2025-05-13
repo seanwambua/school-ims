@@ -8,8 +8,6 @@ interface AppLayoutProps {
 
 export default function AppLayout({ children }: AppLayoutProps) {
   return (
-    // Added a minimum width to ensure layout doesn't break on very small screens,
-    // but this won't cause horizontal scroll unless viewport is narrower than 320px.
     // The main responsiveness comes from flex properties below.
     <div className="relative flex min-h-screen flex-col bg-background">
       <SiteHeader />
