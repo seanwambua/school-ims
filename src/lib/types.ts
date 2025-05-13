@@ -50,6 +50,7 @@ export interface Requisition {
   dateApproved?: Date;
   dateIssued?: Date; 
   notes?: string;
+  isAmended?: boolean; // Added to track if the requisition has been amended
 }
 
 export interface StaffMember {
@@ -164,5 +165,6 @@ export interface RequisitionSummaryItem {
   reorderPoint: number;
   fulfillableBySystemFCFS: number; 
 }
+
 
 

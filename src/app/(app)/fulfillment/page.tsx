@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -455,11 +456,30 @@ export default function FulfillmentPage() {
                                     ))
                                 ) : currentActionableRequisitions.length > 0 ? (
                                     currentActionableRequisitions.map((req, index) => (
-                                        <TableRow key={req.id}><TableCell>{requisitionStartIndex + index + 1}</TableCell><TableCell className="font-medium">{req.requisitionNumber}</TableCell><TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell><TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ')}</TableCell><TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Requisition actions</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenRequisitionViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                        <TableRow key={req.id}>
+                                            <TableCell>{requisitionStartIndex + index + 1}</TableCell>
+                                            <TableCell className="font-medium">
+                                                {req.requisitionNumber}
+                                                {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
+                                            </TableCell>
+                                            <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
+                                            <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
+                                            <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ')}</TableCell>
+                                            <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell>
+                                            <TableCell className="text-right">
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Requisition actions</span></Button></DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                                        <DropdownMenuItem onClick={() => handleOpenRequisitionViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
                                                         {req.status === 'Pending' && (
                                                             <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => handleApproveRequisition(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100"><CheckCircle className="mr-2 h-4 w-4" /> Approve</DropdownMenuItem><DropdownMenuItem onClick={() => handleRejectRequisition(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><XCircle className="mr-2 h-4 w-4" /> Reject</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => handleDeleteRequisitionConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem></>
                                                         )}
-                                                        {(req.status === 'Approved' || req.status === 'Partially Issued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu></TableCell></TableRow>
+                                                        {(req.status === 'Approved' || req.status === 'Partially Issued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
+                                            </TableCell>
+                                        </TableRow>
                                     ))
                                 ) : (
                                     <TableRow><TableCell colSpan={7} className="h-24 text-center">No requisitions currently needing action.</TableCell></TableRow>
@@ -572,7 +592,7 @@ export default function FulfillmentPage() {
              <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
-                        <DialogTitle>Requisition Details: {viewingRequisition?.requisitionNumber}</DialogTitle>
+                        <DialogTitle>Requisition Details: {viewingRequisition?.requisitionNumber} {viewingRequisition?.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}</DialogTitle>
                         <DialogDescription>
                             Details for requisition submitted on <ClientOnlyDate date={viewingRequisition?.dateRequested || new Date()} />.
                         </DialogDescription>
@@ -627,4 +647,5 @@ export default function FulfillmentPage() {
         </div>
     );
 }
+
 

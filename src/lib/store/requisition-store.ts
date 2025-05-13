@@ -9,9 +9,9 @@ const initialMockRequisitions: Requisition[] = [];
 
 interface RequisitionState {
   requisitions: Requisition[];
-  addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status'>) => Requisition;
+  addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status' | 'isAmended'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
-  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber'> & { id: string }) => void; 
+  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber' | 'isAmended'> & { id: string }) => void; 
   deleteRequisition: (requisitionId: string) => void;
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
@@ -113,6 +113,7 @@ export const useRequisitionStore = create(
           dateRequested: new Date(),
           status: 'Pending',
           items: consolidatedItems,
+          isAmended: false,
         };
         set((state) => ({ requisitions: [newRequisition, ...state.requisitions].sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }));
         return newRequisition;
@@ -126,6 +127,8 @@ export const useRequisitionStore = create(
          if (consolidatedItems.length === 0) {
             throw new Error("Updated requisition must contain at least one valid item after consolidation.");
         }
+        
+        const wasApproved = reqToUpdate.status === 'Approved';
 
         const updatedReq: Requisition = {
           ...reqToUpdate, 
@@ -136,6 +139,7 @@ export const useRequisitionStore = create(
           dateApproved: undefined, // Clear approval details
           approvedBy: undefined,
           dateIssued: undefined,   // Clear issue details
+          isAmended: reqToUpdate.isAmended || wasApproved, // Mark as amended if it was approved, or retain existing amended status
         };
 
         set((state) => ({
@@ -160,8 +164,11 @@ export const useRequisitionStore = create(
                 updatedReq.dateIssued = new Date();
               }
               if (status === 'Rejected' || status === 'Pending') { 
-                updatedReq.dateApproved = undefined;
-                updatedReq.approvedBy = undefined;
+                // Don't clear approval details if it was already approved and is just being reset to pending by an amendment
+                if (!updatedReq.isAmended) {
+                    updatedReq.dateApproved = undefined;
+                    updatedReq.approvedBy = undefined;
+                }
                 updatedReq.dateIssued = undefined;
               }
               return updatedReq;
@@ -226,3 +233,4 @@ export const useRequisitionStore = create(
     }
   )
 );
+
