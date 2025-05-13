@@ -30,9 +30,9 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-14 max-w-screen-2xl items-center justify-between px-4 md:px-6 lg:px-8">
         {/* Left Group: Mobile Menu Trigger, Logo */}
-        <div className="flex items-center gap-x-2 md:gap-x-4">
-          {/* Mobile Menu Trigger - show only on smaller screens (up to md) */}
-          <div className="md:hidden">
+        <div className="flex items-center gap-x-2 lg:gap-x-4">
+          {/* Mobile Menu Trigger - show only on smaller screens (up to lg) */}
+          <div className="lg:hidden">
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label="Open menu">
@@ -60,6 +60,7 @@ export function SiteHeader() {
                               variant={pathname === item.href ? 'secondary' : 'ghost'}
                               asChild
                               className="justify-start text-left h-auto py-2 px-3"
+                              onClick={() => setIsMobileMenuOpen(false)}
                             >
                               <Link href={item.href} className="flex items-center gap-3 w-full">
                                 {item.icon && <item.icon className="h-5 w-5" />}
@@ -84,8 +85,8 @@ export function SiteHeader() {
           </Link>
         </div>
 
-        {/* Desktop Navigation - hidden on smaller screens (up to md) */}
-        <nav className="hidden md:flex items-center gap-1 flex-grow justify-center mx-4">
+        {/* Desktop Navigation - hidden on smaller screens (up to lg) */}
+        <nav className="hidden lg:flex items-center gap-1 flex-grow justify-center mx-4">
           {siteConfig.mainNav.map((item) =>
             item.href ? (
               <Button
@@ -113,3 +114,4 @@ export function SiteHeader() {
     </header>
   );
 }
+
