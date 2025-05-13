@@ -112,7 +112,7 @@ export default function FulfillmentPage() {
 
     React.useEffect(() => {
         setIsClient(true);
-        setIsSummaryLoading(false); // Assuming data is loaded by now
+        setIsSummaryLoading(false); 
         logAuditEvent('VIEW_FULFILLMENT_LOG', 'User viewed fulfillment & actionable requisitions page.');
     }, []);
 
@@ -183,7 +183,7 @@ export default function FulfillmentPage() {
 
     const handleOpenDialogAndSetReqId = (requisitionId?: string) => {
         let formDefaults = { ...baseDefaultFulfillmentFormValues };
-        if (!requisitionId) { // Impromptu fulfillment
+        if (!requisitionId) { 
             const msKisigwa = staffMembers.find(s => s.name.toLowerCase().includes('kisigwa'));
             if (msKisigwa) {
                 formDefaults.recipientType = 'Staff';
@@ -290,7 +290,6 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    // Get all fulfillments for this requisition *after* adding the new ones
                     const allFulfillmentsForThisReq = useFulfillmentStore.getState().fulfillments
                         .filter(f => f.requisitionId === values.requisitionId);
 

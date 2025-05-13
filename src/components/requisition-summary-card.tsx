@@ -7,8 +7,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Requisition, Item as InventoryItem, RequisitionSummaryItem } from '@/lib/types';
-import { Package, AlertTriangle, CheckCircle, AlertCircle as WarningCircle } from 'lucide-react';
+import { Package, AlertTriangle, CheckCircle, AlertCircle as WarningCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 
 interface RequisitionSummaryCardProps {
   actionableRequisitions: Requisition[];
@@ -16,8 +17,11 @@ interface RequisitionSummaryCardProps {
   isLoading?: boolean;
 }
 
+const ITEMS_PER_SUMMARY_PAGE = 5;
+
 export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems, isLoading }: RequisitionSummaryCardProps) {
   const [isClient, setIsClient] = React.useState(false);
+  const [currentSummaryPage, setCurrentSummaryPage] = React.useState(1);
   
   React.useEffect(() => {
     setIsClient(true);
@@ -28,11 +32,10 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
 
     const aggregatedDemands: Map<string, { itemName: string; itemUnit?: string; totalRequested: number; currentStock: number; reorderPoint: number; inventoryItemId: string }> = new Map();
 
-    // Aggregate total requested for each item and get its stock
     actionableRequisitions.forEach(req => {
       req.items.forEach(reqItem => {
         const inventoryItem = inventoryItems.find(inv => inv.id === reqItem.itemId || inv.name === reqItem.itemName);
-        if (!inventoryItem) return; // Skip if item not found in inventory for summary
+        if (!inventoryItem) return; 
 
         const itemId = inventoryItem.id;
         if (aggregatedDemands.has(itemId)) {
@@ -51,11 +54,8 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
       });
     });
 
-    // Simulate FCFS fulfillment
     const fulfillableMap: Map<string, number> = new Map();
     const tempStockMap: Map<string, number> = new Map(inventoryItems.map(item => [item.id, item.quantity]));
-
-    // Sort requisitions by date (oldest first) - assuming actionableRequisitions is already sorted
     const sortedRequisitions = [...actionableRequisitions].sort((a,b) => new Date(a.dateRequested).getTime() - new Date(b.dateRequested).getTime());
 
     sortedRequisitions.forEach(req => {
@@ -87,6 +87,15 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
     })).sort((a,b) => a.itemName.localeCompare(b.itemName));
 
   }, [isClient, actionableRequisitions, inventoryItems]);
+
+  const totalSummaryPages = Math.ceil(summaryItems.length / ITEMS_PER_SUMMARY_PAGE);
+  const summaryStartIndex = (currentSummaryPage - 1) * ITEMS_PER_SUMMARY_PAGE;
+  const summaryEndIndex = summaryStartIndex + ITEMS_PER_SUMMARY_PAGE;
+  const currentSummaryDisplayItems = summaryItems.slice(summaryStartIndex, summaryEndIndex);
+
+  const handlePreviousSummaryPage = () => setCurrentSummaryPage((prev) => Math.max(prev - 1, 1));
+  const handleNextSummaryPage = () => setCurrentSummaryPage((prev) => Math.min(prev + 1, totalSummaryPages));
+
 
   const getStockStatusBadge = (item: RequisitionSummaryItem) => {
     if (item.currentStock <= 0) return <Badge variant="destructive" className="text-xs"><AlertTriangle className="h-3 w-3 mr-1" />Out of Stock</Badge>;
@@ -121,7 +130,7 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
     );
   }
 
-  if (!isClient || summaryItems.length === 0 && actionableRequisitions.length > 0) {
+  if (!isClient || (summaryItems.length === 0 && actionableRequisitions.length > 0)) {
      return (
       <Card>
         <CardHeader>
@@ -135,7 +144,7 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
     );
   }
    if (!isClient || actionableRequisitions.length === 0) {
-     return null; // Don't render the card if there are no actionable requisitions
+     return null; 
    }
 
 
@@ -149,7 +158,7 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
       </CardHeader>
       <CardContent>
         <ScrollArea className="max-h-[300px] lg:max-h-[400px] pr-3">
-          {summaryItems.length > 0 ? (
+          {currentSummaryDisplayItems.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -161,7 +170,7 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {summaryItems.map((item) => (
+                {currentSummaryDisplayItems.map((item) => (
                   <TableRow key={item.itemId}>
                     <TableCell className="font-medium truncate max-w-[150px] sm:max-w-xs">
                       {item.itemName}
@@ -184,6 +193,21 @@ export function RequisitionSummaryCard({ actionableRequisitions, inventoryItems,
             <p className="text-sm text-muted-foreground text-center py-4">No items found in actionable requisitions.</p>
           )}
         </ScrollArea>
+        {isClient && totalSummaryPages > 1 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+              <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
+                Page {currentSummaryPage} of {totalSummaryPages}
+              </span>
+              <div className="flex space-x-2">
+                <Button variant="outline" size="sm" onClick={handlePreviousSummaryPage} disabled={currentSummaryPage === 1}>
+                  <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleNextSummaryPage} disabled={currentSummaryPage === totalSummaryPages}>
+                  <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
+                </Button>
+              </div>
+            </div>
+          )}
       </CardContent>
     </Card>
   );
