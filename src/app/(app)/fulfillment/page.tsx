@@ -67,7 +67,7 @@ export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore } = useFulfillmentStore(); 
     const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
-    const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition, requisitions: allRequisitions } = useRequisitionStore();
+    const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore(); // Removed allRequisitions as it's same as requisitions
     const { 
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
         isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog
@@ -124,7 +124,7 @@ export default function FulfillmentPage() {
     }, [fulfillments, searchTermFulfillments, typeFilterFulfillments, getRequisitionById]);
 
     const actionableRequisitions = React.useMemo(() => {
-        return allRequisitions.filter(req => { // Use allRequisitions from store for filtering
+        return requisitions.filter(req => { 
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'Partially Issued';
             const matchesSearch = searchTermRequisitions === '' ||
                 req.requisitionNumber.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
@@ -133,7 +133,7 @@ export default function FulfillmentPage() {
             const matchesStatus = statusFilterRequisitions === 'all' || req.status === statusFilterRequisitions;
             return isActionableStatus && matchesSearch && matchesStatus;
         }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime());
-    }, [allRequisitions, searchTermRequisitions, statusFilterRequisitions]);
+    }, [requisitions, searchTermRequisitions, statusFilterRequisitions]);
 
     const fulfillmentMetrics = React.useMemo(() => {
         if (!isClient) return { totalFulfillments: 0, requisitionFulfillments: 0, impromptuFulfillments: 0, totalQuantityIssued: 0, pendingApprovals: 0 };
@@ -209,7 +209,7 @@ export default function FulfillmentPage() {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline'; 
             case 'Issued': return 'default'; 
-            case 'Partially Issued': return 'outline';
+            case 'Partially Issued': return 'success'; // Changed to success for better visibility
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
@@ -263,37 +263,43 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    const allFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId);
+                    // Get ALL fulfillments for this requisition, including newly added ones (by re-fetching from store or by adding current fulfillment quantities)
+                    // To simplify, we can assume the store `fulfillments` will be updated quickly, or pass the newly fulfilled items.
+                    // For this implementation, we rely on the current fulfillmentForm values.
                     
                     const newlyFulfilledMap = new Map<string, number>();
-                    values.items.forEach(item => {
+                    values.items.forEach(item => { // These are items from the CURRENT fulfillment form submission
                         newlyFulfilledMap.set(item.itemId, (newlyFulfilledMap.get(item.itemId) || 0) + item.quantityIssued);
                     });
 
+                    // Get all PREVIOUSLY recorded fulfillments for this requisition
+                    const previousFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId);
+            
                     const isFullyIssued = requisition.items.every(reqItem => {
-                        const totalIssuedForThisItem = allFulfillmentsForThisReq
+                        const totalPreviouslyIssued = previousFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
-                            .reduce((sum, f) => sum + f.quantityIssued, 0)
-                            + (newlyFulfilledMap.get(reqItem.itemId) || 0); // Add current fulfillment's quantity
-                        return totalIssuedForThisItem >= reqItem.quantityRequested;
+                            .reduce((sum, f) => sum + f.quantityIssued, 0);
+                        const currentlyBeingIssued = newlyFulfilledMap.get(reqItem.itemId) || 0;
+                        return (totalPreviouslyIssued + currentlyBeingIssued) >= reqItem.quantityRequested;
                     });
             
                     const isPartiallyIssued = !isFullyIssued && requisition.items.some(reqItem => {
-                         const totalIssuedForThisItem = allFulfillmentsForThisReq
+                         const totalPreviouslyIssued = previousFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
-                            .reduce((sum, f) => sum + f.quantityIssued, 0)
-                            + (newlyFulfilledMap.get(reqItem.itemId) || 0); // Add current fulfillment's quantity
-                        return totalIssuedForThisItem > 0; // Any item issued makes it at least partially issued
+                            .reduce((sum, f) => sum + f.quantityIssued, 0);
+                        const currentlyBeingIssued = newlyFulfilledMap.get(reqItem.itemId) || 0;
+                        return (totalPreviouslyIssued + currentlyBeingIssued) > 0;
                     });
 
                     if (isFullyIssued) updateRequisitionStatus(values.requisitionId, 'Issued');
                     else if (isPartiallyIssued) updateRequisitionStatus(values.requisitionId, 'Partially Issued');
+                    // If neither, status remains 'Approved' or its previous actionable state
                 }
             }
             logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetails)}`, 'success', undefined, values.requisitionId, undefined, values);
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
-            addFulfillmentForm.reset();
+            // addFulfillmentForm.reset(); // Reset is handled by Dialog's onOpenChange
         } catch (error: any) {
             logAuditEvent(values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', `Failed to record fulfillment: ${error.message}`, 'failure', undefined, values.requisitionId, undefined, values);
             toast({ title: "Error", description: "Failed to record fulfillment. Please try again.", variant: "destructive" });
@@ -517,7 +523,7 @@ export default function FulfillmentPage() {
                         </Table>
                     </div>
                     {isClient ? (totalFulfillmentPages > 1 && ( <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> <div className="flex space-x-2"> <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> </div> </div> ))
-                    : ( <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
+                    : ( totalPages > 1 && <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
                 </CardContent>
             </Card>
 

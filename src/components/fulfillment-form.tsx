@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import * as React from 'react';
@@ -38,7 +39,7 @@ interface FulfillmentFormProps {
   staffMembers: StaffMember[];
   grades: Grade[];
   linkedRequisition?: Requisition | null; 
-  isEditing?: boolean;
+  isEditing?: boolean; // This prop might not be actively used if form reset is mainly driven by linkedRequisition
 }
 
 export function FulfillmentForm({
@@ -50,27 +51,35 @@ export function FulfillmentForm({
 }: FulfillmentFormProps) {
   const { items: inventoryItems, getItemById } = useInventoryStore(); 
 
-  const { fields, append, remove, replace } = useFieldArray({
+  const { fields, append, remove } = useFieldArray({
     control: form.control,
     name: "items",
   });
 
+  // Ref to store the ID of the requisition the form is currently reflecting
+  const currentFormRequisitionIdRef = React.useRef<string | null | undefined>(undefined);
+
+
   React.useEffect(() => {
+    const currentLinkedRequisitionId = linkedRequisition?.id;
+
     if (linkedRequisition) {
+      // Only reset if the form is not already reflecting this specific requisition instance
+      // or if the linked requisition has substantively changed (e.g. items list)
+      // For simplicity, we'll reset if the ID passed is different from the one we last reset for.
+      if (currentFormRequisitionIdRef.current !== currentLinkedRequisitionId) {
         const reqItemsForForm = linkedRequisition.items.map(reqItem => {
-            const stockItem = getItemById(reqItem.itemId || ''); // Prioritize itemId
+            const stockItem = getItemById(reqItem.itemId || ''); 
             const availableStock = stockItem ? stockItem.quantity : 0;
-            // If quantityIssued was on reqItem (for partially issued), use that as a base
-            // Otherwise, start with requested quantity, capped by available stock.
             const initialQuantity = reqItem.quantityIssued ? 
-                                  Math.min(reqItem.quantityIssued, availableStock) :
-                                  Math.min(reqItem.quantityRequested, availableStock);
+                                  Math.min(reqItem.quantityIssued, availableStock) : // Use pre-issued if available
+                                  Math.min(reqItem.quantityRequested, availableStock); // Else requested, capped by stock
             return {
-                itemId: reqItem.itemId || '', // If no itemId, it means it was a new item on requisition
-                itemName: stockItem?.name || reqItem.itemName, // For display or if it was a new item
-                quantityIssued: Math.max(1, initialQuantity) // Ensure at least 1 if available
+                itemId: reqItem.itemId || '', 
+                itemName: stockItem?.name || reqItem.itemName, 
+                quantityIssued: Math.max(1, initialQuantity) 
             };
-        }).filter(item => item.itemId && getItemById(item.itemId)); // Only include items that exist in inventory
+        }).filter(item => item.itemId && getItemById(item.itemId)); 
 
         form.reset({
             recipientType: linkedRequisition.requestedBy.type,
@@ -79,17 +88,23 @@ export function FulfillmentForm({
             items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ itemId: "", quantityIssued: 1 }],
             requisitionId: linkedRequisition.id,
         });
+        currentFormRequisitionIdRef.current = currentLinkedRequisitionId;
+      }
     } else if (!isEditing) { 
-        form.reset({
-            recipientType: "",
-            recipientId: "",
-            notes: "",
-            items: [{ itemId: "", quantityIssued: 1 }],
-            requisitionId: undefined,
-        });
+        // If no linked requisition and not in a generic editing mode (which is not a feature here),
+        // and the form was previously reflecting a requisition, reset it for impromptu.
+        if (currentFormRequisitionIdRef.current !== null && currentFormRequisitionIdRef.current !== undefined) {
+            form.reset({
+                recipientType: "",
+                recipientId: "",
+                notes: "",
+                items: [{ itemId: "", quantityIssued: 1 }],
+                requisitionId: undefined,
+            });
+            currentFormRequisitionIdRef.current = null; 
+        }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedRequisition, isEditing, form.reset, getItemById]); // Added getItemById
+  }, [linkedRequisition, isEditing, form, getItemById]);
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -201,7 +216,7 @@ export function FulfillmentForm({
                         <Select 
                             onValueChange={itemField.onChange} 
                             value={itemField.value ?? ''} 
-                            disabled={!!linkedRequisition} // Disable if linked to a requisition, items are pre-filled
+                            disabled={!!linkedRequisition} 
                         >
                         <FormControl>
                             <SelectTrigger>
@@ -244,7 +259,7 @@ export function FulfillmentForm({
                     variant="ghost"
                     size="icon"
                     onClick={() => remove(index)}
-                    disabled={fields.length <= 1 || !!linkedRequisition} // Disable if linked and only one item (which would be from req)
+                    disabled={fields.length <= 1 || !!linkedRequisition} 
                     className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                     aria-label="Remove item"
                 >
@@ -253,7 +268,7 @@ export function FulfillmentForm({
                 </div>
             );
             })}
-            {!linkedRequisition && ( // Only allow adding more items if it's an impromptu fulfillment
+            {!linkedRequisition && ( 
                 <Button
                 type="button"
                 variant="outline"
