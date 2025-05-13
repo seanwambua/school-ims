@@ -117,7 +117,7 @@ export default function RequisitionsPage() {
                     requesterType: requisitionData.requestedBy.type,
                     requesterId: requisitionData.requestedBy.id,
                     reason: requisitionData.reason || "",
-                    items: requisitionData.items.map(item => ({
+                    items: requisitionData.items.map(item => ({ // Map stored items to form structure
                         itemId: item.itemId,
                         itemName: item.itemName,
                         itemDescription: item.itemDescription || "",
@@ -129,7 +129,7 @@ export default function RequisitionsPage() {
         } else if (!isEditRequisitionDialogOpen) {
              editRequisitionForm.reset(defaultRequisitionFormValues);
         }
-    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm]); // Removed editRequisitionForm.reset from deps
+    }, [editingRequisitionId, isEditRequisitionDialogOpen, getRequisitionById, editRequisitionForm]); 
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -198,22 +198,13 @@ export default function RequisitionsPage() {
             toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
             return;
         }
-
-        const requisitionItems: RequisitionItem[] = values.items.map(item => {
-            const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
-            return {
-                itemId: item.itemId,
-                itemName: invItem ? invItem.name : item.itemName,
-                itemDescription: item.itemDescription || (invItem ? invItem.description : undefined),
-                itemUnit: item.itemUnit || (invItem ? invItem.unit : undefined),
-                quantityRequested: item.quantityRequested,
-            };
-        });
-
+        
+        // The store's addRequisition function will handle item consolidation.
+        // Items are passed as they are from the form.
         try {
             const newReq = addRequisition({
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
-                items: requisitionItems,
+                items: values.items, // Pass items directly
                 reason: values.reason,
             });
             logAuditEvent('CREATE_REQUISITION', `Created requisition ${newReq.requisitionNumber}`, 'success', undefined, newReq.id, undefined, values);
@@ -221,7 +212,7 @@ export default function RequisitionsPage() {
             closeAddRequisitionDialog();
         } catch (error: any) {
             logAuditEvent('CREATE_REQUISITION_FAILURE', `Failed to submit requisition: ${error.message}`, 'failure', undefined, undefined, undefined, values);
-            toast({ title: "Error", description: "Failed to submit requisition. Please try again.", variant: "destructive" });
+            toast({ title: "Error", description: error.message || "Failed to submit requisition. Please try again.", variant: "destructive" });
         }
     };
 
@@ -268,31 +259,21 @@ export default function RequisitionsPage() {
             return;
         }
 
-        const requisitionItems: RequisitionItem[] = values.items.map(item => {
-            const invItem = item.itemId ? getInventoryItemById(item.itemId) : null;
-            return {
-                itemId: item.itemId,
-                itemName: invItem ? invItem.name : item.itemName,
-                itemDescription: item.itemDescription || (invItem ? invItem.description : undefined),
-                itemUnit: item.itemUnit || (invItem ? invItem.unit : undefined),
-                quantityRequested: item.quantityRequested,
-            };
-        });
-
+        // The store's updateRequisition function will handle item consolidation.
         try {
             updateRequisition({
                 id: editingRequisitionId,
                 requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
-                items: requisitionItems,
+                items: values.items, // Pass items directly
                 reason: values.reason,
-                status: 'Pending', // Editing resets status to Pending
+                status: 'Pending', // Editing resets status to Pending (store also enforces this)
             });
             logAuditEvent('UPDATE_REQUISITION', `Updated requisition ${requisitionToUpdate.requisitionNumber}`, 'success', undefined, editingRequisitionId, oldValues, values);
             toast({ title: "Requisition Updated", description: `Requisition ${requisitionToUpdate.requisitionNumber} has been updated and reset to Pending.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
              logAuditEvent('UPDATE_REQUISITION_FAILURE', `Failed to update requisition ${requisitionToUpdate.requisitionNumber}: ${error.message}`, 'failure', undefined, editingRequisitionId, oldValues, values);
-            toast({ title: "Error", description: "Failed to update requisition. Please try again.", variant: "destructive" });
+            toast({ title: "Error", description: error.message || "Failed to update requisition. Please try again.", variant: "destructive" });
         }
     };
 
@@ -325,7 +306,7 @@ export default function RequisitionsPage() {
     };
 
     const handleSelectAllRequisitions = (checked: boolean | 'indeterminate') => {
-        if (checked === true) { // Explicitly check for true
+        if (checked === true) { 
           setSelectedRequisitionIds(currentRequisitions.map(req => req.id));
         } else {
           setSelectedRequisitionIds([]);
@@ -659,7 +640,7 @@ export default function RequisitionsPage() {
                             ) : <p className="text-muted-foreground">No items requested.</p>}
                         </div>
                     ) : <p className="text-muted-foreground">Loading details...</p>}
-                    <DialogFooter>
+                    <DialogFooter className="pt-4">
                         <DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose>
                     </DialogFooter>
                 </DialogContent>
