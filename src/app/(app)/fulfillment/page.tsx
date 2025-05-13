@@ -115,6 +115,7 @@ export default function FulfillmentPage() {
     const linkedRequisitionForDialog = fulfillingRequisitionId ? getRequisitionById(fulfillingRequisitionId) : null;
 
     const filteredFulfillments = React.useMemo(() => {
+        if (!isClient) return [];
         return fulfillments.filter(fulfillment => {
             const matchesSearch = searchTermFulfillments === '' ||
                 fulfillment.itemName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
@@ -124,9 +125,10 @@ export default function FulfillmentPage() {
             const matchesType = typeFilterFulfillments === 'all' || fulfillment.type === typeFilterFulfillments;
             return matchesSearch && matchesType;
         }).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime());
-    }, [fulfillments, searchTermFulfillments, typeFilterFulfillments, getRequisitionById]);
+    }, [isClient, fulfillments, searchTermFulfillments, typeFilterFulfillments, getRequisitionById]);
 
     const actionableRequisitions = React.useMemo(() => {
+        if (!isClient) return [];
         return requisitions.filter(req => {
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'Partially Issued';
             const matchesSearch = searchTermRequisitions === '' ||
@@ -136,7 +138,7 @@ export default function FulfillmentPage() {
             const matchesStatus = statusFilterRequisitions === 'all' || req.status === statusFilterRequisitions;
             return isActionableStatus && matchesSearch && matchesStatus;
         }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime());
-    }, [requisitions, searchTermRequisitions, statusFilterRequisitions]);
+    }, [isClient, requisitions, searchTermRequisitions, statusFilterRequisitions]);
 
     const fulfillmentMetrics = React.useMemo(() => {
         if (!isClient) return { totalFulfillments: 0, requisitionFulfillments: 0, impromptuFulfillments: 0, totalQuantityIssued: 0, pendingApprovals: 0 };
@@ -184,8 +186,6 @@ export default function FulfillmentPage() {
                 formDefaults.recipientId = msKisigwa.id;
             }
         }
-        // For linked requisitions, FulfillmentForm's useEffect will populate based on linkedRequisition
-        // For impromptu, the defaults (possibly with Ms. Kisigwa) will be used.
         addFulfillmentForm.reset(formDefaults);
         openAddFulfillmentDialog(requisitionId);
     };
@@ -319,11 +319,13 @@ export default function FulfillmentPage() {
     };
 
     const executeBatchDeleteFulfillment = () => {
+        const fulfillmentsToDeleteDetails = selectedFulfillmentIds.map(id => fulfillments.find(f => f.id === id)).filter(Boolean) as Fulfillment[];
         deleteMultipleFulfillments(selectedFulfillmentIds);
-        logAuditEvent('BATCH_DELETE_FULFILLMENTS', `Deleted ${selectedFulfillmentIds.length} fulfillment records.`, 'success', undefined, selectedFulfillmentIds.join(', '));
+        logAuditEvent('BATCH_DELETE_FULFILLMENTS', `Deleted ${selectedFulfillmentIds.length} fulfillment records.`, 'success', undefined, undefined, fulfillmentsToDeleteDetails.map(f => ({ id: f.id, itemName: f.itemName, quantityIssued: f.quantityIssued })));
         toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
     };
+
     const handleSelectAllFulfillments = (checked: boolean | 'indeterminate') => {
       if (checked === true) setSelectedFulfillmentIds(currentFulfillmentRecords.map(f => f.id));
       else setSelectedFulfillmentIds([]);
@@ -332,9 +334,13 @@ export default function FulfillmentPage() {
     const handleOpenViewFulfillmentDialog = (fulfillmentId: string) => { const fulfillment = fulfillments.find(f => f.id === fulfillmentId); if(fulfillment){ setViewingFulfillment(fulfillment); setIsViewFulfillmentDialogOpen(true); }};
 
     const isSelectAllFulfillmentsIndeterminate = selectedFulfillmentIds.length > 0 && selectedFulfillmentIds.length < currentFulfillmentRecords.length;
-    const isSelectAllFulfillmentsChecked = selectedFulfillmentIds.length === currentFulfillmentRecords.length && currentFulfillmentRecords.length > 0;
+    const isSelectAllFulfillmentsChecked = currentFulfillmentRecords.length > 0 && selectedFulfillmentIds.length === currentFulfillmentRecords.length;
+    
     let selectAllFulfillmentsCheckedState: boolean | 'indeterminate' = false;
-    if (isClient){ if (isSelectAllFulfillmentsIndeterminate) selectAllFulfillmentsCheckedState = 'indeterminate'; else if (isSelectAllFulfillmentsChecked) selectAllFulfillmentsCheckedState = true; }
+    if (isClient){ 
+        if (isSelectAllFulfillmentsIndeterminate) selectAllFulfillmentsCheckedState = 'indeterminate'; 
+        else if (isSelectAllFulfillmentsChecked) selectAllFulfillmentsCheckedState = true; 
+    }
 
     return (
         <div className="flex flex-col gap-6 md:gap-8 w-full">
@@ -443,8 +449,8 @@ export default function FulfillmentPage() {
                                 <TableHead>Req No</TableHead><TableHead>Date</TableHead><TableHead>Requested By</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
-                                {!isClient && actionableRequisitions.length === 0 && requisitions.length > 0 ? (
-                                    Array(3).fill(null).map((_, index) => (
+                                {!isClient ? (
+                                    Array(REQUISITIONS_PER_PAGE).fill(null).map((_, index) => (
                                         <TableRow key={`skeleton-action-req-${index}`}>
                                             <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell>
                                             <TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell>
@@ -519,14 +525,14 @@ export default function FulfillmentPage() {
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader><TableRow>
-                                <TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead>
+                                <TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead>
                                 <TableHead className="w-[50px]">No.</TableHead>
                                 <TableHead>Date</TableHead><TableHead>Item Name</TableHead><TableHead className="text-right">Qty</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                             </TableRow></TableHeader>
                             <TableBody>
-                                {!isClient && fulfillments.length > 0 && currentFulfillmentRecords.length === 0 ? ( Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="text-right"><Skeleton className="h-5 w-10 rounded ml-auto" /></TableCell> <TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
-                                ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}>
-                                    <TableCell padding="checkbox"><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.itemName}`}/></TableCell>
+                                {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}> <TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell> <TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell> <TableCell className="text-right"><Skeleton className="h-5 w-10 rounded ml-auto" /></TableCell> <TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell> <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell> <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell> <TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell> <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell> </TableRow> ))
+                                ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}>
+                                    <TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.itemName}`}/></TableCell>
                                     <TableCell>{fulfillmentStartIndex + index + 1}</TableCell>
                                     <TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium">{fulfillment.itemName}</TableCell><TableCell className="text-right">{fulfillment.quantityIssued}</TableCell><TableCell>{fulfillment.issuedTo.name} ({fulfillment.issuedTo.type})</TableCell>
                                     <TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell>
@@ -537,8 +543,15 @@ export default function FulfillmentPage() {
                             </TableBody>
                         </Table>
                     </div>
-                    {isClient ? (totalFulfillmentPages > 1 && ( <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> <div className="flex space-x-2"> <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> </div> </div> ))
-                    : ( totalFulfillmentPages > 1 && <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]"> <Skeleton className="h-5 w-20 rounded-md" /> <div className="flex space-x-2"> <Skeleton className="h-9 w-[90px] rounded-md" /> <Skeleton className="h-9 w-[70px] rounded-md" /> </div> </div> )}
+                    {isClient && totalFulfillmentPages > 1 && ( 
+                        <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> 
+                            <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> 
+                            <div className="flex space-x-2"> 
+                                <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> 
+                                <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
+                            </div> 
+                        </div> 
+                    )}
                 </CardContent>
             </Card>
 
@@ -660,3 +673,4 @@ export default function FulfillmentPage() {
         </div>
     );
 }
+
