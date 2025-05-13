@@ -218,17 +218,35 @@ body {
   .printable-slip-dialog-content .print-item-card { 
     padding: 0.25cm !important;
   }
-
-  .po-print-dialog .print-content .table {
+  
+  /* General Table Print Styles */
+  .printable-slip-dialog-content table,
+  .po-print-dialog .print-content table {
     width: 100% !important;
-    border-collapse: collapse;
+    border-collapse: collapse !important;
+    margin-bottom: 0.5cm;
   }
-  .po-print-dialog .print-content .table th,
-  .po-print-dialog .print-content .table td {
+  .printable-slip-dialog-content th,
+  .printable-slip-dialog-content td,
+  .po-print-dialog .print-content th,
+  .po-print-dialog .print-content td {
     border: 1px solid #ddd !important; 
     padding: 0.15cm !important;
     text-align: left;
+    font-size: 9pt !important; /* Ensure consistent font size */
+    color: black !important;
+    background-color: white !important;
   }
+  .printable-slip-dialog-content th,
+  .po-print-dialog .print-content th {
+    font-weight: bold;
+    background-color: #f2f2f2 !important; /* Light grey for header cells */
+  }
+  .printable-slip-dialog-content tr,
+  .po-print-dialog .print-content tr {
+    break-inside: avoid; /* Try to prevent rows from breaking across pages */
+  }
+
 
   .po-print-dialog .print-content .badge,
   .printable-slip-dialog-content .badge.print-badge-outline { 
@@ -318,3 +336,4 @@ body {
       background-color: white !important; 
    }
 }
+

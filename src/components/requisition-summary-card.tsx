@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -37,6 +38,14 @@ import {
 } from '@/components/ui/dialog';
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { cn } from '@/lib/utils';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface RequisitionSummaryCardProps {
   actionableRequisitions: Requisition[];
@@ -62,7 +71,7 @@ export function RequisitionSummaryCard({
 
   React.useEffect(() => {
     setIsClient(true);
-    if (isDialogOpen) { // Set current date only when dialog is opened
+    if (isDialogOpen) { 
       setCurrentDateTime(new Date());
     }
   }, [isDialogOpen]);
@@ -100,7 +109,7 @@ export function RequisitionSummaryCard({
             itemUnit: inventoryItem.unit,
             totalRequested: reqItem.quantityRequested,
             currentStock: inventoryItem.quantity,
-            reorderPoint: inventoryItem.reorderPoint || 0, // Ensure reorderPoint is a number
+            reorderPoint: inventoryItem.reorderPoint || 0, 
           });
         }
       });
@@ -261,9 +270,9 @@ export function RequisitionSummaryCard({
                 View Summary Slip
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-md md:max-w-lg lg:max-w-xl printable-slip-dialog-content">
+            <DialogContent className="sm:max-w-2xl md:max-w-3xl lg:max-w-4xl printable-slip-dialog-content">
               <DialogHeader className="print-no-border">
-                <DialogTitle>Requisition Item Summary</DialogTitle>
+                <DialogTitle>Requisition Item Summary Slip</DialogTitle>
                 {currentDateTime && (
                   <DialogDescription>
                     Generated on{' '}
@@ -276,39 +285,32 @@ export function RequisitionSummaryCard({
               </DialogHeader>
               <ScrollArea className="max-h-[60vh] md:max-h-[70vh]">
                 <div className="p-1 md:p-2" id="requisition-summary-slip-content">
-                  <div className="space-y-3">
-                    {summaryItems.map((item) => (
-                      <div
-                        key={item.itemId}
-                        className="p-3 border rounded-md bg-card dark:bg-muted/30 break-inside-avoid print-item-card"
-                      >
-                        <div className="flex justify-between items-start mb-1">
-                          <div className="flex-grow">
-                            <p className="font-semibold text-base">
-                              {item.itemName}{' '}
-                              {item.itemUnit && (
-                                <span className="text-xs text-muted-foreground">
-                                  ({item.itemUnit})
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              Total Requested: {item.totalRequested}
-                            </p>
-                          </div>
-                          <div className="text-right shrink-0 ml-2">
-                            {getStockStatusBadge(item)}
-                          </div>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                          <p className="text-muted-foreground">
-                            FCFS Fulfillable: {item.fulfillableBySystemFCFS}
-                          </p>
-                          {getFulfillableStatusBadge(item)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Item Name</TableHead>
+                        <TableHead className="text-center">Unit</TableHead>
+                        <TableHead className="text-center">Total Requested</TableHead>
+                        <TableHead className="text-center">Current Stock</TableHead>
+                        <TableHead className="text-center">Stock Status</TableHead>
+                        <TableHead className="text-center">FCFS Fulfillable</TableHead>
+                        <TableHead className="text-center">Fulfillment Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {summaryItems.map((item) => (
+                        <TableRow key={item.itemId} className="break-inside-avoid print-item-card">
+                          <TableCell className="font-medium">{item.itemName}</TableCell>
+                          <TableCell className="text-center">{item.itemUnit || '-'}</TableCell>
+                          <TableCell className="text-center">{item.totalRequested}</TableCell>
+                          <TableCell className="text-center">{item.currentStock}</TableCell>
+                          <TableCell className="text-center">{getStockStatusBadge(item)}</TableCell>
+                          <TableCell className="text-center">{item.fulfillableBySystemFCFS}</TableCell>
+                          <TableCell className="text-center">{getFulfillableStatusBadge(item)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               </ScrollArea>
               <DialogFooter className="pt-4 flex justify-end print-hide">
@@ -336,3 +338,4 @@ export function RequisitionSummaryCard({
     </Card>
   );
 }
+
