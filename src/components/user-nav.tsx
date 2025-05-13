@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from 'next/link';
@@ -13,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LogOut, UserCog, CloudCog, History, CheckCircle, AlertCircle, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
@@ -36,12 +37,21 @@ type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'prompting';
 export function UserNav() {
   const user = getUser();
   const { toast } = useToast();
-  const [isClient, setIsClient(true);
+  const [isClient, setIsClient] = React.useState(false);
+  const [syncStatus, setSyncStatus] = React.useState<SyncStatus>('idle');
+  const [isSyncConfirmationOpen, setIsSyncConfirmationOpen] = React.useState(false);
+  const [localChangesToPush, setLocalChangesToPush] = React.useState<LocalChange[]>([]);
+  const [cloudChangesToApply, setCloudChangesToApply] = React.useState<CloudChange[]>([]);
+
+
+  React.useEffect(() => {
+    setIsClient(true);
   }, []);
 
   const handleSignOut = () => {
     logAuditEvent('LOGOUT', 'User logged out successfully.', 'success', user.name);
     toast({ title: "Logged Out", description: "You have been successfully logged out." });
+    // Add actual sign-out logic here (e.g., clearing session, redirecting)
   };
 
   const performSyncOperations = async () => {
@@ -128,19 +138,19 @@ export function UserNav() {
 
 
   const getSyncIcon = () => {
-    if (!isClient) return ;
+    if (!isClient) return <CloudCog className="mr-2 h-4 w-4" />; // Default icon for SSR
     switch (syncStatus) {
       case 'syncing':
-        return ;
+        return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
       case 'synced':
-        return ;
+        return <CheckCircle className="mr-2 h-4 w-4 text-green-500" />;
       case 'error':
-        return ;
+        return <AlertCircle className="mr-2 h-4 w-4 text-destructive" />;
       case 'prompting':
-        return ;
+        return <CloudCog className="mr-2 h-4 w-4 text-yellow-500" />; // Indicate action needed
       case 'idle':
       default:
-        return ;
+        return <CloudCog className="mr-2 h-4 w-4" />;
     }
   };
 
@@ -163,95 +173,56 @@ export function UserNav() {
 
   return (
     <>
-      
-        
-          
-            
-              
-                
-                  
-                    
-                      {user.name.charAt(0).toUpperCase()}
-                    
-                  
-                
-              
-            
-          
-          
-            
-              
-                
-                  
-                    {user.name}
-                    
-                      {user.email}
-                    
-                  
-                
-              
-              
-                
-                  
-                     
-                        
-                          {item.icon && }
-                          
-                            {item.title}
-                          
-                        
-                      
-                    
-                  
-                
-                
-                   
-                      
-                        
-                          
-                          
-                            {item.title}
-                          
-                        
-                      
-                    
-                  
-                
-                
-                   
-                      
-                        {getSyncIcon()}
-                        
-                          {getSyncText()}
-                        
-                      
-                    
-                  
-                
-              
-            
-          
-        
-        
-          
-            
-              Are you sure you want to sync?
-            
-            
-              
-                Push {localChangesToPush.length} local changes to the cloud.
-              
-              
-                Pull {cloudChangesToApply.length} cloud changes to local stores.
-              
-            
-            
-              Cancel
-              Confirm Sync
-            
-          
-        
-      
-    
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={user.avatar} alt={user.name} data-ai-hint="user avatar" />
+              <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
+            </Avatar>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-56" align="end" forceMount>
+          <DropdownMenuLabel className="font-normal">
+            <div className="flex flex-col space-y-1">
+              <p className="text-sm font-medium leading-none">{user.name}</p>
+              <p className="text-xs leading-none text-muted-foreground">
+                {user.email}
+              </p>
+            </div>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+             {siteConfig.userNav.filter(item => item.action !== 'sync' && item.action !== 'logout').map((item) => (
+                item.href && (
+                  <DropdownMenuItem key={item.title} asChild>
+                    <Link href={item.href}>
+                      {item.icon && <item.icon className="mr-2 h-4 w-4" />}
+                      <span>{item.title}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                )
+            ))}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+           <DropdownMenuItem onSelect={handleDataSync} disabled={syncStatus === 'syncing'}>
+            {getSyncIcon()}
+            <span>{getSyncText()}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={handleSignOut}>
+            <LogOut className="mr-2 h-4 w-4" />
+            <span>Log out</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <SyncConfirmationDialog
+        isOpen={isSyncConfirmationOpen}
+        onOpenChange={setIsSyncConfirmationOpen}
+        onConfirm={performSyncOperations}
+        localChangesCount={localChangesToPush.length}
+        cloudChangesCount={cloudChangesToApply.length}
+      />
+    </>
   );
 }
+
