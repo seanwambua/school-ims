@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -56,12 +57,13 @@ import { fulfillmentFormSchema, type FulfillmentFormValues } from '@/lib/schemas
 import { FulfillmentForm } from '@/components/fulfillment-form';
 import Link from 'next/link';
 import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
+import { useRouter as useNextRouter } from 'next/navigation';
 
 
 const FULFILLMENTS_PER_PAGE = 10;
 const REQUISITIONS_PER_PAGE = 5;
 
-const defaultFulfillmentFormValues: FulfillmentFormValues = {
+const baseDefaultFulfillmentFormValues: FulfillmentFormValues = {
   recipientType: "", recipientId: "", notes: "", items: [{ itemId: "", itemName: "", quantityIssued: 1 }], requisitionId: undefined,
 };
 
@@ -70,6 +72,7 @@ export default function FulfillmentPage() {
     const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
     const { requisitions, getRequisitionById, updateRequisitionStatus, deleteRequisition } = useRequisitionStore();
+    const router = useNextRouter();
     const {
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
         isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog
@@ -101,7 +104,7 @@ export default function FulfillmentPage() {
 
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
         resolver: zodResolver(fulfillmentFormSchema),
-        defaultValues: defaultFulfillmentFormValues,
+        defaultValues: baseDefaultFulfillmentFormValues,
     });
 
     React.useEffect(() => {
@@ -172,8 +175,19 @@ export default function FulfillmentPage() {
     const handleSearchRequisitionsChange = (event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermRequisitions(event.target.value); setCurrentRequisitionPage(1); };
     const handleStatusRequisitionsChange = (value: string) => { setStatusFilterRequisitions(value as RequisitionStatus | 'all'); setCurrentRequisitionPage(1); };
 
-    const handleOpenDialogAndSetReqId = (requisitionId?: string) => {        
-        openAddFulfillmentDialog(requisitionId); // This sets UIDialogStore state which triggers re-render and dialog opening
+    const handleOpenDialogAndSetReqId = (requisitionId?: string) => {
+        let formDefaults = { ...baseDefaultFulfillmentFormValues };
+        if (!requisitionId) { // Impromptu fulfillment
+            const msKisigwa = staffMembers.find(s => s.name.toLowerCase().includes('kisigwa'));
+            if (msKisigwa) {
+                formDefaults.recipientType = 'Staff';
+                formDefaults.recipientId = msKisigwa.id;
+            }
+        }
+        // For linked requisitions, FulfillmentForm's useEffect will populate based on linkedRequisition
+        // For impromptu, the defaults (possibly with Ms. Kisigwa) will be used.
+        addFulfillmentForm.reset(formDefaults);
+        openAddFulfillmentDialog(requisitionId);
     };
 
     const handleApproveRequisition = (reqId: string) => {
@@ -208,7 +222,7 @@ export default function FulfillmentPage() {
         switch (status) {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline';
-            case 'Issued': return 'success'; 
+            case 'Issued': return 'success';
             case 'Partially Issued': return 'default';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
@@ -272,22 +286,12 @@ export default function FulfillmentPage() {
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    const newlyFulfilledMap = new Map<string, number>();
-                    itemsToProcess.forEach(item => {
-                        newlyFulfilledMap.set(item.itemId, (newlyFulfilledMap.get(item.itemId) || 0) + item.quantityIssued);
-                    });
-
                     const previousFulfillmentsForThisReq = fulfillments.filter(f => f.requisitionId === values.requisitionId);
 
                     const isFullyIssued = requisition.items.every(reqItem => {
-                        const totalPreviouslyIssued = previousFulfillmentsForThisReq
-                            .filter(f => f.itemId === reqItem.itemId)
-                            .reduce((sum, f) => sum + f.quantityIssued, 0);
-                        const currentlyBeingIssued = newlyFulfilledMap.get(reqItem.itemId) || 0; // This might be inaccurate if store update is async
-                        // A better way is to check new fulfillment items against req items directly.
                         const totalIssuedIncludingCurrent = (previousFulfillmentsForThisReq
                             .filter(f => f.itemId === reqItem.itemId)
-                            .reduce((sum, f) => sum + f.quantityIssued, 0)) 
+                            .reduce((sum, f) => sum + f.quantityIssued, 0))
                             + (itemsToProcess.find(item => item.itemId === reqItem.itemId)?.quantityIssued || 0);
 
                         return totalIssuedIncludingCurrent >= reqItem.quantityRequested;
@@ -320,7 +324,7 @@ export default function FulfillmentPage() {
         toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
     };
-    const handleSelectAllFulfillments = (checked: boolean | 'indeterminate') => { 
+    const handleSelectAllFulfillments = (checked: boolean | 'indeterminate') => {
       if (checked === true) setSelectedFulfillmentIds(currentFulfillmentRecords.map(f => f.id));
       else setSelectedFulfillmentIds([]);
     };
@@ -538,10 +542,10 @@ export default function FulfillmentPage() {
                 </CardContent>
             </Card>
 
-            <Dialog open={isAddFulfillmentDialogOpen} onOpenChange={(isOpen) => { 
-                if (!isOpen) { 
-                    closeAddFulfillmentDialog(); 
-                    addFulfillmentForm.reset(defaultFulfillmentFormValues); // Reset form when dialog is closed
+            <Dialog open={isAddFulfillmentDialogOpen} onOpenChange={(isOpen) => {
+                if (!isOpen) {
+                    closeAddFulfillmentDialog();
+                    addFulfillmentForm.reset(baseDefaultFulfillmentFormValues);
                 }
             }}>
                 <DialogContent className="sm:max-w-2xl">
@@ -552,7 +556,7 @@ export default function FulfillmentPage() {
                     <Form {...addFulfillmentForm}>
                         <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
                             <FulfillmentForm
-                                key={fulfillingRequisitionId || 'impromptu-fulfillment'} 
+                                key={fulfillingRequisitionId || 'impromptu-fulfillment'}
                                 form={addFulfillmentForm}
                                 staffMembers={staffMembers}
                                 grades={grades}
@@ -656,4 +660,3 @@ export default function FulfillmentPage() {
         </div>
     );
 }
-
