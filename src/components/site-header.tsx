@@ -86,7 +86,7 @@ export function SiteHeader() {
         </div>
 
         {/* Desktop Navigation - hidden on smaller screens (up to lg) */}
-        <nav className="hidden lg:flex items-center gap-1 flex-grow justify-center mx-4">
+        <nav className="hidden lg:flex items-center gap-2 flex-grow justify-center mx-4"> {/* Increased gap from 1 to 2 */}
           {siteConfig.mainNav.map((item) =>
             item.href ? (
               <Button
@@ -114,4 +114,3 @@ export function SiteHeader() {
     </header>
   );
 }
-
