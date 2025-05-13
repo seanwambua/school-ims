@@ -1,8 +1,8 @@
+
 'use server';
 
-import clientPromise from '@/lib/mongodb';
+import clientPromise, { dbName } from '@/lib/mongodb'; // Import dbName
 import type { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types';
-import { generateId } from '@/lib/utils';
 import { ObjectId } from 'mongodb';
 
 
@@ -38,14 +38,14 @@ export async function addAuditLogEntryAction(
 ): Promise<AuditLogEntry> {
   try {
     const client = await clientPromise;
-    const db = client.db(); // Use default DB from MONGODB_URI or specify one e.g., client.db("schoolflow")
+    const db = client.db(dbName); // Use imported dbName
     const collection = db.collection<Omit<AuditLogEntryFromDB, '_id'>>('audit_logs');
 
     const newEntry = {
       ...entryData,
-      timestamp: entryData.timestampValue, // Already a Date object
+      timestamp: entryData.timestampValue, 
     };
-    // remove timestampValue as it's not part of the schema to be inserted
+    
     delete (newEntry as any).timestampValue;
 
 
@@ -53,7 +53,7 @@ export async function addAuditLogEntryAction(
     
     return {
       ...newEntry,
-      id: result.insertedId.toHexString(), // Convert ObjectId to string for frontend
+      id: result.insertedId.toHexString(), 
     };
   } catch (error) {
     console.error('Error adding audit log entry to MongoDB:', error);
@@ -67,7 +67,7 @@ export async function getAuditLogEntriesAction(
   const { page = 1, limit = 50, filters = {}, sort = { field: 'timestamp', direction: 'desc' } } = params;
   try {
     const client = await clientPromise;
-    const db = client.db();
+    const db = client.db(dbName); // Use imported dbName
     const collection = db.collection<AuditLogEntryFromDB>('audit_logs');
 
     const query: any = {};
@@ -98,7 +98,7 @@ export async function getAuditLogEntriesAction(
     const logs = logsFromDb.map(log => ({
       ...log,
       id: log._id.toHexString(),
-      timestamp: log.timestamp, // Already a Date object
+      timestamp: log.timestamp, 
     }));
 
     return { logs, totalCount };
@@ -107,3 +107,4 @@ export async function getAuditLogEntriesAction(
     throw new Error('Failed to fetch audit log entries.');
   }
 }
+

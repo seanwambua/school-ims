@@ -19,12 +19,15 @@ interface InventoryState {
   deleteItem: (itemId: string) => void;
   deleteMultipleItems: (itemIds: string[]) => void;
   addLocation: (locationData: LocationFormValues) => StorageLocation | null;
-  updateLocation: (locationId: string, locationData: LocationFormValues) => void;
+  updateLocation: (locationId: string, locationData: Partial<Omit<LocationFormValues, 'id'>>) => void; // Allow partial updates
   deleteLocation: (locationId: string) => void;
   deleteMultipleLocations: (locationIds: string[]) => void;
   getItemById: (itemId: string) => Item | undefined;
   getLocationById: (locationId: string) => StorageLocation | undefined;
   getLowStockItems: () => Item[];
+  // For sync
+  setItems: (items: Item[]) => void;
+  setLocations: (locations: StorageLocation[]) => void;
 }
 
 export const useInventoryStore = create(
@@ -37,7 +40,7 @@ export const useInventoryStore = create(
         const newItem: Item = {
           ...itemData,
           id: generateId('item'),
-          lastUpdated: new Date(),
+          lastUpdated: new Date(), // Set lastUpdated on creation
         };
         set((state) => ({ items: [newItem, ...state.items].sort((a, b) => a.name.localeCompare(b.name)) }));
         return newItem;
@@ -46,7 +49,7 @@ export const useInventoryStore = create(
       updateItem: (itemId, itemData) => {
         set((state) => ({
           items: state.items.map((item) =>
-            item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item
+            item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item // Update lastUpdated
           ).sort((a, b) => a.name.localeCompare(b.name)),
         }));
       },
@@ -55,8 +58,7 @@ export const useInventoryStore = create(
         set((state) => ({
           items: state.items.map((item) => {
             if (itemIds.includes(item.id)) {
-              // Create a new object for the updated item to ensure immutability
-              const updatedItem = { ...item, ...updates, lastUpdated: new Date() };
+              const updatedItem = { ...item, ...updates, lastUpdated: new Date() }; // Update lastUpdated
               return updatedItem;
             }
             return item;
@@ -93,6 +95,7 @@ export const useInventoryStore = create(
           ...locationData,
           name: trimmedName,
           id: generateId('loc'),
+          lastUpdated: new Date(), // Set lastUpdated on creation
         };
         set((state) => ({ locations: [...state.locations, newLocation].sort((a, b) => a.name.localeCompare(b.name)) }));
         return newLocation;
@@ -101,7 +104,7 @@ export const useInventoryStore = create(
       updateLocation: (locationId, locationData) => {
         set((state) => ({
           locations: state.locations.map((loc) =>
-            loc.id === locationId ? { ...loc, ...locationData } : loc
+            loc.id === locationId ? { ...loc, ...locationData, lastUpdated: new Date() } : loc // Update lastUpdated
           ).sort((a, b) => a.name.localeCompare(b.name)),
         }));
       },
@@ -127,7 +130,10 @@ export const useInventoryStore = create(
       },
       getLowStockItems: () => {
         return get().items.filter(item => item.quantity <= item.reorderPoint);
-      }
+      },
+      // For sync
+      setItems: (items) => set({ items: items.sort((a,b) => a.name.localeCompare(b.name)) }),
+      setLocations: (locations) => set({ locations: locations.sort((a,b) => a.name.localeCompare(b.name)) }),
     }),
     {
       name: 'inventory-storage',
@@ -141,12 +147,16 @@ export const useInventoryStore = create(
               ...item,
               lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : item.lastUpdated,
             })),
+            locations: data.state.locations.map(loc => ({
+              ...loc,
+              lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : loc.lastUpdated,
+            })),
           },
         });
       },
       deserialize: (str) => {
         const data = JSON.parse(str);
-        const state = data.state || {}; // Ensure state exists
+        const state = data.state || {}; 
         return {
           ...data,
           state: {
@@ -155,7 +165,10 @@ export const useInventoryStore = create(
               ...item,
               lastUpdated: new Date(item.lastUpdated),
             })) : initialMockItems,
-            locations: Array.isArray(state.locations) ? state.locations.filter((loc: StorageLocation) => loc && typeof loc.id === 'string' && loc.id.trim() !== "" && typeof loc.name === 'string' && loc.name.trim() !== "").sort((a: StorageLocation, b: StorageLocation) => a.name.localeCompare(b.name)) : initialMockStorageLocations,
+            locations: Array.isArray(state.locations) ? state.locations.filter((loc: StorageLocation) => loc && typeof loc.id === 'string' && loc.id.trim() !== "" && typeof loc.name === 'string' && loc.name.trim() !== "").map((loc: StorageLocation & { lastUpdated: string | Date }) => ({
+                ...loc,
+                lastUpdated: new Date(loc.lastUpdated)
+            })).sort((a: StorageLocation, b: StorageLocation) => a.name.localeCompare(b.name)) : initialMockStorageLocations,
           },
         };
       },

@@ -1,51 +1,49 @@
+
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
 import { generateId } from '@/lib/utils';
-import { useInventoryStore } from './inventory-store'; // Import for potential item detail enrichment
+import { useInventoryStore } from './inventory-store'; 
 
 const initialMockRequisitions: Requisition[] = [];
 
 
 interface RequisitionState {
   requisitions: Requisition[];
-  addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status' | 'isAmended'>) => Requisition;
+  addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status' | 'isAmended' | 'lastUpdated'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
-  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber' | 'isAmended'> & { id: string }) => void; 
+  updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber' | 'isAmended' | 'lastUpdated'> & { id: string }) => void; 
   deleteRequisition: (requisitionId: string) => void;
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
   getPendingRequisitionsCount: () => number;
+  // For sync
+  setRequisitions: (requisitions: Requisition[]) => void;
 }
 
 const consolidateRequisitionItems = (items: RequisitionItem[]): RequisitionItem[] => {
   const itemMap = new Map<string, RequisitionItem>();
 
   for (const item of items) {
-    // Prefer itemId for existing inventory items, otherwise use normalized itemName for new requests.
     const key = item.itemId 
                 ? `id-${item.itemId}` 
                 : `name-${(item.itemName || '').toLowerCase().trim()}`;
 
-    if (!item.itemName && !item.itemId) continue; // Skip items with no identifier
+    if (!item.itemName && !item.itemId) continue; 
 
     if (itemMap.has(key)) {
       const existingItem = itemMap.get(key)!;
       existingItem.quantityRequested += item.quantityRequested;
       
-      // If merging a "new item request" with an "existing inventory item" entry for the same conceptual item,
-      // prioritize details from the entry that has an itemId (if available).
       if (!existingItem.itemId && item.itemId) {
         existingItem.itemId = item.itemId;
-        // Update details if the linked item provides them and current ones are generic
         const invItem = useInventoryStore.getState().getItemById(item.itemId);
         if (invItem) {
-            existingItem.itemName = invItem.name; // Always update to the canonical name from inventory
+            existingItem.itemName = invItem.name; 
             existingItem.itemDescription = item.itemDescription || invItem.description || existingItem.itemDescription;
             existingItem.itemUnit = item.itemUnit || invItem.unit || existingItem.itemUnit;
         }
       } else if (existingItem.itemId && item.itemId && existingItem.itemId === item.itemId) {
-        // If both have itemId and they are the same, ensure canonical details are used.
         const invItem = useInventoryStore.getState().getItemById(item.itemId);
          if (invItem) {
             existingItem.itemName = invItem.name;
@@ -53,17 +51,12 @@ const consolidateRequisitionItems = (items: RequisitionItem[]): RequisitionItem[
             existingItem.itemUnit = item.itemUnit || invItem.unit || existingItem.itemUnit;
         }
       }
-      // For new item requests (no itemId), if descriptions or units differ, the first one encountered is kept.
-      // Or, implement more sophisticated merging logic if needed (e.g., concatenate descriptions).
     } else {
-      // For new item requests, ensure itemName is not empty
       if (!item.itemId && (!item.itemName || item.itemName.trim() === "")) {
-        // This case should ideally be caught by form validation, but as a safeguard:
         console.warn("Skipping item with empty name during consolidation.");
         continue;
       }
 
-      // Try to resolve new item requests by name against inventory if no itemId is provided yet
       let resolvedItemId = item.itemId;
       let resolvedItemName = item.itemName;
       let resolvedDescription = item.itemDescription;
@@ -75,7 +68,7 @@ const consolidateRequisitionItems = (items: RequisitionItem[]): RequisitionItem[
         );
         if (invItemByName) {
           resolvedItemId = invItemByName.id;
-          resolvedItemName = invItemByName.name; // Use canonical name
+          resolvedItemName = invItemByName.name; 
           resolvedDescription = item.itemDescription || invItemByName.description;
           resolvedUnit = item.itemUnit || invItemByName.unit;
         }
@@ -87,7 +80,7 @@ const consolidateRequisitionItems = (items: RequisitionItem[]): RequisitionItem[
         itemDescription: resolvedDescription,
         itemUnit: resolvedUnit,
         quantityRequested: item.quantityRequested,
-        quantityIssued: 0, // New/consolidated items start with 0 issued in the context of submission/edit
+        quantityIssued: 0, 
       });
     }
   }
@@ -114,6 +107,7 @@ export const useRequisitionStore = create(
           status: 'Pending',
           items: consolidatedItems,
           isAmended: false,
+          lastUpdated: new Date(), // Set lastUpdated on creation
         };
         set((state) => ({ requisitions: [newRequisition, ...state.requisitions].sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }));
         return newRequisition;
@@ -134,12 +128,13 @@ export const useRequisitionStore = create(
           ...reqToUpdate, 
           ...updatedRequisitionData, 
           items: consolidatedItems,
-          status: 'Pending', // Editing resets status to Pending
-          dateRequested: new Date(reqToUpdate.dateRequested), // Keep original request date
-          dateApproved: undefined, // Clear approval details
+          status: 'Pending', 
+          dateRequested: new Date(reqToUpdate.dateRequested), 
+          dateApproved: undefined, 
           approvedBy: undefined,
-          dateIssued: undefined,   // Clear issue details
-          isAmended: reqToUpdate.isAmended || wasApproved, // Mark as amended if it was approved, or retain existing amended status
+          dateIssued: undefined,   
+          isAmended: reqToUpdate.isAmended || wasApproved, 
+          lastUpdated: new Date(), // Update lastUpdated
         };
 
         set((state) => ({
@@ -153,7 +148,7 @@ export const useRequisitionStore = create(
         set((state) => ({
           requisitions: state.requisitions.map((req) => {
             if (req.id === requisitionId) {
-              const updatedReq = { ...req, status };
+              const updatedReq = { ...req, status, lastUpdated: new Date() }; // Update lastUpdated
               if (status === 'Approved' && !req.dateApproved) {
                 updatedReq.dateApproved = new Date();
                 if (adminId) updatedReq.approvedBy = adminId;
@@ -164,7 +159,6 @@ export const useRequisitionStore = create(
                 updatedReq.dateIssued = new Date();
               }
               if (status === 'Rejected' || status === 'Pending') { 
-                // Don't clear approval details if it was already approved and is just being reset to pending by an amendment
                 if (!updatedReq.isAmended) {
                     updatedReq.dateApproved = undefined;
                     updatedReq.approvedBy = undefined;
@@ -195,7 +189,9 @@ export const useRequisitionStore = create(
       },
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
-      }
+      },
+      // For sync
+      setRequisitions: (requisitions) => set({ requisitions: requisitions.sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }),
     }),
     {
       name: 'requisition-storage',
@@ -210,6 +206,7 @@ export const useRequisitionStore = create(
               dateRequested: req.dateRequested instanceof Date ? req.dateRequested.toISOString() : req.dateRequested,
               dateApproved: req.dateApproved instanceof Date ? req.dateApproved.toISOString() : req.dateApproved,
               dateIssued: req.dateIssued instanceof Date ? req.dateIssued.toISOString() : req.dateIssued,
+              lastUpdated: req.lastUpdated instanceof Date ? req.lastUpdated.toISOString() : req.lastUpdated,
             })),
           },
         });
@@ -221,11 +218,12 @@ export const useRequisitionStore = create(
           ...data,
           state: {
             ...state,
-            requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: Requisition & { dateRequested: string | Date, dateApproved?: string | Date, dateIssued?: string | Date }) => ({
+            requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: Requisition & { dateRequested: string | Date, dateApproved?: string | Date, dateIssued?: string | Date, lastUpdated: string | Date }) => ({
               ...req,
               dateRequested: new Date(req.dateRequested),
               dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
               dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
+              lastUpdated: new Date(req.lastUpdated),
             })) : initialMockRequisitions,
           },
         };

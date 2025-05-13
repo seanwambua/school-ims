@@ -1,8 +1,7 @@
 import type { ObjectId } from 'mongodb';
 
 export interface Item {
-  id: string; // Application-level ID
-  // _id?: ObjectId | string; // MongoDB ObjectId, optional on client/creation
+  id: string; 
   name: string;
   description?: string; 
   category: string; 
@@ -11,17 +10,17 @@ export interface Item {
   reorderPoint: number;
   supplier?: string; 
   location?: string; 
-  lastUpdated: Date;
+  lastUpdated: Date; // Ensure this is always present and a Date
 }
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
 
 
 export interface StorageLocation {
-    id: string; // Application-level ID
-    // _id?: ObjectId | string;
+    id: string; 
     name: string;
     description?: string;
+    lastUpdated: Date; // Added for sync
 }
 
 
@@ -37,8 +36,7 @@ export interface RequisitionItem {
 }
 
 export interface Requisition {
-  id: string; // Application-level ID
-  // _id?: ObjectId | string;
+  id: string; 
   requisitionNumber: string; 
   requestedBy: {
     id: string;
@@ -54,30 +52,30 @@ export interface Requisition {
   dateIssued?: Date; 
   notes?: string;
   isAmended?: boolean; 
+  lastUpdated: Date; // Added for sync
 }
 
 export interface StaffMember {
-  id: string; // Application-level ID
-  // _id?: ObjectId | string;
+  id: string; 
   name: string;
   department?: string; 
   role: string; 
   email?: string;
   phone?: string;
+  lastUpdated: Date; // Added for sync
 }
 
 export interface Grade {
-  id: string; // Application-level ID
-  // _id?: ObjectId | string;
+  id: string; 
   name: string; 
   teacherInCharge?: string; 
+  lastUpdated: Date; // Added for sync
 }
 
 export type FulfillmentType = 'Requisition' | 'Impromptu';
 
 export interface Fulfillment {
-  id: string; // Application-level ID
-  // _id?: ObjectId | string;
+  id: string; 
   itemId: string;
   itemName: string; 
   quantityIssued: number;
@@ -91,6 +89,7 @@ export interface Fulfillment {
   type: FulfillmentType;
   requisitionId?: string; 
   notes?: string;
+  lastUpdated: Date; // Added for sync
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
@@ -104,8 +103,7 @@ export interface PurchaseOrderItem {
 }
 
 export interface PurchaseOrder {
-  id: string; // Application-level ID
-  // _id?: ObjectId | string;
+  id: string; 
   poNumber: string; 
   dateGenerated: Date;
   supplier?: string;
@@ -118,6 +116,7 @@ export interface PurchaseOrder {
   dateOrdered?: Date;
   dateReceived?: Date;
   dateCancelled?: Date;
+  lastUpdated: Date; // Added for sync
 }
 
 // Audit Logging Types
@@ -136,7 +135,7 @@ export type AuditLogActionType =
   | 'CREATE_PO_AUTO' | 'CREATE_PO_AUTO_FAILURE' | 'CREATE_PO_AUTO_SKIP' 
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
   | 'SETTINGS_UPDATE' 
-  | 'DATA_SYNC_START' | 'DATA_SYNC_SUCCESS' | 'DATA_SYNC_FAILURE' // Added sync actions
+  | 'DATA_SYNC_START' | 'DATA_SYNC_SUCCESS' | 'DATA_SYNC_FAILURE' 
   | 'UNKNOWN_ACTION'
   | 'API_ERROR'
   | 'VIEW_INVENTORY_PAGE' | 'VIEW_REQUISITION_LIST' | 'VIEW_FULFILLMENT_LOG' | 'VIEW_PO_LIST' | 'VIEW_REPORTS_PAGE' | 'VIEW_SETTINGS_PAGE' | 'VIEW_DASHBOARD' | 'VIEW_AUDIT_LOG_PAGE'
@@ -151,10 +150,9 @@ export type AuditLogActionType =
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
-// This is the shape used in the application (frontend and server actions for consistency)
 export interface AuditLogEntry {
-  id: string; // string representation of MongoDB ObjectId
-  timestamp: Date; // Always Date object in application logic
+  id: string; 
+  timestamp: Date; 
   action: AuditLogActionType;
   details: string; 
   user: string; 
@@ -173,4 +171,39 @@ export interface RequisitionSummaryItem {
   currentStock: number;
   reorderPoint: number;
   fulfillableBySystemFCFS: number; 
+}
+
+// Types for data synchronization
+export type SyncableCollection = 'items' | 'locations' | 'requisitions' | 'fulfillments' | 'purchaseOrders' | 'settings';
+
+export interface AllLocalData {
+    items: Item[];
+    locations: StorageLocation[];
+    requisitions: Requisition[];
+    fulfillments: Fulfillment[];
+    purchaseOrders: PurchaseOrder[];
+    settings: { // Simplified settings structure for now
+        categories: string[];
+        units: string[];
+        suppliers: string[];
+        staffMembers: StaffMember[];
+        grades: Grade[];
+        lastUpdated: Date; // lastUpdated for the entire settings object
+    };
+}
+
+export type AllCloudData = AllLocalData; // Assuming cloud structure matches local for simplicity
+
+export interface LocalChange {
+    type: 'create' | 'update' | 'delete'; // 'delete' might be complex to implement fully
+    collection: SyncableCollection;
+    id: string; // For updates/deletes
+    data?: any; // For creates/updates
+}
+
+export interface CloudChange {
+    type: 'create' | 'update' | 'delete';
+    collection: SyncableCollection;
+    id: string;
+    data: any;
 }

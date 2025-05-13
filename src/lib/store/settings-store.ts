@@ -5,11 +5,11 @@ import type { StaffMember, Grade } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 import type { StaffFormValues, GradeFormValues } from '@/lib/schemas';
 
-const initialCategories: string[] = ["Stationery", "Cleaning Supplies", "IT Equipment", "Textbooks", "Furniture", "Lab Equipment", "Sports Gear", "Art Supplies"];
-const initialUnits: string[] = ["Pieces", "Boxes", "Reams", "Litres", "Packets", "Set", "Each", "Roll", "Gallon"];
+const initialCategories: string[] = [];
+const initialUnits: string[] = [];
 const initialStaff: StaffMember[] = [];
 const initialGrades: Grade[] = [];
-const initialSuppliers: string[] = ["School Supplies Inc.", "Office Depot", "EduMax Solutions", "TechPro Ltd."];
+const initialSuppliers: string[] = [];
 
 
 interface SettingsState {
@@ -18,6 +18,7 @@ interface SettingsState {
   staffMembers: StaffMember[];
   grades: Grade[];
   suppliers: string[];
+  settingsLastUpdated: Date; // For the whole settings object, primarily for simple arrays
 
   addCategory: (category: string) => { success: boolean, message?: string };
   updateCategory: (oldCategory: string, newCategory: string) => { success: boolean, message?: string };
@@ -43,6 +44,9 @@ interface SettingsState {
   addSupplier: (supplier: string) => { success: boolean, message?: string };
   updateSupplier: (oldSupplier: string, newSupplier: string) => { success: boolean, message?: string };
   deleteSupplier: (supplier: string) => void;
+
+  // For sync
+  setSettings: (settings: {categories: string[], units: string[], suppliers: string[], staffMembers: StaffMember[], grades: Grade[], settingsLastUpdated: Date }) => void;
 }
 
 const createNamedItemOperations = (
@@ -50,7 +54,7 @@ const createNamedItemOperations = (
   set: (fn: (state: SettingsState) => Partial<SettingsState> | SettingsState) => void, 
   get: () => SettingsState
 ) => {
-  const capitalizedItemName = itemName.charAt(0).toUpperCase() + itemName.slice(1, -1); // Category, Unit, Supplier
+  const capitalizedItemName = itemName.charAt(0).toUpperCase() + itemName.slice(1, -1); 
   return {
     addInternal: (name: string): { success: boolean, message?: string } => {
       const trimmedName = name.trim();
@@ -61,7 +65,7 @@ const createNamedItemOperations = (
       if (currentItems.find(item => item.toLowerCase() === trimmedName.toLowerCase())) {
         return { success: false, message: `This ${capitalizedItemName.toLowerCase()} already exists.` };
       }
-      set((state) => ({ ...state, [itemName]: [...currentItems, trimmedName].sort() } as SettingsState));
+      set((state) => ({ ...state, [itemName]: [...currentItems, trimmedName].sort(), settingsLastUpdated: new Date() } as SettingsState));
       return { success: true, message: `"${trimmedName}" added successfully.` };
     },
     updateInternal: (oldName: string, newName: string): { success: boolean, message?: string } => {
@@ -71,10 +75,10 @@ const createNamedItemOperations = (
       }
       const currentItems = get()[itemName] as string[];
       if (oldName.toLowerCase() === trimmedNewName.toLowerCase() && oldName !== trimmedNewName) {
-        // Allow case change if it's the same conceptual item
          set((state) => ({
             ...state,
             [itemName]: [...currentItems.filter((item) => item.toLowerCase() !== oldName.toLowerCase()), trimmedNewName].sort(),
+            settingsLastUpdated: new Date() 
         } as SettingsState));
         return { success: true, message: `"${trimmedNewName}" updated successfully (case change).` };
       } else if (oldName === trimmedNewName) {
@@ -85,6 +89,7 @@ const createNamedItemOperations = (
       set((state) => ({
         ...state,
         [itemName]: [...currentItems.filter((item) => item !== oldName), trimmedNewName].sort(),
+        settingsLastUpdated: new Date()
       } as SettingsState));
       return { success: true, message: `"${trimmedNewName}" updated successfully.` };
     },
@@ -92,6 +97,7 @@ const createNamedItemOperations = (
       set((state) => ({
         ...state,
         [itemName]: (get()[itemName] as string[]).filter((item) => item !== name),
+        settingsLastUpdated: new Date()
       } as SettingsState));
     },
   };
@@ -106,11 +112,12 @@ export const useSettingsStore = create(
       const supplierOps = createNamedItemOperations('suppliers', set, get);
 
       return {
-        categories: [...new Set(initialCategories)].sort(),
-        units: [...new Set(initialUnits)].sort(),
-        staffMembers: initialStaff.filter((staff, index, self) => index === self.findIndex(s => s.id === staff.id)).sort((a,b) => a.name.localeCompare(b.name)),
-        grades: initialGrades.filter((grade, index, self) => index === self.findIndex(g => g.id === grade.id)).sort((a,b) => a.name.localeCompare(b.name)),
-        suppliers: [...new Set(initialSuppliers)].sort(),
+        categories: initialCategories,
+        units: initialUnits,
+        staffMembers: initialStaff,
+        grades: initialGrades,
+        suppliers: initialSuppliers,
+        settingsLastUpdated: new Date(0), // Initialize to epoch or a very old date
 
         addCategory: categoryOps.addInternal,
         updateCategory: categoryOps.updateInternal,
@@ -137,12 +144,12 @@ export const useSettingsStore = create(
             name: trimmedName,
             role: trimmedRole,
             id: generateId('staff'),
-            // Include optional fields if they exist in staffData, otherwise they remain undefined
+            lastUpdated: new Date(), // Set lastUpdated
             ...(staffData.department && { department: staffData.department.trim() }),
             ...(staffData.email && { email: staffData.email.trim() }),
             ...(staffData.phone && { phone: staffData.phone.trim() }),
           };
-          set((state) => ({ ...state, staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)) }));
+          set((state) => ({ ...state, staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)), settingsLastUpdated: new Date() }));
           return { success: true, message: `"${trimmedName}" added successfully.`, data: newStaffMember };
         },
         updateStaffMember: (staffId, staffData) => {
@@ -166,12 +173,13 @@ export const useSettingsStore = create(
                     department: staffData.department ? staffData.department.trim() : undefined,
                     email: staffData.email ? staffData.email.trim() : undefined,
                     phone: staffData.phone ? staffData.phone.trim() : undefined,
+                    lastUpdated: new Date(), // Update lastUpdated
                  };
                 return updatedStaffMember;
               }
               return s;
             }).sort((a,b) => a.name.localeCompare(b.name));
-            return { ...state, staffMembers: newStaffMembers };
+            return { ...state, staffMembers: newStaffMembers, settingsLastUpdated: new Date() };
           });
            return { success: true, message: `"${trimmedName}" updated successfully.`, data: updatedStaffMember };
         },
@@ -179,12 +187,14 @@ export const useSettingsStore = create(
           set((state) => ({
             ...state,
             staffMembers: state.staffMembers.filter((s) => s.id !== staffId),
+            settingsLastUpdated: new Date()
           }));
         },
         deleteMultipleStaffMembers: (staffIds) => {
           set((state) => ({
             ...state,
             staffMembers: state.staffMembers.filter((s) => !staffIds.includes(s.id)),
+            settingsLastUpdated: new Date()
           }));
         },
         getStaffMemberById: (staffId: string) => {
@@ -202,9 +212,10 @@ export const useSettingsStore = create(
           const newGrade: Grade = {
             name: trimmedName,
             id: generateId('grade'),
+            lastUpdated: new Date(), // Set lastUpdated
             ...(gradeData.teacherInCharge && { teacherInCharge: gradeData.teacherInCharge.trim() }),
           };
-          set((state) => ({ ...state, grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)) }));
+          set((state) => ({ ...state, grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)), settingsLastUpdated: new Date() }));
           return { success: true, message: `"${trimmedName}" added successfully.`, data: newGrade };
         },
         updateGrade: (gradeId, gradeData) => {
@@ -224,12 +235,13 @@ export const useSettingsStore = create(
                         ...g, 
                         name: trimmedName,
                         teacherInCharge: gradeData.teacherInCharge ? gradeData.teacherInCharge.trim() : undefined,
+                        lastUpdated: new Date(), // Update lastUpdated
                     };
                     return updatedGrade;
                 }
                 return g;
             }).sort((a,b) => a.name.localeCompare(b.name));
-            return { ...state, grades: newGrades };
+            return { ...state, grades: newGrades, settingsLastUpdated: new Date() };
         });
           return { success: true, message: `"${trimmedName}" updated successfully.`, data: updatedGrade };
         },
@@ -237,24 +249,50 @@ export const useSettingsStore = create(
           set((state) => ({
             ...state,
             grades: state.grades.filter((g) => g.id !== gradeId),
+            settingsLastUpdated: new Date()
           }));
         },
         deleteMultipleGrades: (gradeIds) => {
           set((state) => ({
             ...state,
             grades: state.grades.filter((g) => !gradeIds.includes(g.id)),
+            settingsLastUpdated: new Date()
           }));
         },
         getGradeById: (gradeId: string) => {
           return get().grades.find(g => g.id === gradeId);
         },
+        // For sync
+        setSettings: (settings) => set({
+          categories: settings.categories.sort(),
+          units: settings.units.sort(),
+          suppliers: settings.suppliers.sort(),
+          staffMembers: settings.staffMembers.sort((a,b) => a.name.localeCompare(b.name)),
+          grades: settings.grades.sort((a,b) => a.name.localeCompare(b.name)),
+          settingsLastUpdated: settings.settingsLastUpdated
+        }),
       };
     },
     {
       name: 'settings-storage',
       storage: createJSONStorage(() => localStorage),
-      // Custom serialize/deserialize to handle Date objects if any were added later
-      serialize: (data) => JSON.stringify(data),
+      serialize: (data) => {
+        return JSON.stringify({
+          ...data,
+          state: {
+            ...data.state,
+            staffMembers: data.state.staffMembers.map(staff => ({
+              ...staff,
+              lastUpdated: staff.lastUpdated instanceof Date ? staff.lastUpdated.toISOString() : staff.lastUpdated,
+            })),
+            grades: data.state.grades.map(grade => ({
+              ...grade,
+              lastUpdated: grade.lastUpdated instanceof Date ? grade.lastUpdated.toISOString() : grade.lastUpdated,
+            })),
+            settingsLastUpdated: data.state.settingsLastUpdated instanceof Date ? data.state.settingsLastUpdated.toISOString() : data.state.settingsLastUpdated,
+          },
+        });
+      },
       deserialize: (str) => {
         const data = JSON.parse(str);
         const state = data.state || {}; 
@@ -265,11 +303,13 @@ export const useSettingsStore = create(
             categories: Array.isArray(state.categories) ? state.categories.filter((c: unknown): c is string => typeof c === 'string' && c.trim() !== "").sort() : initialCategories,
             units: Array.isArray(state.units) ? state.units.filter((u: unknown): u is string => typeof u === 'string' && u.trim() !== "").sort() : initialUnits,
             suppliers: Array.isArray(state.suppliers) ? state.suppliers.filter((s: unknown): s is string => typeof s === 'string' && s.trim() !== "").sort() : initialSuppliers,
-            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.filter((s: StaffMember) => s && typeof s.id === 'string' && s.id.trim() !== "" && typeof s.name === 'string' && s.name.trim() !== "").sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
-            grades: Array.isArray(state.grades) ? state.grades.filter((g: Grade) => g && typeof g.id === 'string' && g.id.trim() !== "" && typeof g.name === 'string' && g.name.trim() !== "").sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
+            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.filter((s: StaffMember) => s && typeof s.id === 'string' && s.id.trim() !== "" && typeof s.name === 'string' && s.name.trim() !== "").map((s: StaffMember & {lastUpdated: string | Date}) => ({...s, lastUpdated: new Date(s.lastUpdated) })).sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
+            grades: Array.isArray(state.grades) ? state.grades.filter((g: Grade) => g && typeof g.id === 'string' && g.id.trim() !== "" && typeof g.name === 'string' && g.name.trim() !== "").map((g: Grade & {lastUpdated: string | Date}) => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
+            settingsLastUpdated: state.settingsLastUpdated ? new Date(state.settingsLastUpdated) : new Date(0),
           },
         };
       },
     }
   )
 );
+

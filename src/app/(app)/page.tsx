@@ -14,7 +14,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { logAuditEvent } from '@/lib/audit-logger'; 
 import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
-// Removed Image from 'next/image' as it's used as a background
 
 
 // Helper function to count fulfillments by period
@@ -53,10 +52,10 @@ const getDateForSort = (dateInput: Date | string | undefined): Date => {
 
 export default function DashboardPage() {
   const { toast } = useToast();
-  const { items: inventoryItems } = useInventoryStore();
-  const { requisitions } = useRequisitionStore();
-  const { purchaseOrders } = usePurchaseOrderStore();
-  const { fulfillments } = useFulfillmentStore();
+  const inventoryItems = useInventoryStore(state => state.items);
+  const requisitions = useRequisitionStore(state => state.requisitions);
+  const purchaseOrders = usePurchaseOrderStore(state => state.purchaseOrders);
+  const fulfillments = useFulfillmentStore(state => state.fulfillments);
   const [isClient, setIsClient] = React.useState(false);
 
   React.useEffect(() => {
@@ -84,8 +83,6 @@ export default function DashboardPage() {
           .forEach(po => {
               po.items.forEach(item => {
                   if (item.itemId) orderedPOItemRefs.add(item.itemId);
-                  // If no itemId, we might try to match by name, but this is less reliable for "awaiting delivery" status.
-                  // For simplicity, we'll rely on itemId for now for this metric.
                   else if (item.itemName) {
                     const invItem = inventoryItems.find(i => i.name.toLowerCase() === item.itemName.toLowerCase());
                     if (invItem) orderedPOItemRefs.add(invItem.id);
@@ -260,14 +257,13 @@ const ClientOnlyRecentActivity = () => {
       variants={{ visible: { transition: { staggerChildren: 0.1 } } }}
     >
 
-      {/* Summary Cards - Adjusted grid for responsiveness */}
       <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          { title: "Low Stock Items", icon: AlertTriangle, value: summaryData.lowStockItems, description: "Items needing reorder", link: "/inventory?filter=low_stock", color: "text-destructive" },
-          { title: "Pending Requisitions", icon: FilePlus, value: summaryData.pendingRequisitions, description: "Waiting for approval/fulfillment", link: "/requisitions?status=pending" },
-          { title: "Pending Purchase Orders", icon: ShoppingCart, value: summaryData.pendingPOs, description: "Awaiting approval or order", link: "/purchase-orders?status=pending" },
-          { title: "Impromptu Fulfillments (Today)", icon: PackageOpen, value: summaryData.impromptuFulfillmentsToday, description: "Items fulfilled without requisition", link: "/fulfillment?type=impromptu&period=today" },
-          { title: "Items Awaiting Delivery", icon: PackageSearch, value: summaryData.itemsAwaitingDelivery, description: "Distinct items on 'Ordered' POs", link: "/purchase-orders?status=ordered" },
+          { title: "Low Stock Items", icon: AlertTriangle, valueKey: "lowStockItems", description: "Items needing reorder", link: "/inventory?filter=low_stock", color: "text-destructive" },
+          { title: "Pending Requisitions", icon: FilePlus, valueKey: "pendingRequisitions", description: "Waiting for approval/fulfillment", link: "/requisitions?status=pending" },
+          { title: "Pending Purchase Orders", icon: ShoppingCart, valueKey: "pendingPOs", description: "Awaiting approval or order", link: "/purchase-orders?status=pending" },
+          { title: "Impromptu Fulfillments (Today)", icon: PackageOpen, valueKey: "impromptuFulfillmentsToday", description: "Items fulfilled without requisition", link: "/fulfillment?type=impromptu&period=today" },
+          { title: "Items Awaiting Delivery", icon: PackageSearch, valueKey: "itemsAwaitingDelivery", description: "Distinct items on 'Ordered' POs", link: "/purchase-orders?status=ordered" },
         ].map((item, index) => (
           <motion.div key={item.title} custom={index} variants={cardVariants}>
             <Card>
@@ -277,7 +273,7 @@ const ClientOnlyRecentActivity = () => {
               </CardHeader>
               <CardContent className="pt-2"> 
                 <div className={cn("text-2xl font-bold", item.color)}>
-                    {isClient ? item.value : <Skeleton className="h-8 w-12 inline-block" />}
+                    {isClient ? summaryData[item.valueKey as keyof typeof summaryData] : <Skeleton className="h-8 w-12 inline-block" />}
                 </div>
                 <p className="text-xs text-muted-foreground">{item.description}</p>
                 <Button variant="outline" size="sm" className="mt-3 w-full sm:w-auto" asChild>
@@ -289,7 +285,6 @@ const ClientOnlyRecentActivity = () => {
         ))}
       </div>
 
-      {/* Quick Actions & Recent Activity - Adjusted grid */}
       <motion.div className="grid grid-cols-1 gap-4 md:gap-6 md:grid-cols-3" variants={sectionVariants}>
          <Card className="md:col-span-1">
             <CardHeader>
@@ -302,9 +297,6 @@ const ClientOnlyRecentActivity = () => {
                 style={{ backgroundImage: "url('https://picsum.photos/seed/schoolflow1/600/400')" }}
                 data-ai-hint="organized supplies"
               >
-                {/* Content inside background div, if any, can go here. 
-                    Or leave empty if it's purely decorative. 
-                    An overlay could be added for text readability if text was on top. */}
               </div>
               <Link href="/requisitions" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition
@@ -328,7 +320,6 @@ const ClientOnlyRecentActivity = () => {
          </Card>
       </motion.div>
 
-       {/* Fulfillment History Chart */}
        <motion.div variants={sectionVariants}>
         <Card>
             <CardHeader>

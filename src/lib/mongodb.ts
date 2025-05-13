@@ -2,6 +2,8 @@
 import { MongoClient, ServerApiVersion, type MongoClientOptions } from 'mongodb';
 
 const uri = process.env.MONGODB_URI;
+const dbName = process.env.MONGODB_DB_NAME || 'schoolflow_db'; // Added default DB name
+
 const options: MongoClientOptions = {
   serverApi: {
     version: ServerApiVersion.v1,
@@ -40,3 +42,4 @@ if (process.env.NODE_ENV === 'development') {
 // Export a module-scoped MongoClient promise. By doing this in a
 // separate module, the client can be shared across functions.
 export default clientPromise;
+export { dbName }; // Export dbName
