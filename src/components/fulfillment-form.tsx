@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -40,6 +39,8 @@ interface FulfillmentFormProps {
   linkedRequisition?: Requisition | null;
 }
 
+const defaultImpromptuItem = { itemId: "", itemName: "", quantityIssued: 1 };
+
 export function FulfillmentForm({
   form,
   staffMembers,
@@ -54,41 +55,45 @@ export function FulfillmentForm({
   });
 
   React.useEffect(() => {
-    // This effect populates the form if a linkedRequisition is provided.
-    // Resetting to an "impromptu" state is primarily handled by
-    // the `key` prop on the FulfillmentForm component instance in the parent (FulfillmentPage)
-    // and the `addFulfillmentForm.reset()` in Dialog's onOpenChange (when closing).
     if (linkedRequisition) {
-      const reqItemsForForm = linkedRequisition.items.map(reqItem => {
-          const stockItem = getItemById(reqItem.itemId || '');
-          const availableStock = stockItem ? stockItem.quantity : 0;
-          let quantityToIssue = 0;
+        const reqItemsForForm = linkedRequisition.items.map(reqItem => {
+            const stockItem = getItemById(reqItem.itemId || '');
+            const availableStock = stockItem ? stockItem.quantity : 0;
+            let quantityToIssue = 0;
 
-          if (availableStock > 0) {
-               quantityToIssue = Math.min(reqItem.quantityRequested, availableStock);
-               if (reqItem.quantityRequested > 0) { // Ensure at least 1 if requested and available
-                  quantityToIssue = Math.max(1, quantityToIssue);
-               }
-          }
-          return {
-              itemId: reqItem.itemId || '',
-              itemName: stockItem?.name || reqItem.itemName,
-              quantityIssued: quantityToIssue
-          };
-      }).filter(item => item.itemId && getItemById(item.itemId)); // Ensure item still exists in inventory
+            // Only issue if requested and stock is available
+            if (reqItem.quantityRequested > 0 && availableStock > 0) {
+                 quantityToIssue = Math.min(reqItem.quantityRequested, availableStock);
+            }
+            
+            return {
+                itemId: reqItem.itemId || '',
+                itemName: stockItem?.name || reqItem.itemName,
+                quantityIssued: quantityToIssue
+            };
+        }).filter(item => { 
+            // Ensure item exists in inventory. 
+            // Optionally, filter out items that cannot be fulfilled (e.g. 0 stock),
+            // but for now, let's show them and let quantity input handle validation/max.
+            const stockItem = getItemById(item.itemId);
+            return item.itemId && stockItem; 
+        });
 
-      form.reset({
-          recipientType: linkedRequisition.requestedBy.type,
-          recipientId: linkedRequisition.requestedBy.id,
-          notes: linkedRequisition.reason || '',
-          items: reqItemsForForm.length > 0 ? reqItemsForForm : [{ itemId: "", itemName: "", quantityIssued: 1 }],
-          requisitionId: linkedRequisition.id,
-      });
+        form.reset({
+            recipientType: linkedRequisition.requestedBy.type,
+            recipientId: linkedRequisition.requestedBy.id,
+            notes: linkedRequisition.reason || '',
+            items: reqItemsForForm.length > 0 ? reqItemsForForm : [defaultImpromptuItem], 
+            requisitionId: linkedRequisition.id,
+        });
     }
-    // No explicit 'else' for resetting to impromptu here needed due to keying and dialog close reset.
-    // If linkedRequisition becomes null while dialog is open, the key change would remount,
-    // or if no key, disabled states update and user can manually clear.
-  }, [linkedRequisition, form, getItemById]);
+    // No 'else' block here. 
+    // When linkedRequisition is null (impromptu):
+    // 1. The parent component's `key` prop on FulfillmentForm changes, causing a re-mount.
+    // 2. react-hook-form initializes with `defaultValues` from `useForm` in the parent.
+    // 3. If the dialog is closed and re-opened for impromptu, `addFulfillmentForm.reset(defaultFulfillmentFormValues)`
+    //    in the parent's `onOpenChange` also ensures it's reset.
+}, [linkedRequisition, form.reset, getItemById]); // Use form.reset as a stable dependency.
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -109,7 +114,7 @@ export function FulfillmentForm({
                         form.setValue('recipientId', '');
                     }}
                     value={field.value ?? ''}
-                    disabled={isLinked} // Use isLinked
+                    disabled={isLinked} 
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -136,7 +141,7 @@ export function FulfillmentForm({
                 <Select
                     onValueChange={field.onChange}
                     value={field.value ?? ''}
-                    disabled={!selectedRecipientType || isLinked} // Use isLinked
+                    disabled={!selectedRecipientType || isLinked} 
                 >
                     <FormControl>
                     <SelectTrigger>
@@ -173,7 +178,7 @@ export function FulfillmentForm({
                     className="resize-y min-h-[80px]"
                     {...field}
                     value={field.value ?? ''}
-                    disabled={isLinked && !!linkedRequisition?.reason} // Optionally disable if notes are pre-filled from req
+                    disabled={isLinked && !!linkedRequisition?.reason} 
                 />
                 </FormControl>
                 <FormMessage />
@@ -204,7 +209,7 @@ export function FulfillmentForm({
                         <Select
                             onValueChange={itemField.onChange}
                             value={itemField.value ?? ''}
-                            disabled={isLinked} // Use isLinked
+                            disabled={isLinked} 
                         >
                         <FormControl>
                             <SelectTrigger>
@@ -232,20 +237,22 @@ export function FulfillmentForm({
                             <FormControl>
                                 <Input
                                     type="number"
-                                    min="0"
+                                    min="0" // Allow 0, validation handles if >0 is needed overall
                                     max={itemDetails ? itemDetails.quantity : undefined}
                                     placeholder="Qty"
                                     {...quantityField}
-                                    value={quantityField.value}
+                                    value={quantityField.value} // Ensure controlled component
                                     onChange={e => {
                                         const val = parseInt(e.target.value, 10);
-                                        quantityField.onChange(isNaN(val) ? 0 : val);
+                                        quantityField.onChange(isNaN(val) || val < 0 ? 0 : val);
                                     }}
-                                    disabled={isItemStockZero && isLinked} // Only disable if linked AND stock is zero
+                                    // Disable if item has no stock, regardless of linked state.
+                                    // If linked, user can't change item, but can change quantity if stock available.
+                                    disabled={isItemStockZero}
                                 />
                             </FormControl>
                             {itemDetails && itemDetails.quantity === 0 && (
-                                <FormDescription className="text-destructive">No stock available</FormDescription>
+                                <FormDescription className="text-destructive">No stock</FormDescription>
                             )}
                              {itemDetails && itemDetails.quantity > 0 && Number(quantityField.value) > itemDetails.quantity && (
                                 <FormDescription className="text-destructive">Max: {itemDetails.quantity}</FormDescription>
@@ -259,7 +266,7 @@ export function FulfillmentForm({
                     variant="ghost"
                     size="icon"
                     onClick={() => remove(index)}
-                    disabled={fields.length <= 1 || isLinked} // Use isLinked
+                    disabled={fields.length <= 1 || isLinked} 
                     className="text-destructive hover:bg-destructive/10 mt-2 sm:mt-0 shrink-0"
                     aria-label="Remove item"
                 >
@@ -268,12 +275,12 @@ export function FulfillmentForm({
                 </div>
             );
             })}
-            {!isLinked && ( // Use isLinked
+            {!isLinked && ( 
                 <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => append({ itemId: "", itemName: "", quantityIssued: 1 })}
+                onClick={() => append(defaultImpromptuItem)}
                 className="mt-2"
                 >
                 <PlusCircle className="mr-2 h-4 w-4" />
