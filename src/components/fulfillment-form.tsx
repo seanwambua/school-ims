@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -61,7 +62,6 @@ export function FulfillmentForm({
             const availableStock = stockItem ? stockItem.quantity : 0;
             let quantityToIssue = 0;
 
-            // Only issue if requested and stock is available
             if (reqItem.quantityRequested > 0 && availableStock > 0) {
                  quantityToIssue = Math.min(reqItem.quantityRequested, availableStock);
             }
@@ -72,9 +72,6 @@ export function FulfillmentForm({
                 quantityIssued: quantityToIssue
             };
         }).filter(item => { 
-            // Ensure item exists in inventory. 
-            // Optionally, filter out items that cannot be fulfilled (e.g. 0 stock),
-            // but for now, let's show them and let quantity input handle validation/max.
             const stockItem = getItemById(item.itemId);
             return item.itemId && stockItem; 
         });
@@ -87,13 +84,7 @@ export function FulfillmentForm({
             requisitionId: linkedRequisition.id,
         });
     }
-    // No 'else' block here. 
-    // When linkedRequisition is null (impromptu):
-    // 1. The parent component's `key` prop on FulfillmentForm changes, causing a re-mount.
-    // 2. react-hook-form initializes with `defaultValues` from `useForm` in the parent.
-    // 3. If the dialog is closed and re-opened for impromptu, `addFulfillmentForm.reset(defaultFulfillmentFormValues)`
-    //    in the parent's `onOpenChange` also ensures it's reset.
-}, [linkedRequisition, form.reset, getItemById]); // Use form.reset as a stable dependency.
+}, [linkedRequisition, form, getItemById]); // form includes form.reset, getItemById is stable
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -237,17 +228,15 @@ export function FulfillmentForm({
                             <FormControl>
                                 <Input
                                     type="number"
-                                    min="0" // Allow 0, validation handles if >0 is needed overall
+                                    min="0" 
                                     max={itemDetails ? itemDetails.quantity : undefined}
                                     placeholder="Qty"
                                     {...quantityField}
-                                    value={quantityField.value} // Ensure controlled component
+                                    value={quantityField.value} 
                                     onChange={e => {
                                         const val = parseInt(e.target.value, 10);
                                         quantityField.onChange(isNaN(val) || val < 0 ? 0 : val);
                                     }}
-                                    // Disable if item has no stock, regardless of linked state.
-                                    // If linked, user can't change item, but can change quantity if stock available.
                                     disabled={isItemStockZero}
                                 />
                             </FormControl>

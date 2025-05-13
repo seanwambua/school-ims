@@ -97,13 +97,9 @@ export const useRequisitionStore = create(
       },
       
       getRequisitionById: (requisitionId: string): Requisition | undefined => {
-        const requisition = get().requisitions.find(req => req.id === requisitionId);
-        return requisition ? { 
-          ...requisition,
-          dateRequested: new Date(requisition.dateRequested),
-          dateApproved: requisition.dateApproved ? new Date(requisition.dateApproved) : undefined,
-          dateIssued: requisition.dateIssued ? new Date(requisition.dateIssued) : undefined,
-         } : undefined;
+        // Return the direct object reference from the store.
+        // Dates are expected to be Date objects due to deserialization logic.
+        return get().requisitions.find(req => req.id === requisitionId);
       },
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
