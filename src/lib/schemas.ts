@@ -160,8 +160,26 @@ export const fulfillmentImportRowSchema = z.object({
   recipientNameOrId: z.string().min(1, "Recipient Name/ID is required."),
   dateIssued: z.string().optional().refine(val => !val || !isNaN(Date.parse(val)), {
     message: "Date Issued must be a valid date string (e.g., YYYY-MM-DD) or empty (defaults to today).",
-  }).transform(val => val ? new Date(val) : new Date()), 
+  }).transform(val => val ? new Date(val).toISOString() : new Date().toISOString()), 
   notes: z.string().optional().default(""),
   requisitionRef: z.string().optional().default(""), 
 });
 export type FulfillmentImportRowValues = z.infer<typeof fulfillmentImportRowSchema>;
+
+
+// Schema for validating a single row of imported requisition data
+export const requisitionImportRowSchema = z.object({
+  requesterType: z.enum(["Staff", "Grade"], {
+    errorMap: () => ({ message: "Requester Type must be 'Staff' or 'Grade'." }),
+  }),
+  requesterNameOrId: z.string().min(1, "Requester Name/ID is required."),
+  itemNameOrId: z.string().min(1, "Item Name/ID is required."),
+  itemDescription: z.string().optional().default(""),
+  itemUnit: z.string().optional().default(""),
+  quantityRequested: z.coerce.number().int().positive("Quantity requested must be a positive integer."),
+  reason: z.string().optional().default(""),
+  dateRequested: z.string().optional().refine(val => !val || !isNaN(Date.parse(val)), {
+    message: "Date Requested must be a valid date string (e.g., YYYY-MM-DD) or empty (defaults to today).",
+  }).transform(val => val ? new Date(val).toISOString() : new Date().toISOString()),
+});
+export type RequisitionImportRowValues = z.infer<typeof requisitionImportRowSchema>;

@@ -13,6 +13,7 @@ const initialSuppliers: string[] = [];
 
 
 interface SettingsState {
+  settingsLastUpdated: string | number | Date;
   categories: string[];
   units: string[];
   staffMembers: StaffMember[];

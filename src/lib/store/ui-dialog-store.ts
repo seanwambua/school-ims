@@ -40,6 +40,10 @@ interface UIDialogState {
   editingRequisitionId: string | null;
   openEditRequisitionDialog: (requisitionId: string) => void;
   closeEditRequisitionDialog: () => void;
+  isRequisitionImportDialogOpen: boolean; // New
+  openRequisitionImportDialog: () => void; // New
+  closeRequisitionImportDialog: () => void; // New
+
 
   // Purchase Order Dialogs
   isAddPurchaseOrderDialogOpen: boolean;
@@ -113,6 +117,10 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   editingRequisitionId: null,
   openEditRequisitionDialog: (requisitionId) => set({ isEditRequisitionDialogOpen: true, editingRequisitionId: requisitionId }),
   closeEditRequisitionDialog: () => set({ isEditRequisitionDialogOpen: false, editingRequisitionId: null }),
+  isRequisitionImportDialogOpen: false, // New
+  openRequisitionImportDialog: () => set({ isRequisitionImportDialogOpen: true }), // New
+  closeRequisitionImportDialog: () => set({ isRequisitionImportDialogOpen: false }), // New
+
 
   // Purchase Order Dialogs
   isAddPurchaseOrderDialogOpen: false,

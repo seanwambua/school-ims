@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine } from "lucide-react"; // Added FilePenLine
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload } from "lucide-react"; // Added FileDown, Upload
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -58,6 +58,8 @@ import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requ
 import Link from 'next/link';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { motion } from "framer-motion";
+import { RequisitionImportDialog } from '@/components/requisition-import-dialog'; // New
+import { exportDataToCSV } from '@/lib/utils'; // New
 
 
 const ITEMS_PER_PAGE = 10;
@@ -85,7 +87,8 @@ export default function RequisitionsPage() {
     const {
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
         isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
-        openAddFulfillmentDialog
+        openAddFulfillmentDialog,
+        isRequisitionImportDialogOpen, openRequisitionImportDialog, closeRequisitionImportDialog, // New
     } = useUIDialogStore();
 
     const [currentPage, setCurrentPage] = React.useState(1);
@@ -333,6 +336,42 @@ export default function RequisitionsPage() {
         }
     }
 
+    const handleExportRequisitions = () => {
+      if (requisitions.length === 0) {
+        toast({ title: "No Data", description: "There are no requisitions to export.", variant: "destructive" });
+        return;
+      }
+      const dataToExport = requisitions.flatMap(req => 
+        req.items.map(item => ({
+          'Requisition No': req.requisitionNumber,
+          'Date Requested': req.dateRequested.toISOString().split('T')[0],
+          'Requested By Name': req.requestedBy.name,
+          'Requested By Type': req.requestedBy.type,
+          'Item Name': item.itemName,
+          'Item Description': item.itemDescription || '',
+          'Item Unit': item.itemUnit || '',
+          'Quantity Requested': item.quantityRequested,
+          'Quantity Issued': item.quantityIssued || 0,
+          'Status': req.status,
+          'Reason': req.reason || '',
+          'Approved By': req.approvedBy || '',
+          'Date Approved': req.dateApproved ? req.dateApproved.toISOString().split('T')[0] : '',
+          'Date Issued': req.dateIssued ? req.dateIssued.toISOString().split('T')[0] : '',
+          'Amended': req.isAmended ? 'Yes' : 'No',
+          'Last Updated': req.lastUpdated.toISOString().split('T')[0],
+        }))
+      );
+  
+      const now = new Date();
+      const dateString = now.toISOString().split('T')[0];
+      const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
+      const filename = `requisitions_export_${dateString}_${timeString}.csv`;
+  
+      exportDataToCSV(dataToExport, filename);
+      logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${requisitions.length} requisitions to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser});
+      toast({ title: "Requisitions Exported", description: "Requisition data has been exported to CSV."});
+    };
+
 
     return (
         <motion.div 
@@ -343,12 +382,15 @@ export default function RequisitionsPage() {
         >
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">Requisitions</h1>
-                <div className="flex gap-2 w-full sm:w-auto">
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                     {selectedRequisitionIds.length > 0 && (
                         <Button variant="destructive" onClick={() => setIsBatchDeleteRequisitionDialogOpen(true)} className="w-full sm:w-auto">
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedRequisitionIds.length})
                         </Button>
                     )}
+                     <Button onClick={openRequisitionImportDialog} variant="outline" className="w-full sm:w-auto">
+                        <Upload className="mr-2 h-4 w-4" /> Import Requisitions
+                    </Button>
                     <Button onClick={handleOpenAddRequisitionDialog} className="w-full sm:w-auto">
                         <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
                     </Button>
@@ -375,6 +417,9 @@ export default function RequisitionsPage() {
                         <SelectItem value="Rejected">Rejected</SelectItem>
                     </SelectContent>
                 </Select>
+                 <Button onClick={handleExportRequisitions} variant="outline" className="w-full sm:w-auto">
+                    <FileDown className="mr-2 h-4 w-4" /> Export All
+                </Button>
             </div>
 
             <Card>
@@ -641,7 +686,11 @@ export default function RequisitionsPage() {
                 </AlertDialogContent>
             </AlertDialog>
 
+            <RequisitionImportDialog 
+                isOpen={isRequisitionImportDialogOpen}
+                onClose={closeRequisitionImportDialog}
+            />
+
         </motion.div>
     );
 }
-
