@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from 'next/link';
@@ -19,16 +18,9 @@ import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { logAuditEvent } from '@/lib/audit-logger';
-import {
-  checkIfInitialSyncAction,
-  pushAllLocalDataToCloudAction,
-  fetchAllCloudDataAction,
-  pushLocalChangesToCloudAction,
-  getLastSyncTimestampAction,
-} from '@/app/actions/syncActions';
 import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
 import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog';
-import type { LocalChange, CloudChange } from '@/lib/types';
+import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types';
 
 // Placeholder function for user data - replace with actual auth logic
 const getUser = () => {
@@ -44,27 +36,16 @@ type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'prompting';
 export function UserNav() {
   const user = getUser();
   const { toast } = useToast();
-  const [isClient, setIsClient] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
-  const [isSyncConfirmationOpen, setIsSyncConfirmationOpen] = useState(false);
-  const [localChangesToPush, setLocalChangesToPush] = useState<LocalChange[]>([]);
-  const [cloudChangesToApply, setCloudChangesToApply] = useState<CloudChange[]>([]);
-
-
-  useEffect(() => {
-    setIsClient(true);
-    // Optionally, check initial sync status on load if desired
-    // e.g., fetchLastSyncTimestampAction().then(ts => if (!ts) setSyncStatus('needs_initial_sync_prompt_or_similar'))
+  const [isClient, setIsClient(true);
   }, []);
 
   const handleSignOut = () => {
     logAuditEvent('LOGOUT', 'User logged out successfully.', 'success', user.name);
     toast({ title: "Logged Out", description: "You have been successfully logged out." });
-    // Add actual sign out logic here (e.g., redirect, clear session)
   };
 
   const performSyncOperations = async () => {
-    setIsSyncConfirmationOpen(false); // Close dialog before processing
+    setIsSyncConfirmationOpen(false); 
     setSyncStatus('syncing');
     toast({ title: "Synchronizing Data...", description: "Applying changes..." });
     try {
@@ -72,7 +53,12 @@ export function UserNav() {
         applyCloudChangesToLocalStores(cloudChangesToApply);
       }
       if (localChangesToPush.length > 0) {
-        await pushLocalChangesToCloudAction(localChangesToPush);
+        const response = await fetch('/api/sync/push-changes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localChangesToPush),
+        });
+        if (!response.ok) throw new Error('Failed to push changes to cloud.');
       }
       setSyncStatus('synced');
       logAuditEvent('DATA_SYNC_SUCCESS', 'Data synchronized successfully.', 'success', user.name);
@@ -90,21 +76,35 @@ export function UserNav() {
     toast({ title: "Preparing Sync...", description: "Checking sync status and fetching data." });
 
     try {
-      const isInitial = await checkIfInitialSyncAction();
-      const lastSyncTs = await getLastSyncTimestampAction();
+      const initialCheckResponse = await fetch('/api/sync/check-initial');
+      if (!initialCheckResponse.ok) throw new Error('Failed to check initial sync status.');
+      const { isInitial } = await initialCheckResponse.json();
+
+      const timestampResponse = await fetch('/api/sync/timestamp');
+      if (!timestampResponse.ok) throw new Error('Failed to fetch last sync timestamp.');
+      const { lastSyncTimestamp: lastSyncTsStr } = await timestampResponse.json();
+      const lastSyncTs = lastSyncTsStr ? new Date(lastSyncTsStr) : null;
+
 
       if (isInitial) {
         toast({ title: "Initial Sync Required", description: "Pushing all local data to the cloud for the first time." });
         const localData = getAllLocalDataFromStores();
-        await pushAllLocalDataToCloudAction(localData);
-        // Ideally, the server action would return the synced data (with cloud timestamps)
-        // to update local stores, or we'd re-fetch. For now, just mark as synced.
+        const pushAllResponse = await fetch('/api/sync/push-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localData),
+        });
+        if (!pushAllResponse.ok) throw new Error('Failed to push all local data to cloud.');
+        
         setSyncStatus('synced');
         logAuditEvent('DATA_SYNC_SUCCESS', 'Initial data push to cloud successful.', 'success', user.name);
         toast({ title: "Initial Sync Complete", description: "All local data has been pushed to the cloud." });
       } else {
-        const cloudData = await fetchAllCloudDataAction();
-        const localData = getAllLocalDataFromStores();
+        const fetchAllResponse = await fetch('/api/sync/fetch-all');
+        if (!fetchAllResponse.ok) throw new Error('Failed to fetch all cloud data.');
+        const cloudData: AllCloudData = await fetchAllResponse.json();
+        
+        const localData: AllLocalData = getAllLocalDataFromStores();
         
         const { localChangesToPush: pushChanges, cloudChangesToApplyLocally: pullChanges } = compareAndDiffData(localData, cloudData, lastSyncTs);
         
@@ -128,19 +128,19 @@ export function UserNav() {
 
 
   const getSyncIcon = () => {
-    if (!isClient) return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
+    if (!isClient) return ;
     switch (syncStatus) {
       case 'syncing':
-        return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
+        return ;
       case 'synced':
-        return <CheckCircle className="mr-2 h-4 w-4 text-accent" />; // Use accent for synced
+        return ;
       case 'error':
-        return <AlertCircle className="mr-2 h-4 w-4 text-destructive" />;
+        return ;
       case 'prompting':
-        return <CloudCog className="mr-2 h-4 w-4 text-blue-500" />; // Indicate waiting for user
+        return ;
       case 'idle':
       default:
-        return <CloudCog className="mr-2 h-4 w-4" />;
+        return ;
     }
   };
 
@@ -163,71 +163,95 @@ export function UserNav() {
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button 
-            variant="ghost" 
-            className={cn(
-              "relative h-9 w-9 rounded-full",
-              isClient && syncStatus === 'synced' && "ring-2 ring-accent focus-visible:ring-accent"
-            )}
-          >
-            <Avatar className="h-9 w-9">
-              <AvatarImage src={user.avatar} alt={user.name} data-ai-hint="person avatar" />
-              <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
-            </Avatar>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-56" align="end" forceMount>
-          <DropdownMenuLabel className="font-normal">
-            <div className="flex flex-col space-y-1">
-              <p className="text-sm font-medium leading-none">{user.name}</p>
-              <p className="text-xs leading-none text-muted-foreground">
-                {user.email}
-              </p>
-            </div>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {siteConfig.userNav.map((item) => {
-              if (item.href) {
-                return (
-                  <DropdownMenuItem key={item.title} asChild>
-                    <Link href={item.href} className="flex items-center w-full">
-                      {item.icon && <item.icon className="mr-2 h-4 w-4" />}
-                      <span>{item.title}</span>
-                    </Link>
-                  </DropdownMenuItem>
-                );
-              }
-              if (item.action === "logout") {
-                return (
-                  <DropdownMenuItem key={item.title} onClick={handleSignOut}>
-                    <LogOut className="mr-2 h-4 w-4" /> 
-                    <span>{item.title}</span>
-                  </DropdownMenuItem>
-                );
-              }
-              if (item.action === "sync") {
-                return (
-                  <DropdownMenuItem key={item.title} onClick={handleDataSync} disabled={syncStatus === 'syncing' || syncStatus === 'prompting'}>
-                    {getSyncIcon()}
-                    <span>{getSyncText()}</span>
-                  </DropdownMenuItem>
-                );
-              }
-              return null;
-            })}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <SyncConfirmationDialog
-        isOpen={isSyncConfirmationOpen}
-        onOpenChange={setIsSyncConfirmationOpen}
-        onConfirm={performSyncOperations}
-        localChangesCount={localChangesToPush.length}
-        cloudChangesCount={cloudChangesToApply.length}
-      />
-    </>
+      
+        
+          
+            
+              
+                
+                  
+                    
+                      {user.name.charAt(0).toUpperCase()}
+                    
+                  
+                
+              
+            
+          
+          
+            
+              
+                
+                  
+                    {user.name}
+                    
+                      {user.email}
+                    
+                  
+                
+              
+              
+                
+                  
+                     
+                        
+                          {item.icon && }
+                          
+                            {item.title}
+                          
+                        
+                      
+                    
+                  
+                
+                
+                   
+                      
+                        
+                          
+                          
+                            {item.title}
+                          
+                        
+                      
+                    
+                  
+                
+                
+                   
+                      
+                        {getSyncIcon()}
+                        
+                          {getSyncText()}
+                        
+                      
+                    
+                  
+                
+              
+            
+          
+        
+        
+          
+            
+              Are you sure you want to sync?
+            
+            
+              
+                Push {localChangesToPush.length} local changes to the cloud.
+              
+              
+                Pull {cloudChangesToApply.length} cloud changes to local stores.
+              
+            
+            
+              Cancel
+              Confirm Sync
+            
+          
+        
+      
+    
   );
 }
