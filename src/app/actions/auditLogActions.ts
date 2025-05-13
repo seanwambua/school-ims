@@ -1,4 +1,3 @@
-
 'use server';
 
 import clientPromise, { dbName } from '@/lib/mongodb'; // Import dbName
@@ -38,7 +37,7 @@ export async function addAuditLogEntryAction(
 ): Promise<AuditLogEntry> {
   try {
     const client = await clientPromise;
-    const db = client.db(dbName); // Use imported dbName
+    const db = client.db(dbName); 
     const collection = db.collection<Omit<AuditLogEntryFromDB, '_id'>>('audit_logs');
 
     const newEntry = {
@@ -46,18 +45,26 @@ export async function addAuditLogEntryAction(
       timestamp: entryData.timestampValue, 
     };
     
-    delete (newEntry as any).timestampValue;
+    // Remove timestampValue as it's not part of the DB schema for this collection
+    const { timestampValue, ...dbEntry } = newEntry as any;
 
 
-    const result = await collection.insertOne(newEntry);
+    const result = await collection.insertOne(dbEntry);
     
     return {
-      ...newEntry,
+      ...dbEntry,
       id: result.insertedId.toHexString(), 
     };
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error adding audit log entry to MongoDB:', error);
-    throw new Error('Failed to add audit log entry.');
+    let detailedMessage = 'Failed to add audit log entry.';
+    if (error.name && error.message) {
+        detailedMessage += ` MongoDB Error (${error.name}): ${error.message}`;
+    } else {
+        detailedMessage += ` Unexpected error: ${String(error)}`;
+    }
+    console.error('Full error object during audit log add:', error);
+    throw new Error(detailedMessage);
   }
 }
 
@@ -67,28 +74,37 @@ export async function getAuditLogEntriesAction(
   const { page = 1, limit = 50, filters = {}, sort = { field: 'timestamp', direction: 'desc' } } = params;
   try {
     const client = await clientPromise;
-    const db = client.db(dbName); // Use imported dbName
+    const db = client.db(dbName); 
     const collection = db.collection<AuditLogEntryFromDB>('audit_logs');
 
     const query: any = {};
-    if (filters.action) query.action = filters.action;
+    if (filters.action && filters.action !== 'all') query.action = filters.action;
     if (filters.user) query.user = { $regex: filters.user, $options: 'i' };
-    if (filters.status) query.status = filters.status;
+    if (filters.status && filters.status !== 'all') query.status = filters.status;
+    
     if (filters.startDate || filters.endDate) {
       query.timestamp = {};
-      if (filters.startDate) query.timestamp.$gte = filters.startDate;
-      if (filters.endDate) query.timestamp.$lte = filters.endDate;
+      if (filters.startDate) query.timestamp.$gte = new Date(filters.startDate);
+      if (filters.endDate) {
+        const endDate = new Date(filters.endDate);
+        endDate.setHours(23, 59, 59, 999); // Set to end of day
+        query.timestamp.$lte = endDate;
+      }
     }
     if (filters.searchTerm) {
+      const searchRegex = { $regex: filters.searchTerm, $options: 'i' };
       query.$or = [
-        { details: { $regex: filters.searchTerm, $options: 'i' } },
-        { targetId: { $regex: filters.searchTerm, $options: 'i' } },
-        { user: { $regex: filters.searchTerm, $options: 'i' } },
+        { details: searchRegex },
+        { targetId: searchRegex },
+        { user: searchRegex },
+        { action: searchRegex }, 
+        { status: searchRegex },
       ];
     }
 
     const sortOptions: any = {};
-    sortOptions[sort.field] = sort.direction === 'asc' ? 1 : -1;
+    sortOptions[sort.field === 'id' ? '_id' : sort.field] = sort.direction === 'asc' ? 1 : -1;
+
 
     const skip = (page - 1) * limit;
 
@@ -96,15 +112,29 @@ export async function getAuditLogEntriesAction(
     const totalCount = await collection.countDocuments(query);
     
     const logs = logsFromDb.map(log => ({
-      ...log,
+      // Spread all properties from log, then explicitly overwrite id and timestamp
+      // This ensures all fields from AuditLogEntryFromDB are carried over if they match AuditLogEntry
+      ...(log as Omit<AuditLogEntryFromDB, '_id' | 'timestamp'>), 
       id: log._id.toHexString(),
-      timestamp: log.timestamp, 
+      timestamp: new Date(log.timestamp), // Ensure it's a Date object
     }));
 
     return { logs, totalCount };
-  } catch (error) {
-    console.error('Error fetching audit log entries from MongoDB:', error);
-    throw new Error('Failed to fetch audit log entries.');
+  } catch (error: any) {
+    let detailedMessage = 'Failed to fetch audit log entries.';
+    // Check for common MongoDB error properties
+    if (error.name && error.message) { // Standard Error object, or MongoDB errors often have these
+        detailedMessage += ` Details: ${error.name} - ${error.message}`;
+        if (error.code) { // MongoDB specific error code
+            detailedMessage += ` (Code: ${error.code})`;
+        }
+        if (process.env.NODE_ENV === 'development' && error.stack) {
+            console.error('Error stack for audit log fetch:', error.stack);
+        }
+    } else {
+        detailedMessage += ` Unexpected error: ${String(error)}`;
+    }
+    console.error('Full error object during audit log fetch:', error); // Log the full error object for server-side inspection
+    throw new Error(detailedMessage); // Re-throw with more details for client/server boundary
   }
 }
-
