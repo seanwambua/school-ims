@@ -30,7 +30,8 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-14 max-w-screen-2xl items-center justify-between px-4 md:px-6 lg:px-8">
         {/* Left Group: Mobile Menu, Logo, Desktop Nav */}
-        <div className="flex items-center gap-x-2 md:gap-x-4">
+        {/* Added min-w-0 here to allow this flex group to shrink if its content (e.g., nav) is too wide */}
+        <div className="flex items-center gap-x-2 md:gap-x-4 min-w-0">
           {/* Mobile Menu Trigger */}
           <div className="md:hidden">
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
@@ -74,16 +75,16 @@ export function SiteHeader() {
             </Sheet>
           </div>
 
-          {/* Logo and Site Name */}
-          <Link href="/" className="flex items-center space-x-2">
+          {/* Logo and Site Name - flex-shrink-0 to prevent logo from being squished */}
+          <Link href="/" className="flex items-center space-x-2 flex-shrink-0">
             <Icons.logo className="h-6 w-6" />
             <span className="hidden sm:inline-block font-bold">
               {siteConfig.name}
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          {/* Desktop Navigation - overflow-x-auto allows nav to scroll internally if too many items, titles are truncated */}
+          <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
             {siteConfig.mainNav.map((item) =>
               item.href ? (
                 <Button
@@ -91,11 +92,11 @@ export function SiteHeader() {
                   variant={pathname.startsWith(item.href) && (item.href !== '/' || pathname === '/') ? 'secondary' : 'ghost'}
                   asChild
                   size="sm"
-                  className="px-3 py-1.5" // Adjusted padding
+                  className="px-3 py-1.5 flex-shrink-0" // flex-shrink-0 ensures buttons don't shrink too much
                 >
                   <Link href={item.href} className="flex items-center gap-1">
                     {item.icon && <item.icon className="h-4 w-4" />}
-                    {item.title}
+                    <span className="truncate">{item.title}</span> {/* Truncate long titles */}
                   </Link>
                 </Button>
               ) : null
@@ -104,7 +105,7 @@ export function SiteHeader() {
         </div>
 
         {/* Right side actions */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-2 flex-shrink-0"> {/* flex-shrink-0 for right side */}
           <ModeToggle />
           <UserNav />
         </div>
@@ -112,3 +113,4 @@ export function SiteHeader() {
     </header>
   );
 }
+
