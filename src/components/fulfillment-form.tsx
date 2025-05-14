@@ -1,4 +1,4 @@
-'use client';
+${'use client';
 
 import * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
@@ -23,17 +23,17 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import type { Item, StaffMember, Grade, Requisition, Fulfillment } from '@/lib/types';
+import type { Item, StaffMember, Grade, Requisition } from '@/lib/types';
 import type { FulfillmentFormValues } from '@/lib/schemas';
 import { useInventoryStore, useFulfillmentStore } from '@/lib/store';
-import { Badge } from '@/components/ui/badge';
+// import { Badge } from '@/components/ui/badge'; // Not used in this component directly
 
 const recipientTypes = [
     { value: 'Staff', label: 'Staff Member' },
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-export const defaultImpromptuItem = { itemId: "", itemName: "", quantityIssued: 1 };
+export const defaultImpromptuItem = { itemId: "", itemName: "", quantityIssued: 1, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 };
 export const baseDefaultFulfillmentFormValues: FulfillmentFormValues = {
   recipientType: "", recipientId: "", notes: "", items: [{ ...defaultImpromptuItem }], requisitionId: undefined,
 };
@@ -59,39 +59,39 @@ export function FulfillmentForm({
     name: "items",
   });
 
-  // Memoize the calculation of reqItemsForForm to avoid re-calculating on every render
-  // if linkedRequisition or allFulfillments haven't changed in a meaningful way for this calculation.
   const reqItemsForForm = React.useMemo(() => {
     if (!linkedRequisition) return null;
 
     const existingFulfillmentsForReq = allFulfillments.filter(f => f.requisitionId === linkedRequisition.id);
 
     return linkedRequisition.items.map(reqItem => {
-        const stockItem = getItemById(reqItem.itemId || '');
+        const stockItem = getItemById(reqItem.itemId || '') || inventoryItems.find(inv => inv.name === reqItem.itemName && !reqItem.itemId);
         const availableStock = stockItem ? stockItem.quantity : 0;
         
         const alreadyIssuedForThisItem = existingFulfillmentsForReq
-            .filter(f => f.itemId === (reqItem.itemId || stockItem?.id))
+            .filter(f => {
+                if (reqItem.itemId) return f.itemId === reqItem.itemId;
+                return f.itemName === reqItem.itemName; // Match by name if req item was "new"
+            })
             .reduce((sum, f) => sum + f.quantityIssued, 0);
         
         const remainingRequested = Math.max(0, reqItem.quantityRequested - alreadyIssuedForThisItem);
-        
-        let quantityToIssue = 0;
+        let quantityToIssueDefault = 0;
         if (remainingRequested > 0 && availableStock > 0) {
-             quantityToIssue = Math.min(remainingRequested, availableStock);
+             quantityToIssueDefault = Math.min(remainingRequested, availableStock);
         }
 
         return {
-            itemId: reqItem.itemId || stockItem?.id || '',
+            itemId: stockItem?.id || reqItem.itemId || '', // Prioritize stockItem ID if resolved
             itemName: stockItem?.name || reqItem.itemName,
-            quantityIssued: quantityToIssue,
-            _maxIssuable: Math.min(availableStock, remainingRequested),
+            quantityIssued: quantityToIssueDefault,
+            _maxIssuable: Math.min(availableStock, remainingRequested), // Max that *can* be issued now
             _requested: reqItem.quantityRequested,
             _alreadyIssued: alreadyIssuedForThisItem,
             _stock: availableStock
         };
-    }).filter(item => item.itemId && getItemById(item.itemId));
-  }, [linkedRequisition, allFulfillments, getItemById]);
+    }).filter(item => (item.itemId && getItemById(item.itemId)) || (!item.itemId && item.itemName)); // Allow items identified by name (new in req) or existing by ID
+  }, [linkedRequisition, allFulfillments, getItemById, inventoryItems]);
 
 
   React.useEffect(() => {
@@ -101,16 +101,13 @@ export function FulfillmentForm({
         form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true }); 
         form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
         
-        form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 }], { shouldValidate: true });
+        form.setValue('items', reqItemsForForm.length > 0 ? reqItemsForForm : [{ ...defaultImpromptuItem }], { shouldValidate: true });
     } else if (!linkedRequisition) {
-        // Only reset if the form was previously for a requisition or if critical fields are missing
         const currentFormValues = form.getValues();
         if (currentFormValues.requisitionId || !currentFormValues.recipientType) { 
              form.reset(baseDefaultFulfillmentFormValues);
         }
     }
-  // Dependencies: `linkedRequisition` (prop) and `reqItemsForForm` (memoized value).
-  // `form` (from useForm) is stable.
   }, [linkedRequisition, reqItemsForForm, form]);
 
 
@@ -207,7 +204,7 @@ export function FulfillmentForm({
                     className="resize-y min-h-[80px]"
                     {...field}
                     value={field.value ?? ''}
-                    disabled={isLinked && !!linkedRequisition?.reason} 
+                    disabled={isLinked && !!linkedRequisition?.reason && linkedRequisition.reason.trim() !== ''} 
                 />
                 </FormControl>
                 <FormMessage />
@@ -224,14 +221,17 @@ export function FulfillmentForm({
             )}
             {fields.map((field, index) => {
                 const currentItemValue = form.watch(`items.${index}.itemId`);
-                const itemDetails = currentItemValue ? getItemById(currentItemValue) : null;
+                const currentItemName = form.watch(`items.${index}.itemName`);
+                const itemDetails = currentItemValue ? getItemById(currentItemValue) : inventoryItems.find(i => i.name === currentItemName);
                 const formItemData = form.watch(`items.${index}`); 
 
                 const maxIssuableForThisInstance = formItemData?._maxIssuable ?? (itemDetails ? itemDetails.quantity : 0);
                 const requestedQty = formItemData?._requested ?? 0;
                 const alreadyIssuedQty = formItemData?._alreadyIssued ?? 0;
                 const stockQty = formItemData?._stock ?? (itemDetails ? itemDetails.quantity : 0);
-                const isStockZero = stockQty === 0;
+                const isStockZeroAndNotLinked = stockQty === 0 && !isLinked; // Only disable if impromptu and stock is zero
+                const isFullyIssuedForReq = isLinked && requestedQty > 0 && (alreadyIssuedQty >= requestedQty);
+
 
             return (
                 <div key={field.id} className="flex flex-col gap-3 p-4 border rounded-md bg-muted/30">
@@ -240,14 +240,21 @@ export function FulfillmentForm({
                         name={`items.${index}.itemId`}
                         render={({ field: itemField }) => (
                         <FormItem className="flex-grow">
-                            <FormLabel>Item {isLinked ? `(Requested: ${requestedQty}, Issued: ${alreadyIssuedQty})` : ''}</FormLabel>
+                            <FormLabel>Item {isLinked ? `(Requested: ${requestedQty}, Issued: ${alreadyIssuedQty}, Stock: ${stockQty})` : `(Stock: ${stockQty})`}</FormLabel>
                              {isLinked ? (
                                 <p className="text-sm p-2 h-10 flex items-center rounded-md border border-input bg-muted">
-                                    {getItemById(itemField.value)?.name || itemField.value} (Stock: {stockQty})
+                                    {formItemData?.itemName || 'N/A'}
                                 </p>
                              ) : (
                                 <Select
-                                    onValueChange={itemField.onChange}
+                                    onValueChange={(value) => {
+                                        const selectedInvItem = getItemById(value);
+                                        itemField.onChange(value);
+                                        form.setValue(`items.${index}.itemName`, selectedInvItem?.name || '');
+                                        form.setValue(`items.${index}._stock`, selectedInvItem?.quantity || 0);
+                                        form.setValue(`items.${index}._maxIssuable`, selectedInvItem?.quantity || 0);
+                                        form.setValue(`items.${index}.quantityIssued`, Math.min(form.getValues(`items.${index}.quantityIssued`), selectedInvItem?.quantity || 0));
+                                    }}
                                     value={itemField.value ?? ''}
                                 >
                                 <FormControl>
@@ -273,7 +280,7 @@ export function FulfillmentForm({
                         name={`items.${index}.quantityIssued`}
                         render={({ field: quantityField }) => (
                             <FormItem className="w-full sm:w-auto">
-                                <FormLabel>Quantity to Issue (Stock: {stockQty})</FormLabel>
+                                <FormLabel>Quantity to Issue</FormLabel>
                                 <FormControl>
                                     <Input
                                         type="number"
@@ -287,14 +294,16 @@ export function FulfillmentForm({
                                             const limitedVal = Math.min(val, maxIssuableForThisInstance);
                                             quantityField.onChange(isNaN(limitedVal) || limitedVal < 0 ? 0 : limitedVal);
                                         }}
-                                        disabled={isStockZero && !isLinked} 
+                                        disabled={isStockZeroAndNotLinked || isFullyIssuedForReq} 
                                     />
                                 </FormControl>
-                                {isStockZero && !isLinked && (
-                                    <FormDescription className="text-destructive">No stock for this item.</FormDescription>
+                                {(isStockZeroAndNotLinked || isFullyIssuedForReq) && (
+                                    <FormDescription className="text-destructive">
+                                        {isFullyIssuedForReq ? 'Item fully issued for this requisition.' : 'No stock for this item.'}
+                                    </FormDescription>
                                 )}
-                                {stockQty > 0 && Number(quantityField.value) > maxIssuableForThisInstance && (
-                                    <FormDescription className="text-destructive">Max: {maxIssuableForThisInstance}</FormDescription>
+                                {stockQty > 0 && !isFullyIssuedForReq && Number(quantityField.value) > maxIssuableForThisInstance && (
+                                    <FormDescription className="text-destructive">Max issuable: {maxIssuableForThisInstance}</FormDescription>
                                 )}
                                 <FormMessage />
                             </FormItem>
@@ -321,7 +330,7 @@ export function FulfillmentForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => append({...defaultImpromptuItem, _maxIssuable:0, _requested:0, _alreadyIssued:0, _stock:0 })}
+                onClick={() => append({...defaultImpromptuItem })}
                 className="mt-2"
                 >
                 <PlusCircle className="mr-2 h-4 w-4" />
@@ -333,3 +342,7 @@ export function FulfillmentForm({
   );
 }
 
+}]]$></content>
+  </change>
+  <change>
+    <file>src/lib

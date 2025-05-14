@@ -1,4 +1,3 @@
-
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
@@ -149,22 +148,27 @@ export const useRequisitionStore = create(
         set((state) => ({
           requisitions: state.requisitions.map((req) => {
             if (req.id === requisitionId) {
-              const updatedReq = { ...req, status, lastUpdated: new Date() }; 
+              const updatedReq = { ...req, status, lastUpdated: new Date() };
               if (status === 'Approved' && !req.dateApproved) {
                 updatedReq.dateApproved = new Date();
                 if (adminId) updatedReq.approvedBy = adminId;
               }
-              if ((status === 'Issued' || status === 'Partially Issued') && !req.dateIssued) {
-                if(!updatedReq.dateApproved) updatedReq.dateApproved = new Date(); 
-                if(adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
-                updatedReq.dateIssued = new Date();
-              }
-              if (status === 'Rejected' || status === 'Pending') { 
-                if (!updatedReq.isAmended) {
-                    updatedReq.dateApproved = undefined;
-                    updatedReq.approvedBy = undefined;
+              if ((status === 'Issued' || status === 'Partially Issued')) {
+                if(!updatedReq.dateApproved) { // If it wasn't approved formally before, mark as approved now
+                    updatedReq.dateApproved = new Date();
+                    if(adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
                 }
-                updatedReq.dateIssued = undefined;
+                if (!req.dateIssued) { // Only set dateIssued if it's the first time it's being issued/partially issued
+                    updatedReq.dateIssued = new Date();
+                }
+              }
+              if (status === 'Rejected' || (status === 'Pending' && !req.isAmended) ) { 
+                // If reverting to Pending from other than Approved (e.g. after edit of Rejected),
+                // or if it's a simple rejection, clear approval details.
+                // If it's an amendment (isAmended is true), Pending status keeps old approval details for context.
+                updatedReq.dateApproved = undefined;
+                updatedReq.approvedBy = undefined;
+                updatedReq.dateIssued = undefined; // Also clear issued date if rejected or reset to pending from non-amended
               }
               return updatedReq;
             }
@@ -244,3 +248,5 @@ export const useRequisitionStore = create(
     }
   )
 );
+
+```
