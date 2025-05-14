@@ -368,12 +368,14 @@ export default function FulfillmentPage() {
     }
 
     const handleExportFulfillments = () => {
-        if (filteredFulfillments.length === 0) {
+        // Fetch all fulfillments, not just filtered ones for export
+        const allFulfillmentsForExport = useFulfillmentStore.getState().fulfillments;
+        if (allFulfillmentsForExport.length === 0) {
           toast({ title: "No Data", description: "There are no fulfillment records to export.", variant: "destructive" });
           return;
         }
-        const dataToExport = filteredFulfillments.flatMap(f => {
-            if (!f.items || !Array.isArray(f.items)) { // Defensive check
+        const dataToExport = allFulfillmentsForExport.flatMap(f => {
+            if (!f.items || !Array.isArray(f.items)) { 
                 console.warn(`Fulfillment record ${f.id} has missing or invalid items array.`);
                 return [];
             }
@@ -392,23 +394,13 @@ export default function FulfillmentPage() {
             }))
         });
     
-        // For debugging:
-        console.log('[FulfillmentPage] Export - Type of dataToExport:', typeof dataToExport);
-        console.log('[FulfillmentPage] Export - Is dataToExport an array?:', Array.isArray(dataToExport));
-        if (Array.isArray(dataToExport)) {
-            console.log('[FulfillmentPage] Export - dataToExport sample (first 2):', dataToExport.slice(0, 2));
-            if (dataToExport.length > 0) {
-                console.log('[FulfillmentPage] Export - First item structure:', dataToExport[0]);
-            }
-        }
-
-
         const now = new Date();
         const dateString = now.toISOString().split('T')[0];
         const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
         const filename = `fulfillments_export_${dateString}_${timeString}.csv`;
     
         exportDataToCSV(dataToExport, filename);
+        // logAuditEvent({action: 'EXPORT_FULFILLMENTS_CSV', details: `Exported ${allFulfillmentsForExport.length} fulfillment records. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logging disabled
         toast({ title: "Fulfillments Exported", description: "Fulfillment data has been exported to CSV."});
       };
     
@@ -769,4 +761,5 @@ export default function FulfillmentPage() {
 
 
       
+
 
