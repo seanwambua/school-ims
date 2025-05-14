@@ -1,7 +1,7 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { Fulfillment, FulfillmentType } from '@/lib/types';
+import type { Fulfillment, FulfillmentType, FulfillmentItem } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 
 const initialMockFulfillments: Fulfillment[] = [];
@@ -28,6 +28,7 @@ export const useFulfillmentStore = create(
         const newFulfillment: Fulfillment = {
           ...fulfillmentData,
           id: generateId('fulfill'),
+          items: fulfillmentData.items.map(item => ({ ...item })), // Ensure items array is correctly structured
           dateIssued: dateIssued || new Date(),
           lastUpdated: new Date(),
         };
@@ -71,6 +72,7 @@ export const useFulfillmentStore = create(
       setFulfillments: (fulfillments) => set({ 
           fulfillments: fulfillments.map(f => ({
               ...f, 
+              items: f.items.map(item => ({...item })), // Ensure items are correctly mapped
               dateIssued: new Date(f.dateIssued), 
               lastUpdated: new Date(f.lastUpdated) 
           })).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
@@ -86,6 +88,7 @@ export const useFulfillmentStore = create(
           ...restOfState,
           fulfillments: fulfillments.map(fulfillment => ({
             ...fulfillment,
+            items: fulfillment.items.map(item => ({...item })), // Serialize items
             dateIssued: fulfillment.dateIssued instanceof Date ? fulfillment.dateIssued.toISOString() : String(fulfillment.dateIssued),
             lastUpdated: fulfillment.lastUpdated instanceof Date ? fulfillment.lastUpdated.toISOString() : String(fulfillment.lastUpdated),
           })),
@@ -102,6 +105,7 @@ export const useFulfillmentStore = create(
             ...state,
             fulfillments: Array.isArray(state.fulfillments) ? state.fulfillments.map((fulfillment: any) => ({
               ...fulfillment,
+              items: Array.isArray(fulfillment.items) ? fulfillment.items.map((item: any) => ({...item})) : [], // Deserialize items
               dateIssued: new Date(fulfillment.dateIssued),
               lastUpdated: new Date(fulfillment.lastUpdated),
             })) : initialMockFulfillments,
@@ -112,3 +116,4 @@ export const useFulfillmentStore = create(
     }
   )
 );
+

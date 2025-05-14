@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFulfillmentStore, useInventoryStore, useSettingsStore, useRequisitionStore, useUIDialogStore } from '@/lib/store';
-import type { Fulfillment, FulfillmentType, Item, Requisition, StaffMember, Grade, RequisitionStatus } from "@/lib/types";
+import type { Fulfillment, FulfillmentType, Item, Requisition, StaffMember, Grade, RequisitionStatus, FulfillmentItem } from "@/lib/types";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
@@ -135,8 +135,9 @@ export default function FulfillmentPage() {
     const filteredFulfillments = React.useMemo(() => {
         if (!isClient) return [];
         return fulfillments.filter(fulfillment => {
+            const fulfillmentItemName = fulfillment.items.length > 0 ? fulfillment.items[0].itemName : 'N/A';
             const matchesSearch = searchTermFulfillments === '' ||
-                fulfillment.itemName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
+                fulfillmentItemName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
                 fulfillment.issuedTo.name.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
                 (fulfillment.requisitionId && getRequisitionById(fulfillment.requisitionId)?.requisitionNumber.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
                 (fulfillment.notes && fulfillment.notes.toLowerCase().includes(searchTermFulfillments.toLowerCase()));
@@ -162,7 +163,7 @@ export default function FulfillmentPage() {
         if (!isClient) return { totalFulfillments: 0, requisitionFulfillments: 0, impromptuFulfillments: 0, totalQuantityIssued: 0, pendingApprovals: 0 };
         const reqCount = filteredFulfillments.filter(f => f.type === 'Requisition').length;
         const impCount = filteredFulfillments.filter(f => f.type === 'Impromptu').length;
-        const totalQty = filteredFulfillments.reduce((sum, f) => sum + f.quantityIssued, 0);
+        const totalQty = filteredFulfillments.reduce((sum, f) => sum + f.items.reduce((itemSum, item) => itemSum + item.quantityIssued, 0), 0);
         const pendingApprovalCount = actionableRequisitions.filter(r => r.status === 'Pending').length;
         return {
             totalFulfillments: filteredFulfillments.length,
@@ -254,7 +255,6 @@ export default function FulfillmentPage() {
             : grades.find(g => g.id === values.recipientId);
 
         if (!issuedTo) {
-            // logAuditEvent({action: 'CREATE_FULFILLMENT_FAILURE', details: `Invalid recipient: Type - ${values.recipientType}, ID - ${values.recipientId}`, status: 'failure', userContext: currentUser, newState: values}); // Audit logging disabled
             toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
             return;
         }
@@ -263,52 +263,59 @@ export default function FulfillmentPage() {
 
         if (itemsToProcess.length === 0) {
             toast({ title: "No Items to Fulfill", description: "Please specify a quantity greater than 0 for at least one item.", variant: "destructive" });
-            // logAuditEvent({action: values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', details: 'No items with quantity > 0 submitted.', status: 'failure', userContext: currentUser, targetId: values.requisitionId, newState: values}); // Audit logging disabled
             return;
         }
+        
+        const fulfillmentItemsForRecord: FulfillmentItem[] = [];
 
         for (const fulfilledItem of itemsToProcess) {
             const stockItem = getItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
-                // logAuditEvent({action: 'CREATE_FULFILLMENT_FAILURE', details: `Insufficient stock for item ID ${fulfilledItem.itemId}. Required: ${fulfilledItem.quantityIssued}, Available: ${stockItem?.quantity || 0}`, status: 'failure', userContext: currentUser, targetId: fulfilledItem.itemId, newState: values}); // Audit logging disabled
-                toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemId}". Available: ${stockItem?.quantity || 0}. Quantity requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
+                toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemId}". Available: ${stockItem?.quantity || 0}. Requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
                 return;
+            }
+            if(stockItem) {
+                fulfillmentItemsForRecord.push({
+                    itemId: stockItem.id,
+                    itemName: stockItem.name,
+                    quantityIssued: fulfilledItem.quantityIssued,
+                });
             }
         }
 
         try {
-            const fulfilledItemsDetailsForLog: any[] = [];
-            itemsToProcess.forEach(fulfilledItem => {
-                 const stockItem = getItemById(fulfilledItem.itemId);
-                 if (stockItem) { 
-                    const newFulfillment = addFulfillmentToStore({
-                        itemId: fulfilledItem.itemId, itemName: stockItem.name, quantityIssued: fulfilledItem.quantityIssued,
-                        issuedTo: { id: issuedTo.id, name: issuedTo.name, type: values.recipientType as 'Staff' | 'Grade' },
-                        issuedBy: "staff-current-user-mock", 
-                        type: values.requisitionId ? 'Requisition' : 'Impromptu',
-                        requisitionId: values.requisitionId, notes: values.notes,
-                    });
-                    fulfilledItemsDetailsForLog.push({itemId: newFulfillment.itemId, itemName: newFulfillment.itemName, quantity: newFulfillment.quantityIssued});
-                    updateInventoryItem(stockItem.id, { quantity: stockItem.quantity - fulfilledItem.quantityIssued });
-                 }
+            const newFulfillment = addFulfillmentToStore({
+                items: fulfillmentItemsForRecord,
+                issuedTo: { id: issuedTo.id, name: issuedTo.name, type: values.recipientType as 'Staff' | 'Grade' },
+                issuedBy: "staff-current-user-mock", 
+                type: values.requisitionId ? 'Requisition' : 'Impromptu',
+                requisitionId: values.requisitionId, notes: values.notes,
             });
 
+            // Update inventory for each fulfilled item
+            fulfillmentItemsForRecord.forEach(item => {
+                const stockItem = getItemById(item.itemId);
+                if (stockItem) {
+                    updateInventoryItem(stockItem.id, { quantity: stockItem.quantity - item.quantityIssued });
+                }
+            });
+            
             if (values.requisitionId) {
                 const requisition = getRequisitionById(values.requisitionId);
                 if (requisition) {
-                    const allFulfillmentsForThisReq = getFulfillmentsByRequisitionId(values.requisitionId); 
-
+                    const allFulfillmentsForThisReq = getFulfillmentsByRequisitionId(values.requisitionId);
                     let allItemsInReqFullyFulfilled = true;
                     let atLeastOneItemInReqHasSomeFulfillment = false;
 
                     for (const reqItem of requisition.items) {
                         const totalIssuedForThisReqItem = allFulfillmentsForThisReq
-                            .filter(f => {
-                                if (reqItem.itemId) return f.itemId === reqItem.itemId;
-                                return f.itemName === reqItem.itemName; 
+                            .flatMap(f => f.items) // Get all items from all fulfillments for this req
+                            .filter(fi => {
+                                if (reqItem.itemId) return fi.itemId === reqItem.itemId;
+                                return fi.itemName === reqItem.itemName; 
                             })
-                            .reduce((sum, f) => sum + f.quantityIssued, 0);
-
+                            .reduce((sum, fi) => sum + fi.quantityIssued, 0);
+                        
                         if (totalIssuedForThisReqItem < reqItem.quantityRequested) {
                             allItemsInReqFullyFulfilled = false;
                         }
@@ -320,21 +327,17 @@ export default function FulfillmentPage() {
                     if (allItemsInReqFullyFulfilled) {
                         if (requisition.status !== 'Issued') {
                            updateRequisitionStatus(values.requisitionId, 'Issued');
-                           // logAuditEvent({action: 'PROCESS_REQUISITION_FULFILLMENT', details: `Requisition ${requisition.requisitionNumber} fully issued.`, status: 'success', userContext: currentUser, targetId: values.requisitionId}); // Audit logging disabled
                         }
                     } else if (atLeastOneItemInReqHasSomeFulfillment) {
                         if (requisition.status !== 'Partially Issued') {
                             updateRequisitionStatus(values.requisitionId, 'Partially Issued');
-                            // logAuditEvent({action: 'PROCESS_REQUISITION_FULFILLMENT', details: `Requisition ${requisition.requisitionNumber} partially issued.`, status: 'success', userContext: currentUser, targetId: values.requisitionId}); // Audit logging disabled
                         }
                     }
                 }
             }
-            // logAuditEvent({action: values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT' : 'CREATE_IMPROMPTU_FULFILLMENT', details: `Items fulfilled to ${issuedTo.name}. Items: ${JSON.stringify(fulfilledItemsDetailsForLog)}`, status: 'success', userContext: currentUser, targetId: values.requisitionId, newState: values}); // Audit logging disabled
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
         } catch (error: any) {
-            // logAuditEvent({action: values.requisitionId ? 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' : 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE', details: `Failed to record fulfillment: ${error.message}`, status: 'failure', userContext: currentUser, targetId: values.requisitionId, newState: values}); // Audit logging disabled
             toast({ title: "Error", description: "Failed to record fulfillment. Please try again.", variant: "destructive" });
         }
     };
@@ -343,7 +346,6 @@ export default function FulfillmentPage() {
     const executeBatchDeleteFulfillment = () => {
         const fulfillmentsToDeleteDetails = selectedFulfillmentIds.map(id => fulfillments.find(f => f.id === id)).filter(Boolean) as Fulfillment[];
         deleteMultipleFulfillments(selectedFulfillmentIds);
-        // logAuditEvent({action: 'BATCH_DELETE_FULFILLMENTS', details: `Deleted ${selectedFulfillmentIds.length} fulfillment records.`, status: 'success', userContext: currentUser, previousState: fulfillmentsToDeleteDetails.map(f => ({ id: f.id, itemName: f.itemName, quantityIssued: f.quantityIssued }))}); // Audit logging disabled
         toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
     };
@@ -369,19 +371,21 @@ export default function FulfillmentPage() {
           toast({ title: "No Data", description: "There are no fulfillment records to export.", variant: "destructive" });
           return;
         }
-        const dataToExport = filteredFulfillments.map(f => ({
-          'Fulfillment ID': f.id,
-          'Date Issued': f.dateIssued.toISOString().split('T')[0],
-          'Item Name': f.itemName,
-          'Quantity Issued': f.quantityIssued,
-          'Issued To Name': f.issuedTo.name,
-          'Issued To Type': f.issuedTo.type,
-          'Issued By': f.issuedBy,
-          'Fulfillment Type': f.type,
-          'Requisition No.': f.requisitionId ? getRequisitionById(f.requisitionId)?.requisitionNumber || 'N/A' : 'N/A',
-          'Notes': f.notes || '',
-          'Last Updated': f.lastUpdated.toISOString().split('T')[0],
-        }));
+        const dataToExport = filteredFulfillments.flatMap(f => 
+            f.items.map(item => ({
+                'Fulfillment ID': f.id,
+                'Date Issued': f.dateIssued.toISOString().split('T')[0],
+                'Item Name': item.itemName,
+                'Quantity Issued': item.quantityIssued,
+                'Issued To Name': f.issuedTo.name,
+                'Issued To Type': f.issuedTo.type,
+                'Issued By': f.issuedBy,
+                'Fulfillment Type': f.type,
+                'Requisition No.': f.requisitionId ? getRequisitionById(f.requisitionId)?.requisitionNumber || 'N/A' : 'N/A',
+                'Notes': f.notes || '',
+                'Last Updated': f.lastUpdated.toISOString().split('T')[0],
+            }))
+        );
     
         const now = new Date();
         const dateString = now.toISOString().split('T')[0];
@@ -389,7 +393,6 @@ export default function FulfillmentPage() {
         const filename = `fulfillments_export_${dateString}_${timeString}.csv`;
     
         exportDataToCSV(dataToExport, filename);
-        // logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${filteredFulfillments.length} fulfillment records to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logging disabled
         toast({ title: "Fulfillments Exported", description: "Fulfillment data has been exported to CSV."});
       };
     
@@ -434,7 +437,7 @@ export default function FulfillmentPage() {
                             <div className="text-2xl font-bold">
                                 {isClient ? fulfillmentMetrics.totalFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
                             </div>
-                            <p className="text-xs text-muted-foreground">Line items matching filters</p>
+                            <p className="text-xs text-muted-foreground">Total fulfillment records</p>
                         </CardContent>
                     </Card>
                     <Card>
@@ -575,11 +578,11 @@ export default function FulfillmentPage() {
                     <CardContent>
                         <div className="overflow-x-auto">
                             <Table>
-                                <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Item Name</TableHead><TableHead className="text-right">Qty</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                                <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Items Fulfilled</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                                 <TableBody>
-                                    {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-5 w-10 rounded ml-auto" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
-                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.itemName}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium">{fulfillment.itemName}</TableCell><TableCell className="text-right">{fulfillment.quantityIssued}</TableCell><TableCell>{fulfillment.issuedTo.name} ({fulfillment.issuedTo.type})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
-                                    ) : ( <TableRow><TableCell colSpan={10} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
+                                    {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
+                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map(i => i.itemName).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map(i => `${i.itemName} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{fulfillment.issuedTo.name} ({fulfillment.issuedTo.type})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
+                                    ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
                                 </TableBody>
                             </Table>
                         </div>
@@ -627,19 +630,25 @@ export default function FulfillmentPage() {
                             <DialogTitle>Fulfillment Details</DialogTitle>
                             {viewingFulfillment && (
                                 <DialogDescription>
-                                    Record for item "{viewingFulfillment.itemName}" fulfilled on <ClientOnlyDate date={viewingFulfillment.dateIssued} />.
+                                    Record for fulfillment ID {viewingFulfillment.id} on <ClientOnlyDate date={viewingFulfillment.dateIssued} />.
                                 </DialogDescription>
                             )}
                         </DialogHeader>
                         {viewingFulfillment ? (
-                            <div className="grid gap-3 py-4 text-sm">
-                                <p><span className="font-semibold">Item:</span> {viewingFulfillment.itemName}</p>
-                                <p><span className="font-semibold">Quantity Fulfilled:</span> {viewingFulfillment.quantityIssued}</p>
+                            <div className="grid gap-3 py-4 text-sm max-h-[60vh] overflow-y-auto">
                                 <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedTo.name} ({viewingFulfillment.issuedTo.type})</p>
                                 <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy}</p>
                                 <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></div>
                                 {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber || viewingFulfillment.requisitionId}</p>}
                                 {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {viewingFulfillment.notes}</p>}
+                                <h4 className="font-semibold text-md mt-2">Items Fulfilled:</h4>
+                                {viewingFulfillment.items.length > 0 ? (
+                                    <ul className="list-disc list-inside space-y-1 pl-4">
+                                        {viewingFulfillment.items.map(item => (
+                                            <li key={item.itemId}>{item.itemName} - Quantity: {item.quantityIssued}</li>
+                                        ))}
+                                    </ul>
+                                ) : <p className="text-muted-foreground">No items in this fulfillment record.</p>}
                             </div>
                         ) : <p className="text-muted-foreground">Loading details...</p>}
                         <DialogFooter>
@@ -677,25 +686,19 @@ export default function FulfillmentPage() {
                                                     <TableHead>Description</TableHead>
                                                     <TableHead>Unit</TableHead>
                                                     <TableHead className="text-right">Requested</TableHead>
-                                                    {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
-                                                        <>
-                                                            <TableHead className="text-right">Issued</TableHead>
-                                                            <TableHead className="text-right">Remaining</TableHead>
-                                                        </>
-                                                    )}
+                                                    <TableHead className="text-right">Issued</TableHead>
+                                                    <TableHead className="text-right">Remaining</TableHead>
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
                                                 {viewingRequisition.items.map((item, idx) => {
-                                                    let totalIssuedForItem = 0;
-                                                    if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
-                                                        totalIssuedForItem = fulfillments
-                                                            .filter(f => {
-                                                                if (item.itemId) return f.requisitionId === viewingRequisition.id && f.itemId === item.itemId;
-                                                                return f.requisitionId === viewingRequisition.id && f.itemName === item.itemName;
-                                                            })
-                                                            .reduce((sum, f) => sum + f.quantityIssued, 0);
-                                                    }
+                                                    const fulfillmentsForThisItem = fulfillments
+                                                        .flatMap(f => f.items)
+                                                        .filter(fi => {
+                                                             if (item.itemId) return viewingRequisition && f.requisitionId === viewingRequisition.id && fi.itemId === item.itemId;
+                                                             return viewingRequisition && f.requisitionId === viewingRequisition.id && fi.itemName === item.itemName;
+                                                        });
+                                                    const totalIssuedForItem = fulfillmentsForThisItem.reduce((sum, fi) => sum + fi.quantityIssued, 0);
                                                     const quantityRemaining = item.quantityRequested - totalIssuedForItem;
 
                                                     return (
@@ -704,12 +707,8 @@ export default function FulfillmentPage() {
                                                             <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
                                                             <TableCell>{item.itemUnit || '-'}</TableCell>
                                                             <TableCell className="text-right">{item.quantityRequested}</TableCell>
-                                                            {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
-                                                                <>
-                                                                    <TableCell className="text-right">{totalIssuedForItem}</TableCell>
-                                                                    <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
-                                                                </>
-                                                            )}
+                                                            <TableCell className="text-right">{totalIssuedForItem}</TableCell>
+                                                            <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
                                                         </TableRow>
                                                     );
                                                 })}

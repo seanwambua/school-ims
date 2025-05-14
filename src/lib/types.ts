@@ -1,4 +1,5 @@
 
+
 import type { ObjectId } from 'mongodb';
 
 export interface Item {
@@ -8,11 +9,11 @@ export interface Item {
   category: string; 
   quantity: number;
   unit: string; 
-  reorderPoint: number; // No longer optional, should default to 0 if not provided. Schema handles default.
+  reorderPoint: number; 
   supplier?: string; 
   location?: string; 
   lastUpdated: Date;
-  userId?: string; // Added to reflect creator tracking
+  userId?: string; 
 }
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
@@ -23,7 +24,7 @@ export interface StorageLocation {
     name: string;
     description?: string;
     lastUpdated: Date; 
-    userId?: string; // For consistency, if locations are user-specific
+    userId?: string; 
 }
 
 
@@ -56,7 +57,7 @@ export interface Requisition {
   notes?: string;
   isAmended?: boolean; 
   lastUpdated: Date; 
-  userId?: string; // User who created/owns this requisition
+  userId?: string; 
 }
 
 export interface StaffMember {
@@ -67,7 +68,6 @@ export interface StaffMember {
   email?: string;
   phone?: string;
   lastUpdated: Date; 
-  // userId?: string; // If staff members are managed globally, this might not be needed. If they are user-specific, add it.
 }
 
 export interface Grade {
@@ -75,28 +75,31 @@ export interface Grade {
   name: string; 
   teacherInCharge?: string; 
   lastUpdated: Date; 
-  // userId?: string; // Similarly, for grades.
 }
 
 export type FulfillmentType = 'Requisition' | 'Impromptu';
 
+export interface FulfillmentItem {
+    itemId: string;
+    itemName: string;
+    quantityIssued: number;
+}
+
 export interface Fulfillment {
   id: string; 
-  itemId: string;
-  itemName: string; 
-  quantityIssued: number;
+  items: FulfillmentItem[]; // Changed from single item to array
   issuedTo: {
     id: string;
     name: string;
     type: 'Staff' | 'Grade';
   };
   dateIssued: Date;
-  issuedBy: string; // Could be a userId or name
+  issuedBy: string; 
   type: FulfillmentType;
   requisitionId?: string; 
   notes?: string;
   lastUpdated: Date; 
-  userId?: string; // User who recorded this fulfillment
+  userId?: string; 
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
@@ -117,17 +120,16 @@ export interface PurchaseOrder {
   items: PurchaseOrderItem[];
   status: PurchaseOrderStatus;
   notes?: string;
-  createdBy: string; // Could be a userId or name
+  createdBy: string; 
   approvedBy?: string; 
   dateApproved?: Date;
   dateOrdered?: Date;
   dateReceived?: Date;
   dateCancelled?: Date;
   lastUpdated: Date; 
-  userId?: string; // User who created/owns this PO
+  userId?: string; 
 }
 
-// Audit Logging Types
 export type AuditLogActionType = 
   | 'ADD_ITEM' | 'UPDATE_ITEM' | 'DELETE_ITEM' | 'BATCH_DELETE_ITEMS' | 'BATCH_UPDATE_ITEMS'
   | 'ADD_LOCATION' | 'UPDATE_LOCATION' | 'DELETE_LOCATION' | 'BATCH_DELETE_LOCATIONS'
@@ -154,8 +156,8 @@ export type AuditLogActionType =
   | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE'
   | 'IMPORT_ITEMS_SUCCESS' | 'IMPORT_ITEMS_FAILURE' | 'IMPORT_ITEMS_PARTIAL_FAILURE' | 'EXPORT_INVENTORY_CSV' | 'IMPORT_ITEM_MAPPED_UPDATE'
   | 'IMPORT_FULFILLMENTS_SUCCESS' | 'IMPORT_FULFILLMENTS_FAILURE'
-  | 'DELETE_ITEM_INITIATED' // For audit log trail
-  | 'GENERATE_REPORT'; // For reports page
+  | 'DELETE_ITEM_INITIATED' 
+  | 'GENERATE_REPORT'; 
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
@@ -182,7 +184,6 @@ export interface RequisitionSummaryItem {
   fulfillableBySystemFCFS: number; 
 }
 
-// Types for data synchronization
 export type SyncableCollection = 'items' | 'locations' | 'requisitions' | 'fulfillments' | 'purchaseOrders' | 'settings';
 
 export interface AllLocalData {
@@ -216,4 +217,5 @@ export interface CloudChange {
     id: string;
     data: any;
 }
+
 
