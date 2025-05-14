@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -5,7 +6,7 @@ import * as LabelPrimitive from "@radix-ui/react-label"
 import { Slot } from "@radix-ui/react-slot"
 import {
   Controller,
-  FormProvider,
+  FormProvider as RHFFormProvider, // Renamed to avoid conflict
   useFormContext,
   type ControllerProps,
   type FieldPath,
@@ -15,7 +16,8 @@ import {
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 
-const Form = FormProvider
+// This Form is the one from shadcn/ui, which is essentially an alias for RHFFormProvider
+const Form = RHFFormProvider 
 
 type FormFieldContextValue<
   TFieldValues extends FieldValues = FieldValues,
@@ -175,4 +177,5 @@ export {
   FormDescription,
   FormMessage,
   FormField,
+  RHFFormProvider // Export the renamed FormProvider
 }

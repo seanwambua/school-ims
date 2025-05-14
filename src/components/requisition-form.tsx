@@ -3,7 +3,8 @@
 
 import * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import { useFieldArray } from "react-hook-form";
+import { useFieldArray, FormProvider as RHFFormProvider, useForm as useReactHookForm } from "react-hook-form"; // Added FormProvider and useReactHookForm
+import { zodResolver } from "@hookform/resolvers/zod"; // Added zodResolver
 import { PlusCircle, Trash2, Check, ChevronsUpDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,8 @@ import {
   FormLabel,
   FormMessage,
   FormDescription,
-} from "@/components/ui/form";
+  // FormProvider, // This is from react-hook-form, already imported as RHFFormProvider
+} from "@/components/ui/form"; // This Form is from shadcn
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -38,11 +40,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { Item, StaffMember, Grade, Requisition } from '@/lib/types'; // Added Requisition
-import type { RequisitionFormValues } from '@/lib/schemas';
+import type { Item, StaffMember, Grade, Requisition } from '@/lib/types';
+import type { RequisitionFormValues, StaffFormValues } from '@/lib/schemas'; // Added StaffFormValues
+import { staffFormSchema } from '@/lib/schemas'; // Added staffFormSchema
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
-import { useSettingsStore, useInventoryStore } from '@/lib/store'; // Removed useRequisitionStore as it's not used here
+import { useSettingsStore, useInventoryStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast'; 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
 
@@ -52,7 +55,6 @@ const requesterTypes = [
     { value: 'Grade', label: 'Grade/Class' },
 ];
 
-// Define defaultRequisitionFormValues as a stable constant
 export const defaultRequisitionFormValues: RequisitionFormValues = {
   requesterType: "",
   requesterId: "",
@@ -66,19 +68,21 @@ interface RequisitionFormProps {
   staffMembers: StaffMember[];
   grades: Grade[];
   isEditing?: boolean;
-  editingRequisition?: Requisition | null; // Pass the full requisition object for editing
+  editingRequisition?: Requisition | null;
 }
 
 export function RequisitionForm({
   form,
   inventoryItems,
-  staffMembers,
-  grades,
+  staffMembers: initialStaffMembers, // Renamed to avoid conflict with store
+  grades: initialGrades,             // Renamed to avoid conflict with store
   isEditing = false,
   editingRequisition,
 }: RequisitionFormProps) {
-  const { units, addUnit } = useSettingsStore();
-  const { getItemById } = useInventoryStore(); // getItemById for populating details
+  const { units, addUnit, addStaffMember } = useSettingsStore();
+  const storeStaffMembers = useSettingsStore(state => state.staffMembers);
+  const storeGrades = useSettingsStore(state => state.grades);
+  const { getItemById } = useInventoryStore();
   const { toast } = useToast(); 
 
   const { fields, append, remove } = useFieldArray({
@@ -92,6 +96,12 @@ export function RequisitionForm({
   const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState<Record<number, boolean>>({});
   const [newUnitName, setNewUnitName] = React.useState('');
   const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
+
+  const [isAddStaffDialogOpen, setIsAddStaffDialogOpen] = React.useState(false);
+  const newStaffForm = useReactHookForm<StaffFormValues>({
+    resolver: zodResolver(staffFormSchema),
+    defaultValues: { name: "", role: "", department: "", email: "", phone: "" },
+  });
 
   React.useEffect(() => {
     if (isEditing && editingRequisition) {
@@ -107,11 +117,7 @@ export function RequisitionForm({
                 quantityRequested: item.quantityRequested,
             })),
         });
-    } else if (!isEditing) {
-        // form.reset(defaultRequisitionFormValues); // This was causing issues if form was shared; handled by parent
     }
-  // Dependencies: editingRequisition for edit mode, form.reset (stable), isEditing.
-  // If editingRequisition object reference is stable from parent, this is fine.
   }, [isEditing, editingRequisition, form]);
 
 
@@ -142,6 +148,22 @@ export function RequisitionForm({
     } else {
       setUnitErrorMessage(result.message || 'Failed to add unit.');
       toast({ title: "Error Adding Unit", description: result.message || 'Failed to add unit.', variant: "destructive" });
+    }
+  };
+
+  const handleAddNewStaffSubmit = (values: StaffFormValues) => {
+    const result = addStaffMember(values);
+    if (result.success && result.data) {
+      form.setValue('requesterId', result.data.id, { shouldValidate: true });
+      toast({ title: "Staff Member Added", description: `"${result.data.name}" has been added.` });
+      setIsAddStaffDialogOpen(false);
+      newStaffForm.reset();
+    } else {
+      newStaffForm.setError(result.message?.toLowerCase().includes("name") ? "name" : "role", { 
+        type: "manual", 
+        message: result.message || "Failed to add staff member." 
+      });
+      toast({ title: "Error", description: result.message || "Failed to add staff member.", variant: "destructive" });
     }
   };
 
@@ -186,7 +208,14 @@ export function RequisitionForm({
             <FormItem>
               <FormLabel>Specific {selectedRequesterType || 'Requester'} *</FormLabel>
               <Select
-                onValueChange={field.onChange}
+                onValueChange={(value) => {
+                  if (value === "__ADD_NEW_STAFF__" && selectedRequesterType === 'Staff') {
+                    newStaffForm.reset({ name: "", role: "" });
+                    setIsAddStaffDialogOpen(true);
+                  } else {
+                    field.onChange(value);
+                  }
+                }}
                 value={field.value ?? ''}
                 disabled={!selectedRequesterType}
               >
@@ -196,14 +225,28 @@ export function RequisitionForm({
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {selectedRequesterType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").map((staff) => (
-                    <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
-                  ))}
-                  {selectedRequesterType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").map((grade) => (
+                  {selectedRequesterType === 'Staff' && (
+                    <>
+                      <SelectGroup>
+                        {storeStaffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").map((staff) => (
+                          <SelectItem key={staff.id} value={staff.id}>{staff.name} ({staff.role})</SelectItem>
+                        ))}
+                        {storeStaffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").length === 0 && (
+                           <SelectItem value="NO_STAFF_PLACEHOLDER_REQ_FORM" disabled>No staff members available - add one</SelectItem>
+                        )}
+                      </SelectGroup>
+                      <SelectGroup>
+                          <SelectItem value="__ADD_NEW_STAFF__" className="font-semibold text-primary">
+                              + Add New Staff Member
+                          </SelectItem>
+                      </SelectGroup>
+                    </>
+                  )}
+                  {selectedRequesterType === 'Grade' && storeGrades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").map((grade) => (
                     <SelectItem key={grade.id} value={grade.id}>{grade.name}</SelectItem>
                   ))}
-                  {(!selectedRequesterType || (selectedRequesterType === 'Staff' && staffMembers.filter(s => s && typeof s.id === 'string' && s.id.trim() !== "").length === 0) || (selectedRequesterType === 'Grade' && grades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").length === 0)) && (
-                    <SelectItem value="NO_OPTIONS_PLACEHOLDER_REQ_FORM" disabled>No {selectedRequesterType?.toLowerCase() || 'requester'}s available</SelectItem>
+                  {(!selectedRequesterType || (selectedRequesterType === 'Grade' && storeGrades.filter(g => g && typeof g.id === 'string' && g.id.trim() !== "").length === 0)) && (
+                    <SelectItem value="NO_OPTIONS_PLACEHOLDER_REQ_FORM" disabled>No {selectedRequesterType ? `${selectedRequesterType.toLowerCase()}s` : 'requester'} available</SelectItem>
                   )}
                 </SelectContent>
               </Select>
@@ -241,7 +284,6 @@ export function RequisitionForm({
         )}
         {fields.map((field, index) => (
           <div key={field.id} className="grid grid-cols-1 sm:grid-cols-12 items-start gap-x-4 gap-y-2 p-4 border rounded-md bg-muted/30">
-            {/* Item Name Combobox */}
             <FormField
               control={form.control}
               name={`items.${index}.itemName`}
@@ -255,7 +297,7 @@ export function RequisitionForm({
                           variant="outline"
                           role="combobox"
                           className={cn(
-                            "w-full justify-between h-11 text-base py-2.5", // Increased height, font size, and vertical padding
+                            "w-full justify-between h-11 text-base py-2.5",
                             !itemNameField.value && "text-muted-foreground"
                           )}
                         >
@@ -312,7 +354,6 @@ export function RequisitionForm({
               )}
             />
 
-            {/* Item Description */}
             <FormField
               control={form.control}
               name={`items.${index}.itemDescription`}
@@ -325,7 +366,6 @@ export function RequisitionForm({
               )}
             />
             
-            {/* Item Unit */}
             <FormField
               control={form.control}
               name={`items.${index}.itemUnit`}
@@ -356,7 +396,6 @@ export function RequisitionForm({
               )}
             />
 
-            {/* Quantity Requested */}
             <FormField
               control={form.control}
               name={`items.${index}.quantityRequested`}
@@ -371,7 +410,6 @@ export function RequisitionForm({
               )}
             />
 
-            {/* Remove Button */}
             <div className="sm:col-span-1 md:col-span-2 flex items-end justify-end sm:justify-start md:justify-end">
               <Button
                 type="button"
@@ -399,8 +437,7 @@ export function RequisitionForm({
         </Button>
       </div>
 
-       {/* Sub-Dialogs for Adding New Unit (one per item row) */}
-       {fields.map((_, index) => (
+      {fields.map((_, index) => (
         isAddUnitDialogOpen[index] && (
           <Dialog key={`add-unit-dialog-req-form-${index}`} open={isAddUnitDialogOpen[index]} onOpenChange={(isOpen) => setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: isOpen }))}>
             <DialogContent className="sm:max-w-[425px]">
@@ -411,7 +448,62 @@ export function RequisitionForm({
           </Dialog>
         )
       ))}
+
+      <Dialog open={isAddStaffDialogOpen} onOpenChange={setIsAddStaffDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New Staff Member</DialogTitle>
+            <DialogDescription>Enter the details for the new staff member.</DialogDescription>
+          </DialogHeader>
+          <RHFFormProvider {...newStaffForm}> {/* Use RHFFormProvider for the sub-form */}
+            <form onSubmit={newStaffForm.handleSubmit(handleAddNewStaffSubmit)} className="space-y-4 py-2">
+              <FormField
+                control={newStaffForm.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Name *</FormLabel>
+                    <FormControl><Input placeholder="e.g., Jane Doe" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={newStaffForm.control}
+                name="role"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Role *</FormLabel>
+                    <FormControl><Input placeholder="e.g., Teacher, Librarian" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                  control={newStaffForm.control}
+                  name="department"
+                  render={({ field }) => (<FormItem><FormLabel>Department</FormLabel><FormControl><Input placeholder="e.g., Science, Administration" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)}
+              />
+              <FormField
+                  control={newStaffForm.control}
+                  name="email"
+                  render={({ field }) => (<FormItem><FormLabel>Email</FormLabel><FormControl><Input type="email" placeholder="e.g., jane.doe@school.org" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)}
+              />
+              <FormField
+                  control={newStaffForm.control}
+                  name="phone"
+                  render={({ field }) => (<FormItem><FormLabel>Phone</FormLabel><FormControl><Input placeholder="e.g., +1-555-123-4567" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>)}
+              />
+              <DialogFooter>
+                <DialogClose asChild><Button type="button" variant="outline" onClick={() => { setIsAddStaffDialogOpen(false); newStaffForm.reset();}}>Cancel</Button></DialogClose>
+                <Button type="submit" disabled={newStaffForm.formState.isSubmitting}>
+                    {newStaffForm.formState.isSubmitting ? "Adding..." : "Add Staff"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </RHFFormProvider>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
