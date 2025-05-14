@@ -1,6 +1,6 @@
 
 import type { AuditLogActionType, AuditLogStatus, AuditLogEntry as AuditLogEntryTypeFromLib } from '@/lib/types';
-import { useUser } from '@clerk/nextjs';
+// import { useUser } from '@clerk/nextjs'; // Clerk is disabled
 import { useEffect, useState } from 'react';
 
 // Payload structure for sending to API
@@ -34,24 +34,16 @@ interface LogAuditEventParams {
 
 // Custom hook to get user identity (client-side only)
 export const useCurrentUserIdentity = (): UserContext => {
-  const { user, isLoaded } = useUser();
+  // Since Clerk is disabled, return placeholder data
   const [userIdentity, setUserIdentity] = useState<UserContext>({
-    email: null,
-    userId: null,
-    displayName: null,
+    email: "placeholder@example.com",
+    userId: "placeholder-user-id",
+    displayName: "Placeholder User",
   });
 
   useEffect(() => {
-    if (isLoaded && user) {
-      setUserIdentity({
-        email: user.primaryEmailAddress?.emailAddress || null,
-        userId: user.id,
-        displayName: user.fullName || user.primaryEmailAddress?.emailAddress || user.id || "User",
-      });
-    } else if (isLoaded && !user) {
-      setUserIdentity({ email: "Guest/Unknown", userId: null, displayName: "Guest/Unknown" });
-    }
-  }, [user, isLoaded]);
+    // No Clerk user to fetch, could potentially fetch from another auth system if implemented
+  }, []);
 
   return userIdentity;
 };
@@ -61,11 +53,12 @@ export async function logAuditEvent({
   action,
   details,
   status = 'info',
-  userContext,
+  userContext, // This will now use the placeholder from useCurrentUserIdentity or an override
   targetId,
   previousState,
   newState
 }: LogAuditEventParams): Promise<void> {
   // Logging is disabled as MongoDB backend is removed.
+  // console.log(`Audit Log (Clerk Disabled): Action - ${action}, Details - ${details}, Status - ${status}, User - ${userContext?.displayName || 'N/A'}`);
   return;
 }

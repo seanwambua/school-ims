@@ -13,18 +13,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, UserCog, CloudCog, History, CheckCircle, AlertCircle, RefreshCw, Shield, ShieldOff } from "lucide-react";
+import { Settings, Shield, ShieldOff, RefreshCw } from "lucide-react"; // Removed LogOut, UserCog, etc.
 import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
-import { useUser, useClerk } from '@clerk/nextjs';
 import { Skeleton } from './ui/skeleton';
 import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus } from '@/lib/localStorageEncryptionService';
 
 export function UserNav() {
-  const { user } = useUser();
-  const { signOut } = useClerk();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
   const [encryptionStatus, setEncryptionStatus] = React.useState<LocalStorageEncryptionStatus>('unknown');
@@ -36,16 +33,6 @@ export function UserNav() {
       setEncryptionStatus(getEncryptionStatus());
     }
   }, []);
-
-  const handleSignOut = async () => {
-    try {
-      await signOut(() => {});
-      toast({ title: "Logged Out", description: "You have been successfully logged out." });
-    } catch (error) {
-      console.error("Error signing out: ", error);
-      toast({ title: "Logout Failed", description: "Could not sign out. Please try again.", variant: "destructive" });
-    }
-  };
 
   const handleToggleEncryption = async () => {
     if (typeof window === 'undefined') return;
@@ -61,7 +48,6 @@ export function UserNav() {
     if (result.success) {
       toast({ title: "Storage Encryption", description: result.message });
       setEncryptionStatus(getEncryptionStatus());
-      // Important: Force a reload for Zustand stores to re-hydrate with the new localStorage state
       setTimeout(() => window.location.reload(), 1500); 
     } else {
       toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
@@ -84,18 +70,9 @@ export function UserNav() {
     return encryptionStatus === 'encrypted' ? "Status: Encrypted" : "Status: Decrypted";
   };
 
-
-  if (!user && isClient) { 
-    return (
-      <Button asChild variant="outline">
-        <Link href="/sign-in">Login</Link>
-      </Button>
-    );
+  if (!isClient) { 
+    return <Skeleton className="h-8 w-8 rounded-full" />; 
   }
-  if (!isClient && !user) { 
-    return <Skeleton className="h-8 w-20 rounded-md" />; 
-  }
-
 
   return (
     <>
@@ -103,23 +80,24 @@ export function UserNav() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className={cn("relative h-8 w-8 rounded-full", encryptionStatus === 'encrypted' && "ring-2 ring-primary/50")}>
             <Avatar className="h-8 w-8">
-              <AvatarImage src={user?.imageUrl} alt={user?.fullName || user?.primaryEmailAddress?.emailAddress} data-ai-hint="user avatar" />
-              <AvatarFallback>{(user?.fullName || user?.primaryEmailAddress?.emailAddress || 'U').charAt(0).toUpperCase()}</AvatarFallback>
+              {/* Placeholder avatar as user info is not available */}
+              <AvatarImage src="https://picsum.photos/id/1005/32/32" alt="User Avatar" data-ai-hint="user avatar" />
+              <AvatarFallback>U</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-60" align="end" forceMount>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-1">
-              <p className="text-sm font-medium leading-none">{user?.fullName || "User"}</p>
+              <p className="text-sm font-medium leading-none">User</p>
               <p className="text-xs leading-none text-muted-foreground">
-                {user?.primaryEmailAddress?.emailAddress}
+                user@example.com
               </p>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-             {siteConfig.userNav.filter(item => item.action !== 'logout' && item.action !== 'encryption_toggle').map((item) => (
+             {siteConfig.userNav.filter(item => item.action !== 'logout' && item.action !== 'encryption_toggle').map((item) => ( // Filter out logout
                 item.href && (
                   <DropdownMenuItem key={item.title} asChild>
                     <Link href={item.href}>
@@ -136,10 +114,7 @@ export function UserNav() {
             <span>{getEncryptionText()}</span>
              {isClient && <span className="ml-auto text-xs text-muted-foreground">{getEncryptionStatusText()}</span>}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={handleSignOut}>
-            <LogOut className="mr-2 h-4 w-4" />
-            <span>Log out</span>
-          </DropdownMenuItem>
+          {/* Sign out option is removed as Clerk is disabled */}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

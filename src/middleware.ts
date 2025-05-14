@@ -1,22 +1,12 @@
 
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse, type NextRequest } from 'next/server';
 
-const isProtectedRoute = createRouteMatcher([
-  '/', 
-  '/inventory(.*)',
-  '/requisitions(.*)',
-  '/fulfillment(.*)',
-  '/purchase-orders(.*)',
-  '/reports(.*)',
-  '/settings(.*)',
-  '/audit-log(.*)',
-]);
-
-export default clerkMiddleware((auth, req) => {
-  if (isProtectedRoute(req)) {
-    auth().protect();
-  }
-});
+// This is a basic middleware example.
+// If you had specific logic for Clerk, it's removed now.
+// You can add other middleware logic here if needed in the future.
+export function middleware(request: NextRequest) {
+  return NextResponse.next();
+}
 
 export const config = {
   matcher: ['/((?!.*\\..*|_next).*)', '/', '/(api|trpc)(.*)'],
