@@ -991,19 +991,26 @@ export default function FulfillmentPage() {
                 </AlertDialog>
                 )}
 
-                <AlertDialog open={isBatchActionReqDialogOpen} onOpenChange={setIsBatchActionReqDialogOpen}>
+                <AlertDialog open={isBatchActionReqDialogOpen} onOpenChange={(isOpen) => {
+                    if (!isOpen) setBatchReqActionType(null);
+                    setIsBatchActionReqDialogOpen(isOpen);
+                }}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
                             <AlertDialogTitle>Confirm Batch Requisition Action</AlertDialogTitle>
                             <AlertDialogDescription>
-                                Are you sure you want to {batchReqActionType} {selectedActionableReqIds.length} requisition(s)? 
+                                Are you sure you want to {batchReqActionType || 'perform this action on'} {selectedActionableReqIds.length} requisition(s)? 
                                 {batchReqActionType === 'delete' && " This action cannot be undone."}
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel onClick={() => setIsBatchActionReqDialogOpen(false)}>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={executeBatchRequisitionAction} className={batchReqActionType === 'delete' ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}>
-                                Confirm {batchReqActionType?.charAt(0).toUpperCase() + batchReqActionType!.slice(1)}
+                             <AlertDialogCancel onClick={() => { setIsBatchActionReqDialogOpen(false); setBatchReqActionType(null); }}>Cancel</AlertDialogCancel>
+                            <AlertDialogAction 
+                                onClick={executeBatchRequisitionAction} 
+                                className={batchReqActionType === 'delete' ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+                                disabled={!batchReqActionType}
+                            >
+                                {batchReqActionType ? `Confirm ${batchReqActionType.charAt(0).toUpperCase() + batchReqActionType.slice(1)}` : 'Confirm'}
                             </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
@@ -1023,6 +1030,8 @@ export default function FulfillmentPage() {
 
 
       
+
+
 
 
 
