@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -19,13 +20,13 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { useUser, useClerk } from '@clerk/nextjs';
-import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
-import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog';
+// import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils'; // Sync utils removed
+// import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog'; // Sync dialog removed
 import { Skeleton } from './ui/skeleton';
-import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types';
-import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore } from '@/lib/store';
+// import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types'; // Sync types removed
+// import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore } from '@/lib/store'; // Stores no longer directly used for sync trigger
 
-type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'prompting';
+type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'prompting' | 'disabled';
 
 export function UserNav() {
   const { user } = useUser();
@@ -33,11 +34,11 @@ export function UserNav() {
   const { signOut } = useClerk();
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
-  const [syncStatus, setSyncStatus] = React.useState<SyncStatus>('idle');
-  const [isSyncConfirmationOpen, setIsSyncConfirmationOpen] = React.useState(false);
-  const [localChangesToPush, setLocalChangesToPush] = React.useState<LocalChange[]>([]);
-  const [cloudChangesToApply, setCloudChangesToApply] = React.useState<CloudChange[]>([]);
-  const [isInitialSync, setIsInitialSync] = React.useState(false);
+  const [syncStatus, setSyncStatus] = React.useState<SyncStatus>('disabled'); // Default to disabled
+  // const [isSyncConfirmationOpen, setIsSyncConfirmationOpen] = React.useState(false); // Sync dialog state removed
+  // const [localChangesToPush, setLocalChangesToPush] = React.useState<LocalChange[]>([]); // Sync changes state removed
+  // const [cloudChangesToApply, setCloudChangesToApply] = React.useState<CloudChange[]>([]); // Sync changes state removed
+  // const [isInitialSync, setIsInitialSync] = React.useState(false); // Sync initial state removed
 
 
   React.useEffect(() => {
@@ -58,190 +59,11 @@ export function UserNav() {
     }
   };
 
-  const performSyncOperations = async () => {
-    setIsSyncConfirmationOpen(false);
-    setSyncStatus('syncing');
-    toast({ title: "Synchronizing Data...", description: "Pushing local changes and applying cloud updates." });
-
-    try {
-      // 1. Push local data (all if initial, changes otherwise)
-      if (isInitialSync) {
-        const allLocalData = getAllLocalDataFromStores();
-        const pushAllResponse = await fetch('/api/sync/push-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(allLocalData),
-        });
-        if (!pushAllResponse.ok) {
-          const errorData = await pushAllResponse.json().catch(() => ({}));
-          throw new Error(errorData.error || `Failed to push all data: ${pushAllResponse.status}`);
-        }
-        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Initial data push successful.', status: 'success', userContext: currentUser});
-      } else if (localChangesToPush.length > 0) {
-        const pushChangesResponse = await fetch('/api/sync/push-changes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(localChangesToPush),
-        });
-        if (!pushChangesResponse.ok) {
-          const errorData = await pushChangesResponse.json().catch(() => ({}));
-          throw new Error(errorData.error || `Failed to push changes: ${pushChangesResponse.status}`);
-        }
-        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: `${localChangesToPush.length} local changes pushed.`, status: 'success', userContext: currentUser});
-      }
-
-      // 2. Apply cloud changes to local stores
-      if (cloudChangesToApply.length > 0) {
-        applyCloudChangesToLocalStores(cloudChangesToApply);
-        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: `${cloudChangesToApply.length} cloud changes applied locally.`, status: 'success', userContext: currentUser});
-      }
-      
-      // 3. Fetch the latest data from cloud to ensure local state is fully up-to-date
-      const finalFetchResponse = await fetch('/api/sync/fetch-all');
-      if (!finalFetchResponse.ok) {
-        const errorData = await finalFetchResponse.json().catch(() => ({}));
-        throw new Error(errorData.error || `Failed to fetch final data: ${finalFetchResponse.status}`);
-      }
-      const finalCloudData: AllCloudData = await finalFetchResponse.json();
-      
-      // Set all stores with the latest cloud data
-      useInventoryStore.getState().setItems(finalCloudData.items);
-      useInventoryStore.getState().setLocations(finalCloudData.locations);
-      useRequisitionStore.getState().setRequisitions(finalCloudData.requisitions);
-      useFulfillmentStore.getState().setFulfillments(finalCloudData.fulfillments);
-      usePurchaseOrderStore.getState().setPurchaseOrders(finalCloudData.purchaseOrders);
-      useSettingsStore.getState().setSettings(finalCloudData.settings);
-
-
-      setSyncStatus('synced');
-      toast({ title: "Data Synced", description: "Your data has been successfully synchronized with the cloud." });
-      logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Full data synchronization cycle completed.', status: 'success', userContext: currentUser});
-
-    } catch (error: any) {
-      console.error("Error during sync operations:", error);
-      setSyncStatus('error');
-      toast({ title: "Sync Failed", description: error.message || "An error occurred during synchronization.", variant: "destructive" });
-      logAuditEvent({action: 'DATA_SYNC_FAILURE', details: `Sync operation failed: ${error.message}`, status: 'failure', userContext: currentUser});
-    } finally {
-        setLocalChangesToPush([]);
-        setCloudChangesToApply([]);
-        setIsInitialSync(false); 
-    }
-  };
-
   const handleDataSync = async () => {
-    if (syncStatus === 'syncing') return;
-    setSyncStatus('syncing');
-    logAuditEvent({action: 'DATA_SYNC_START', details: 'User initiated data synchronization.', status: 'pending', userContext: currentUser});
-    toast({ title: "Preparing Sync...", description: "Fetching local and cloud data for comparison." });
-
-    try {
-      // 1. Check if it's an initial sync
-      const initialCheckResponse = await fetch('/api/sync/check-initial');
-      if (!initialCheckResponse.ok) {
-        let errorMsg = 'Failed to check initial sync status.';
-        try {
-          const errorData = await initialCheckResponse.json();
-          if (errorData && errorData.error) {
-            errorMsg += ` Server said: ${errorData.error}`;
-          }
-        } catch (e) {
-          // Failed to parse JSON, stick with the original message
-          errorMsg += ` Status: ${initialCheckResponse.status}`;
-        }
-        throw new Error(errorMsg);
-      }
-      const { isInitial } = await initialCheckResponse.json();
-      setIsInitialSync(isInitial);
-
-      // 2. Get local data
-      const localData = getAllLocalDataFromStores();
-
-      if (isInitial) {
-        // For initial sync, we'll push all local data.
-        // Create LocalChange objects for all local data items.
-        const allLocalChanges: LocalChange[] = [];
-        (Object.keys(localData) as Array<keyof AllLocalData>).forEach(collectionKey => {
-            if (collectionKey === 'settings') {
-                allLocalChanges.push({
-                    type: 'create', // Treat as create for initial push
-                    collection: 'settings',
-                    id: 'main_settings', // Special ID for settings document
-                    data: localData.settings,
-                });
-            } else {
-                const items = localData[collectionKey] as Array<{ id: string, [key: string]: any }>;
-                items.forEach(item => {
-                    allLocalChanges.push({
-                        type: 'create',
-                        collection: collectionKey,
-                        id: item.id,
-                        data: item,
-                    });
-                });
-            }
-        });
-        setLocalChangesToPush(allLocalChanges);
-        setCloudChangesToApply([]); 
-
-        setSyncStatus('prompting');
-        setIsSyncConfirmationOpen(true);
-        return;
-      }
-
-      // 3. Get last sync timestamp from server
-      const timestampResponse = await fetch('/api/sync/timestamp');
-      if (!timestampResponse.ok) {
-        let errorMsg = 'Failed to fetch last sync timestamp.';
-         try {
-          const errorData = await timestampResponse.json();
-          if (errorData && errorData.error) {
-            errorMsg += ` Server said: ${errorData.error}`;
-          }
-        } catch (e) {
-            errorMsg += ` Status: ${timestampResponse.status}`;
-        }
-        throw new Error(errorMsg);
-      }
-      const { lastSyncTimestamp: serverLastSync } = await timestampResponse.json();
-      const lastSyncTime = serverLastSync ? new Date(serverLastSync) : null;
-      
-      // 4. Fetch all cloud data
-      const cloudDataResponse = await fetch('/api/sync/fetch-all');
-      if (!cloudDataResponse.ok) {
-        let errorMsg = 'Failed to fetch cloud data.';
-        try {
-          const errorData = await cloudDataResponse.json();
-          if (errorData && errorData.error) {
-            errorMsg += ` Server said: ${errorData.error}`;
-          }
-        } catch (e) {
-          errorMsg += ` Status: ${cloudDataResponse.status}`;
-        }
-        throw new Error(errorMsg);
-      }
-      const cloudData: AllCloudData = await cloudDataResponse.json();
-
-      // 5. Compare and diff data
-      const { localChangesToPush: diffLocal, cloudChangesToApplyLocally: diffCloud } = compareAndDiffData(localData, cloudData, lastSyncTime);
-      setLocalChangesToPush(diffLocal);
-      setCloudChangesToApply(diffCloud);
-
-      if (diffLocal.length === 0 && diffCloud.length === 0) {
-        setSyncStatus('synced');
-        toast({ title: "Data Up-to-Date", description: "No changes to synchronize." });
-        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Data is already up-to-date.', status: 'success', userContext: currentUser});
-      } else {
-        setSyncStatus('prompting');
-        setIsSyncConfirmationOpen(true);
-      }
-
-    } catch (error: any) {
-      console.error("Error preparing sync:", error);
-      setSyncStatus('error');
-      toast({ title: "Sync Preparation Failed", description: error.message || "Could not prepare data for sync.", variant: "destructive" });
-      logAuditEvent({action: 'DATA_SYNC_FAILURE', details: `Sync preparation failed: ${error.message}`, status: 'failure', userContext: currentUser});
-    }
+    // Data sync is disabled as MongoDB backend is removed.
+    toast({ title: "Data Sync Disabled", description: "Cloud synchronization is currently unavailable.", variant: "default" });
+    logAuditEvent({action: 'DATA_SYNC_START', details: 'User attempted data synchronization (currently disabled).', status: 'info', userContext: currentUser});
+    setSyncStatus('disabled'); // Keep status as disabled
   };
 
 
@@ -256,6 +78,8 @@ export function UserNav() {
         return <AlertCircle className="mr-2 h-4 w-4 text-destructive" />;
       case 'prompting':
         return <CloudCog className="mr-2 h-4 w-4 text-yellow-500" />; 
+      case 'disabled':
+         return <CloudCog className="mr-2 h-4 w-4 opacity-50" />;
       case 'idle':
       default:
         return <CloudCog className="mr-2 h-4 w-4" />;
@@ -273,6 +97,8 @@ export function UserNav() {
         return "Sync Error";
       case 'prompting':
         return "Confirm Sync";
+      case 'disabled':
+        return "Sync Disabled";
       case 'idle':
       default:
         return "Data Sync";
@@ -325,7 +151,7 @@ export function UserNav() {
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-           <DropdownMenuItem onSelect={handleDataSync} disabled={syncStatus === 'syncing'}>
+           <DropdownMenuItem onSelect={handleDataSync} disabled={syncStatus === 'syncing' || syncStatus === 'disabled'}>
             {getSyncIcon()}
             <span>{getSyncText()}</span>
           </DropdownMenuItem>
@@ -335,13 +161,14 @@ export function UserNav() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SyncConfirmationDialog
+      {/* SyncConfirmationDialog removed as sync functionality is disabled */}
+      {/* <SyncConfirmationDialog
         isOpen={isSyncConfirmationOpen}
         onOpenChange={setIsSyncConfirmationOpen}
         onConfirm={performSyncOperations}
         localChangesCount={localChangesToPush.length} 
         cloudChangesCount={cloudChangesToApply.length} 
-      />
+      /> */}
     </>
   );
 }

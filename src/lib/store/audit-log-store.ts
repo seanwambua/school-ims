@@ -7,7 +7,9 @@ interface AuditLogState {
   totalLogCount: number;
   isLoading: boolean;
   error: string | null;
-  fetchLogs: (params?: { page?: number; limit?: number; filters?: any; sort?: any }) => Promise<void>;
+  // Removed fetchLogs as it relied on MongoDB backend
+  // fetchLogs: (params?: { page?: number; limit?: number; filters?: any; sort?: any }) => Promise<void>;
+  addLogEntry: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void; // For local logging
   clearLogs: () => void; 
 }
 
@@ -17,41 +19,23 @@ export const useAuditLogStore = create<AuditLogState>((set, get) => ({
   isLoading: false,
   error: null,
 
-  fetchLogs: async (params = {}) => {
-    set({ isLoading: true, error: null });
-    try {
-      const queryParams = new URLSearchParams();
-      if (params.page) queryParams.append('page', params.page.toString());
-      if (params.limit) queryParams.append('limit', params.limit.toString());
-      if (params.filters) {
-        Object.entries(params.filters).forEach(([key, value]) => {
-          if (value !== undefined && value !== null && String(value).trim() !== '') {
-            queryParams.append(key, String(value));
-          }
-        });
-      }
-      if (params.sort) {
-        queryParams.append('sortField', params.sort.field);
-        queryParams.append('sortDirection', params.sort.direction);
-      }
-
-      const response = await fetch(`/api/audit-log?${queryParams.toString()}`);
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Failed to parse error from API' }));
-        throw new Error(errorData.error || `API Error: ${response.status}`);
-      }
-      
-      const { logs: fetchedLogs, totalCount } = await response.json();
-      
-      const processedLogs = fetchedLogs.map((log: AuditLogEntry) => ({
-        ...log,
-        timestamp: new Date(log.timestamp), 
-      }));
-      set({ logs: processedLogs, totalLogCount: totalCount, isLoading: false });
-    } catch (err: any) {
-      console.error("Failed to fetch audit logs from API", err);
-      set({ error: err.message || 'Failed to fetch audit logs', isLoading: false, logs: [], totalLogCount: 0 });
-    }
+  // fetchLogs: async (params = {}) => {
+  //   set({ isLoading: true, error: null });
+  //   // This function is now a no-op as the backend is removed.
+  //   // Logs will be managed in-memory or through a different persistence mechanism if re-implemented.
+  //   console.warn("AuditLogStore: fetchLogs is a no-op as MongoDB backend has been removed.");
+  //   set({ logs: [], totalLogCount: 0, isLoading: false });
+  // },
+  addLogEntry: (entryData) => {
+    const newEntry: AuditLogEntry = {
+      ...entryData,
+      id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`, // Simple local ID
+      timestamp: new Date(),
+    };
+    set((state) => ({
+      logs: [newEntry, ...state.logs].slice(0, 500), // Keep only last 500 logs for performance
+      totalLogCount: state.totalLogCount + 1,
+    }));
   },
   clearLogs: () => {
     set({ logs: [], totalLogCount: 0 });
