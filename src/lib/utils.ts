@@ -1,4 +1,5 @@
 
+
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as Papa from 'papaparse';
@@ -16,20 +17,16 @@ export function generateId(prefix: string): string {
 export function exportDataToCSV(data: Record<string, any>[], filename: string): void {
   if (!Array.isArray(data)) {
     console.error("Data provided to exportDataToCSV is not an array. Data:", data);
-    // Consider re-throwing or returning a status to the caller to show a toast
     return;
   }
 
   if (data.length === 0) {
     console.warn("No data provided for CSV export (empty array).");
-    // Caller should handle this and potentially show a toast.
     return;
   }
 
-  // Ensure all items in the array are suitable for Papa.unparse (objects or arrays)
   if (!data.every(item => typeof item === 'object' && item !== null)) {
     console.error("Data provided to exportDataToCSV contains non-object/non-array elements. Data Sample:", data.slice(0, 5));
-    // Consider re-throwing or returning a status
     return;
   }
 
@@ -37,7 +34,7 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
     const csv = Papa.unparse(data);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
-    if (link.download !== undefined) { // Feature detection
+    if (link.download !== undefined) { 
       const url = URL.createObjectURL(blob);
       link.setAttribute('href', url);
       link.setAttribute('download', filename);
@@ -48,13 +45,9 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
       URL.revokeObjectURL(url);
     } else {
       console.error("Browser does not support automatic CSV download.");
-      // Consider re-throwing or returning a status
     }
   } catch (error) {
-    // This is where the "Data is not an array" error from PapaParse would be caught if `data` was malformed
-    // despite the initial Array.isArray check.
     console.error("Error generating CSV with Papa.unparse:", error, "Input data sample (first 2 rows):", JSON.stringify(data.slice(0,2)));
-    // Consider re-throwing or returning a status
   }
 }
 
@@ -66,25 +59,44 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
 // !!! DO NOT USE THIS FOR SENSITIVE DATA IN PRODUCTION !!!
 // For robust data protection, prioritize server-side encryption and secure key management.
 
-const MOCK_ENCRYPTION_KEY = "SchoolFlowDemoKey"; // Example key - NOT FOR PRODUCTION
+const MOCK_ENCRYPTION_KEY = "SchoolFlowDemoKey"; 
 
-// Helper to convert a string to a Uint8Array
+// Helper to convert a string to a Uint8Array (UTF-8 encoded)
 function stringToUint8Array(str: string): Uint8Array {
   const encoder = new TextEncoder();
   return encoder.encode(str);
 }
 
-// Helper to convert a Uint8Array to a string
+// Helper to convert a Uint8Array (UTF-8 encoded) to a string
 function uint8ArrayToString(arr: Uint8Array): string {
   const decoder = new TextDecoder();
   return decoder.decode(arr);
+}
+
+// Helper to convert Uint8Array to a "binary string" suitable for btoa
+function uint8ArrayToBinaryString(arr: Uint8Array): string {
+  let binary = '';
+  arr.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return binary;
+}
+
+// Helper to convert a "binary string" (from atob) back to Uint8Array
+function binaryStringToUint8Array(binaryStr: string): Uint8Array {
+  const len = binaryStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return bytes;
 }
 
 
 export function mockEncrypt(text: string): string {
   if (typeof window === 'undefined' || !text) return text;
   try {
-    const textBytes = stringToUint8Array(text);
+    const textBytes = stringToUint8Array(text); // Handles UTF-8
     const keyBytes = stringToUint8Array(MOCK_ENCRYPTION_KEY);
     const xorResultBytes = new Uint8Array(textBytes.length);
 
@@ -92,36 +104,19 @@ export function mockEncrypt(text: string): string {
       xorResultBytes[i] = textBytes[i] ^ keyBytes[i % keyBytes.length];
     }
     
-    // Convert Uint8Array to a binary string for btoa
-    let binaryString = '';
-    xorResultBytes.forEach((byte) => {
-      binaryString += String.fromCharCode(byte);
-    });
-    
+    const binaryString = uint8ArrayToBinaryString(xorResultBytes);
     return btoa(binaryString);
   } catch (e) {
     console.error("Mock encryption failed:", e);
-    return text; // Fallback: return original text
+    return text; 
   }
 }
 
-export function mockDecrypt(cipherText: string): string {
-  if (typeof window === 'undefined' || !cipherText) return cipherText;
+export function mockDecrypt(cipherTextBase64: string): string {
+  if (typeof window === 'undefined' || !cipherTextBase64) return cipherTextBase64;
   try {
-    // Attempt to decode from Base64 first. If it's not Base64, it might be plain text or already decrypted.
-    let binaryString = '';
-    try {
-      binaryString = atob(cipherText);
-    } catch (e) {
-      // If atob fails, assume it's not Base64 encoded (possibly already plain text)
-      // console.warn("atob failed during mockDecrypt, assuming data is not base64 encoded or already plain text.", cipherText.substring(0,100));
-      return cipherText;
-    }
-    
-    const xorResultBytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      xorResultBytes[i] = binaryString.charCodeAt(i);
-    }
+    const binaryString = atob(cipherTextBase64);
+    const xorResultBytes = binaryStringToUint8Array(binaryString);
 
     const keyBytes = stringToUint8Array(MOCK_ENCRYPTION_KEY);
     const originalTextBytes = new Uint8Array(xorResultBytes.length);
@@ -130,11 +125,11 @@ export function mockDecrypt(cipherText: string): string {
       originalTextBytes[i] = xorResultBytes[i] ^ keyBytes[i % keyBytes.length];
     }
     
-    return uint8ArrayToString(originalTextBytes);
+    return uint8ArrayToString(originalTextBytes); // Decodes from UTF-8
   } catch (e) {
-    // This catch block handles errors during the XOR decryption process or Uint8ArrayToString conversion.
-    // console.warn("Mock decryption process failed after base64 decoding, returning original input.", e, cipherText.substring(0,100));
-    return cipherText; 
+    // This can happen if cipherTextBase64 is not valid Base64, 
+    // or if the resulting bytes are not valid UTF-8 (less likely with TextDecoder).
+    // console.warn("Mock decryption process failed, returning original input.", e);
+    return cipherTextBase64; 
   }
 }
-

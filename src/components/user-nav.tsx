@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Settings, Shield, ShieldOff, RefreshCw } from "lucide-react"; // Removed LogOut, UserCog, etc.
+import { Settings, Shield, ShieldOff, RefreshCw } from "lucide-react"; 
 import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
@@ -35,20 +35,26 @@ export function UserNav() {
   }, []);
 
   const handleToggleEncryption = async () => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isProcessingEncryption) return;
+    
     setIsProcessingEncryption(true);
+    const currentStatus = getEncryptionStatus(); // Get status before operation
     let result: { success: boolean; message: string };
 
-    if (encryptionStatus === 'decrypted' || encryptionStatus === 'unknown') {
+    if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
       result = encryptAllStoreData();
     } else {
       result = decryptAllStoreData();
     }
 
+    const newStatus = getEncryptionStatus(); // Get status after operation
+    setEncryptionStatus(newStatus); // Update UI immediately based on actual new status
+
     if (result.success) {
       toast({ title: "Storage Encryption", description: result.message });
-      setEncryptionStatus(getEncryptionStatus());
-      setTimeout(() => window.location.reload(), 1500); 
+      // Reload only if the status actually changed, or if we want to ensure re-hydration.
+      // For simplicity and to ensure stores re-read, a reload is generally good.
+      setTimeout(() => window.location.reload(), 2000); 
     } else {
       toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
     }
@@ -67,6 +73,7 @@ export function UserNav() {
   };
    const getEncryptionStatusText = () => {
     if (!isClient || encryptionStatus === 'unknown') return "Status: Unknown";
+    if (isProcessingEncryption) return "Status: Processing...";
     return encryptionStatus === 'encrypted' ? "Status: Encrypted" : "Status: Decrypted";
   };
 
@@ -80,7 +87,6 @@ export function UserNav() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className={cn("relative h-8 w-8 rounded-full", encryptionStatus === 'encrypted' && "ring-2 ring-primary/50")}>
             <Avatar className="h-8 w-8">
-              {/* Placeholder avatar as user info is not available */}
               <AvatarImage src="https://picsum.photos/id/1005/32/32" alt="User Avatar" data-ai-hint="user avatar" />
               <AvatarFallback>U</AvatarFallback>
             </Avatar>
@@ -97,7 +103,7 @@ export function UserNav() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-             {siteConfig.userNav.filter(item => item.action !== 'logout' && item.action !== 'encryption_toggle').map((item) => ( // Filter out logout
+             {siteConfig.userNav.filter(item => item.action !== 'logout' && item.action !== 'encryption_toggle').map((item) => (
                 item.href && (
                   <DropdownMenuItem key={item.title} asChild>
                     <Link href={item.href}>
@@ -114,7 +120,6 @@ export function UserNav() {
             <span>{getEncryptionText()}</span>
              {isClient && <span className="ml-auto text-xs text-muted-foreground">{getEncryptionStatusText()}</span>}
           </DropdownMenuItem>
-          {/* Sign out option is removed as Clerk is disabled */}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
