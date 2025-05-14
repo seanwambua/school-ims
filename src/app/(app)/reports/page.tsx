@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileDown, Calendar as CalendarIcon, BarChart2, Package, Truck, ShoppingCart, FileText } from "lucide-react"; 
+import { FileDown, Calendar as CalendarIcon, BarChart2, Package, Truck, ShoppingCart, FileText, FileEdit } from "lucide-react"; 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,7 +12,7 @@ import { format, addDays, isValid, parseISO } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
 import { Skeleton } from '@/components/ui/skeleton'; 
-import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
+// import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { useSettingsStore } from '@/lib/store';
 import { motion as fm } from "framer-motion"; // Aliased import
 
@@ -50,12 +50,12 @@ export default function ReportsPage() {
     const [isGenerating, setIsGenerating] = React.useState<boolean>(false);
     const [isClient, setIsClient] = React.useState(false);
     const { categories } = useSettingsStore();
-    const currentUser = useCurrentUserIdentity();
+    // const currentUser = useCurrentUserIdentity(); // Audit logging disabled
 
     React.useEffect(() => {
         setIsClient(true);
-        logAuditEvent({action: 'VIEW_REPORTS_PAGE', details: 'User viewed reports page.', userContext: currentUser});
-    }, [currentUser]);
+        // logAuditEvent({action: 'VIEW_REPORTS_PAGE', details: 'User viewed reports page.', userContext: currentUser}); // Audit logging disabled
+    }, []); // Audit logging disabled
 
     const reqStatuses = ["Pending", "Approved", "Issued", "Rejected", "All"];
     const poStatuses = ["Draft", "Pending Approval", "Approved", "Ordered", "Received", "Cancelled", "All"];
@@ -71,7 +71,7 @@ export default function ReportsPage() {
             category: categoryFilter,
             status: statusFilter,
         });
-        logAuditEvent({action: 'GENERATE_REPORT', details: `User generated report: ${selectedReport}`, status: 'info', userContext: currentUser, newState: {type: selectedReport, dateRange, categoryFilter, statusFilter}});
+        // logAuditEvent({action: 'GENERATE_REPORT', details: `User generated report: ${selectedReport}`, status: 'info', userContext: currentUser, newState: {type: selectedReport, dateRange, categoryFilter, statusFilter}}); // Audit logging disabled
         setIsGenerating(true);
         setTimeout(() => {
             setIsGenerating(false);

@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -31,6 +32,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { motion as fm } from "framer-motion";
 import { useAuditLogStore } from '@/lib/store/audit-log-store'; 
+// Removed unused DropdownMenuSeparator import as it's not used
+// import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu"; 
 
 const LOGS_PER_PAGE = 15;
 

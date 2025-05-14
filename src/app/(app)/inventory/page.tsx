@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -5,13 +6,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock } from "lucide-react";
+import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock, MoreHorizontal, FileEdit } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
+    DropdownMenuSeparator, // Added import
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -48,6 +50,7 @@ import {
   FormLabel,
   FormControl,
   FormMessage,
+  RHFFormProvider,
 } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
@@ -59,7 +62,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
-import { exportDataToCSV, downloadTextFile, mockEncrypt } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
 
 
@@ -414,7 +417,7 @@ export default function InventoryPage() {
       Location: item.location || '',
       Supplier: item.supplier || '',
       Description: item.description || '',
-      'Last Updated': item.lastUpdated instanceof Date ? item.lastUpdated.toISOString().split('T')[0] : String(item.lastUpdated),
+      'Last Updated': safeFormatDate(item.lastUpdated),
     }));
 
     const now = new Date();
@@ -702,7 +705,7 @@ export default function InventoryPage() {
             <DialogTitle>Add New Inventory Item</DialogTitle>
             <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
           </DialogHeader>
-          <Form {...addItemForm}>
+          <RHFFormProvider {...addItemForm}>
             <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
               <ItemForm
                 form={addItemForm}
@@ -720,7 +723,7 @@ export default function InventoryPage() {
                 </Button>
               </DialogFooter>
             </form>
-          </Form>
+          </RHFFormProvider>
         </DialogContent>
       </Dialog>
 
@@ -731,7 +734,7 @@ export default function InventoryPage() {
                   <DialogDescription>Modify the details for this inventory item.</DialogDescription>
               </DialogHeader>
               {uiStore.editingItemId && getItemById(uiStore.editingItemId) ? (
-                  <Form {...editItemForm}>
+                  <RHFFormProvider {...editItemForm}>
                       <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
                           <ItemForm
                               form={editItemForm}
@@ -751,7 +754,7 @@ export default function InventoryPage() {
                               </Button>
                           </DialogFooter>
                       </form>
-                  </Form>
+                  </RHFFormProvider>
               ) : (
                   <div className="py-10 text-center text-muted-foreground">Loading item details...</div>
               )}
@@ -775,7 +778,7 @@ export default function InventoryPage() {
                   Enter the details for the new storage location.
               </DialogDescription>
               </DialogHeader>
-              <Form {...addLocationForm}>
+              <RHFFormProvider {...addLocationForm}>
                 <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
                   <FormField
                     control={addLocationForm.control}
@@ -812,7 +815,7 @@ export default function InventoryPage() {
                     </Button>
                   </DialogFooter>
                 </form>
-              </Form>
+              </RHFFormProvider>
           </DialogContent>
       </Dialog>
 
@@ -825,7 +828,7 @@ export default function InventoryPage() {
               </DialogDescription>
               </DialogHeader>
               {locationToEdit ? (
-                  <Form {...editLocationForm}>
+                  <RHFFormProvider {...editLocationForm}>
                   <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
                       <FormField
                       control={editLocationForm.control}
@@ -862,7 +865,7 @@ export default function InventoryPage() {
                       </Button>
                       </DialogFooter>
                   </form>
-                  </Form>
+                  </RHFFormProvider>
               ) : (
                     <div className="py-10 text-center text-muted-foreground">Loading location details...</div>
               )}

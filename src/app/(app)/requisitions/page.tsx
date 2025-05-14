@@ -10,7 +10,7 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
+    DropdownMenuSeparator, // Added import
     DropdownMenuTrigger,
     DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
@@ -47,7 +47,7 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form";
+import { Form, RHFFormProvider } from "@/components/ui/form";
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
@@ -554,7 +554,7 @@ export default function RequisitionsPage() {
                         <DialogTitle>New Item Requisition</DialogTitle>
                         <DialogDescription>Request items from the school inventory or specify new items.</DialogDescription>
                     </DialogHeader>
-                    <Form {...addRequisitionForm}>
+                    <RHFFormProvider {...addRequisitionForm}>
                         <form onSubmit={addRequisitionForm.handleSubmit(handleAddRequisitionSubmit)}>
                             <RequisitionForm
                                 form={addRequisitionForm}
@@ -572,7 +572,7 @@ export default function RequisitionsPage() {
                                 </Button>
                             </DialogFooter>
                         </form>
-                    </Form>
+                    </RHFFormProvider>
                 </DialogContent>
             </Dialog>
 
@@ -587,7 +587,7 @@ export default function RequisitionsPage() {
                         </DialogDescription>
                     </DialogHeader>
                     {requisitionToEditOrAmend ? (
-                        <Form {...editRequisitionForm}>
+                        <RHFFormProvider {...editRequisitionForm}>
                             <form onSubmit={editRequisitionForm.handleSubmit(handleEditOrAmendRequisitionSubmit)}>
                                 <RequisitionForm
                                     form={editRequisitionForm}
@@ -608,7 +608,7 @@ export default function RequisitionsPage() {
                                     </Button>
                                 </DialogFooter>
                             </form>
-                        </Form>
+                        </RHFFormProvider>
                     ) : (
                         <div className="py-10 text-center text-muted-foreground">Loading requisition details...</div>
                     )}
@@ -733,4 +733,3 @@ export default function RequisitionsPage() {
         </motion.div>
     );
 }
-

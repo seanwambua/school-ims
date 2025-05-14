@@ -10,7 +10,7 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
+    DropdownMenuSeparator, // Added import
     DropdownMenuTrigger,
     DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
@@ -49,7 +49,7 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form"; 
+import { Form, RHFFormProvider } from "@/components/ui/form"; 
 import { useToast } from '@/hooks/use-toast';
 // import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -429,7 +429,7 @@ export default function FulfillmentPage() {
     
 
     return (
-        <>
+        <RHFFormProvider {...addFulfillmentForm}>
             <fm.div 
             className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
             variants={pageVariants}
@@ -653,7 +653,7 @@ export default function FulfillmentPage() {
                             <DialogTitle>{linkedRequisitionForDialog ? `Fulfill Requisition ${linkedRequisitionForDialog.requisitionNumber}` : "New Impromptu Fulfillment"}</DialogTitle>
                             <DialogDescription>{linkedRequisitionForDialog ? "Adjust quantities as needed before fulfilling." : "Record items fulfilled directly."}</DialogDescription>
                         </DialogHeader>
-                        <Form {...addFulfillmentForm}>
+                        <RHFFormProvider {...addFulfillmentForm}>
                             <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
                                 <FulfillmentForm
                                     key={fulfillingRequisitionId || 'impromptu-fulfillment'} 
@@ -667,7 +667,7 @@ export default function FulfillmentPage() {
                                     <Button type="submit" disabled={addFulfillmentForm.formState.isSubmitting}>{addFulfillmentForm.formState.isSubmitting ? "Fulfilling..." : "Record Fulfillment"}</Button>
                                 </DialogFooter>
                             </form>
-                        </Form>
+                        </RHFFormProvider>
                     </DialogContent>
                 </Dialog>
 
@@ -790,7 +790,7 @@ export default function FulfillmentPage() {
                     onClose={closeFulfillmentImportDialog}
                 />
             </fm.div>
-        </>
+        </RHFFormProvider>
     );
 }
 
@@ -798,6 +798,7 @@ export default function FulfillmentPage() {
 
 
       
+
 
 
 
