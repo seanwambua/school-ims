@@ -426,6 +426,12 @@ export default function FulfillmentPage() {
         }
     };
     
+    const handleImportEncryptedFulfillments = () => {
+        toast({
+            title: "Import Encrypted (JSON)",
+            description: "Encrypted JSON import for fulfillments is not yet implemented.",
+        });
+    };
 
     return (
         <RHFFormProvider {...addFulfillmentForm}>
@@ -438,9 +444,23 @@ export default function FulfillmentPage() {
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
                     <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                        <Button onClick={openFulfillmentImportDialog} variant="outline" className="w-full sm:w-auto">
-                            <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
-                        </Button>
+                         <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" className="w-full sm:w-auto">
+                                    <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Import Fulfillments Via</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={openFulfillmentImportDialog}>
+                                    <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={handleImportEncryptedFulfillments}>
+                                    <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="outline" className="w-full sm:w-auto">
@@ -797,6 +817,7 @@ export default function FulfillmentPage() {
 
 
       
+
 
 
 
