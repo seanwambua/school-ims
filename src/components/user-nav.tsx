@@ -64,7 +64,7 @@ export function UserNav() {
     toast({ title: "Synchronizing Data...", description: "Pushing local changes and applying cloud updates." });
 
     try {
-      // 1. Push local changes (or all data if initial sync)
+      // 1. Push local data (all if initial, changes otherwise)
       if (isInitialSync) {
         const allLocalData = getAllLocalDataFromStores();
         const pushAllResponse = await fetch('/api/sync/push-all', {
@@ -97,7 +97,6 @@ export function UserNav() {
       }
       
       // 3. Fetch the latest data from cloud to ensure local state is fully up-to-date
-      // This also updates the lastSuccessfulSync timestamp implicitly on the server
       const finalFetchResponse = await fetch('/api/sync/fetch-all');
       if (!finalFetchResponse.ok) {
         const errorData = await finalFetchResponse.json().catch(() => ({}));
@@ -126,7 +125,7 @@ export function UserNav() {
     } finally {
         setLocalChangesToPush([]);
         setCloudChangesToApply([]);
-        setIsInitialSync(false); // Reset initial sync flag
+        setIsInitialSync(false); 
     }
   };
 
@@ -139,7 +138,19 @@ export function UserNav() {
     try {
       // 1. Check if it's an initial sync
       const initialCheckResponse = await fetch('/api/sync/check-initial');
-      if (!initialCheckResponse.ok) throw new Error('Failed to check initial sync status.');
+      if (!initialCheckResponse.ok) {
+        let errorMsg = 'Failed to check initial sync status.';
+        try {
+          const errorData = await initialCheckResponse.json();
+          if (errorData && errorData.error) {
+            errorMsg += ` Server said: ${errorData.error}`;
+          }
+        } catch (e) {
+          // Failed to parse JSON, stick with the original message
+          errorMsg += ` Status: ${initialCheckResponse.status}`;
+        }
+        throw new Error(errorMsg);
+      }
       const { isInitial } = await initialCheckResponse.json();
       setIsInitialSync(isInitial);
 
@@ -147,19 +158,31 @@ export function UserNav() {
       const localData = getAllLocalDataFromStores();
 
       if (isInitial) {
-        // For initial sync, we'll push all local data and then fetch everything from cloud
-        // to ensure consistency and get server-generated IDs if any (though our IDs are client-generated).
-        setLocalChangesToPush(Object.values(localData).flat().map(item => ({
-            type: 'create', // Treat all as 'create' for an initial full push context
-            collection: (item as any).id?.startsWith('item-') ? 'items' : 
-                        (item as any).id?.startsWith('loc-') ? 'locations' : 
-                        (item as any).id?.startsWith('req-') ? 'requisitions' : 
-                        (item as any).id?.startsWith('fulfill-') ? 'fulfillments' :
-                        (item as any).id?.startsWith('po-') ? 'purchaseOrders' : 'settings',
-            id: (item as any).id || 'main_settings',
-            data: item
-        } as LocalChange))); // Simplified, assumes all data from stores is an array of items with IDs, except settings.
-        setCloudChangesToApply([]); // No cloud changes to apply before the initial push
+        // For initial sync, we'll push all local data.
+        // Create LocalChange objects for all local data items.
+        const allLocalChanges: LocalChange[] = [];
+        (Object.keys(localData) as Array<keyof AllLocalData>).forEach(collectionKey => {
+            if (collectionKey === 'settings') {
+                allLocalChanges.push({
+                    type: 'create', // Treat as create for initial push
+                    collection: 'settings',
+                    id: 'main_settings', // Special ID for settings document
+                    data: localData.settings,
+                });
+            } else {
+                const items = localData[collectionKey] as Array<{ id: string, [key: string]: any }>;
+                items.forEach(item => {
+                    allLocalChanges.push({
+                        type: 'create',
+                        collection: collectionKey,
+                        id: item.id,
+                        data: item,
+                    });
+                });
+            }
+        });
+        setLocalChangesToPush(allLocalChanges);
+        setCloudChangesToApply([]); 
 
         setSyncStatus('prompting');
         setIsSyncConfirmationOpen(true);
@@ -168,13 +191,35 @@ export function UserNav() {
 
       // 3. Get last sync timestamp from server
       const timestampResponse = await fetch('/api/sync/timestamp');
-      if (!timestampResponse.ok) throw new Error('Failed to fetch last sync timestamp.');
+      if (!timestampResponse.ok) {
+        let errorMsg = 'Failed to fetch last sync timestamp.';
+         try {
+          const errorData = await timestampResponse.json();
+          if (errorData && errorData.error) {
+            errorMsg += ` Server said: ${errorData.error}`;
+          }
+        } catch (e) {
+            errorMsg += ` Status: ${timestampResponse.status}`;
+        }
+        throw new Error(errorMsg);
+      }
       const { lastSyncTimestamp: serverLastSync } = await timestampResponse.json();
       const lastSyncTime = serverLastSync ? new Date(serverLastSync) : null;
       
       // 4. Fetch all cloud data
       const cloudDataResponse = await fetch('/api/sync/fetch-all');
-      if (!cloudDataResponse.ok) throw new Error('Failed to fetch cloud data.');
+      if (!cloudDataResponse.ok) {
+        let errorMsg = 'Failed to fetch cloud data.';
+        try {
+          const errorData = await cloudDataResponse.json();
+          if (errorData && errorData.error) {
+            errorMsg += ` Server said: ${errorData.error}`;
+          }
+        } catch (e) {
+          errorMsg += ` Status: ${cloudDataResponse.status}`;
+        }
+        throw new Error(errorMsg);
+      }
       const cloudData: AllCloudData = await cloudDataResponse.json();
 
       // 5. Compare and diff data
