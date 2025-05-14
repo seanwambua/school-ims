@@ -6,8 +6,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+let idCounter = 0;
 export function generateId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+  idCounter = (idCounter + 1) % Number.MAX_SAFE_INTEGER; // Increment and wrap around
+  return `${prefix}-${Date.now()}-${idCounter}-${Math.random().toString(36).substring(2, 9)}`;
 }
 
 export function exportDataToCSV(data: Record<string, any>[], filename: string): void {
@@ -107,3 +109,4 @@ export function mockDecrypt(cipherText: string): string {
     return cipherText; 
   }
 }
+
