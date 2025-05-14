@@ -1,3 +1,4 @@
+
  'use client';
 
 import * as React from 'react';
@@ -309,7 +310,7 @@ export default function FulfillmentPage() {
 
                     for (const reqItem of requisition.items) {
                         const totalIssuedForThisReqItem = allFulfillmentsForThisReq
-                            .flatMap(ful => ful.items) // Get all items from all fulfillments for this req
+                            .flatMap(ful => Array.isArray(ful.items) ? ful.items : []) // Ensure ful.items is an array
                             .filter(fi => {
                                 if (reqItem.itemId) return fi.itemId === reqItem.itemId;
                                 return fi.itemName === reqItem.itemName; 
@@ -371,10 +372,14 @@ export default function FulfillmentPage() {
           toast({ title: "No Data", description: "There are no fulfillment records to export.", variant: "destructive" });
           return;
         }
-        const dataToExport = filteredFulfillments.flatMap(f => 
-            f.items.map(item => ({
+        const dataToExport = filteredFulfillments.flatMap(f => {
+            if (!f.items || !Array.isArray(f.items)) { // Defensive check
+                console.warn(`Fulfillment record ${f.id} has missing or invalid items array.`);
+                return [];
+            }
+            return f.items.map(item => ({
                 'Fulfillment ID': f.id,
-                'Date Issued': f.dateIssued.toISOString().split('T')[0],
+                'Date Issued': f.dateIssued instanceof Date ? f.dateIssued.toISOString().split('T')[0] : String(f.dateIssued),
                 'Item Name': item.itemName,
                 'Quantity Issued': item.quantityIssued,
                 'Issued To Name': f.issuedTo.name,
@@ -383,10 +388,21 @@ export default function FulfillmentPage() {
                 'Fulfillment Type': f.type,
                 'Requisition No.': f.requisitionId ? getRequisitionById(f.requisitionId)?.requisitionNumber || 'N/A' : 'N/A',
                 'Notes': f.notes || '',
-                'Last Updated': f.lastUpdated.toISOString().split('T')[0],
+                'Last Updated': f.lastUpdated instanceof Date ? f.lastUpdated.toISOString().split('T')[0] : String(f.lastUpdated),
             }))
-        );
+        });
     
+        // For debugging:
+        console.log('[FulfillmentPage] Export - Type of dataToExport:', typeof dataToExport);
+        console.log('[FulfillmentPage] Export - Is dataToExport an array?:', Array.isArray(dataToExport));
+        if (Array.isArray(dataToExport)) {
+            console.log('[FulfillmentPage] Export - dataToExport sample (first 2):', dataToExport.slice(0, 2));
+            if (dataToExport.length > 0) {
+                console.log('[FulfillmentPage] Export - First item structure:', dataToExport[0]);
+            }
+        }
+
+
         const now = new Date();
         const dateString = now.toISOString().split('T')[0];
         const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
@@ -696,7 +712,7 @@ export default function FulfillmentPage() {
                                                 {viewingRequisition.items.map((item, idx) => {
                                                     const relevantFulfillments = fulfillments.filter(ful => ful.requisitionId === viewingRequisition?.id);
                                                     const totalIssuedForItem = relevantFulfillments
-                                                        .flatMap(ful => ful.items) 
+                                                        .flatMap(ful => Array.isArray(ful.items) ? ful.items : []) 
                                                         .filter(fi => { 
                                                             if (item.itemId) return fi.itemId === item.itemId;
                                                             return fi.itemName === item.itemName;
@@ -753,3 +769,4 @@ export default function FulfillmentPage() {
 
 
       
+

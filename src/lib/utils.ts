@@ -1,3 +1,4 @@
+
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as Papa from 'papaparse';
@@ -13,8 +14,22 @@ export function generateId(prefix: string): string {
 }
 
 export function exportDataToCSV(data: Record<string, any>[], filename: string): void {
-  if (!data || data.length === 0) {
-    console.error("No data provided for CSV export.");
+  if (!Array.isArray(data)) {
+    console.error("Data provided to exportDataToCSV is not an array. Data:", data);
+    // Consider re-throwing or returning a status to the caller to show a toast
+    return;
+  }
+
+  if (data.length === 0) {
+    console.warn("No data provided for CSV export (empty array).");
+    // Caller should handle this and potentially show a toast.
+    return;
+  }
+
+  // Ensure all items in the array are suitable for Papa.unparse (objects or arrays)
+  if (!data.every(item => typeof item === 'object' && item !== null)) {
+    console.error("Data provided to exportDataToCSV contains non-object/non-array elements. Data Sample:", data.slice(0, 5));
+    // Consider re-throwing or returning a status
     return;
   }
 
@@ -33,10 +48,13 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
       URL.revokeObjectURL(url);
     } else {
       console.error("Browser does not support automatic CSV download.");
-      // Fallback or user notification can be added here
+      // Consider re-throwing or returning a status
     }
   } catch (error) {
-    console.error("Error generating CSV:", error);
+    // This is where the "Data is not an array" error from PapaParse would be caught if `data` was malformed
+    // despite the initial Array.isArray check.
+    console.error("Error generating CSV with Papa.unparse:", error, "Input data sample (first 2 rows):", JSON.stringify(data.slice(0,2)));
+    // Consider re-throwing or returning a status
   }
 }
 
@@ -90,7 +108,16 @@ export function mockEncrypt(text: string): string {
 export function mockDecrypt(cipherText: string): string {
   if (typeof window === 'undefined' || !cipherText) return cipherText;
   try {
-    const binaryString = atob(cipherText);
+    // Attempt to decode from Base64 first. If it's not Base64, it might be plain text or already decrypted.
+    let binaryString = '';
+    try {
+      binaryString = atob(cipherText);
+    } catch (e) {
+      // If atob fails, assume it's not Base64 encoded (possibly already plain text)
+      // console.warn("atob failed during mockDecrypt, assuming data is not base64 encoded or already plain text.", cipherText.substring(0,100));
+      return cipherText;
+    }
+    
     const xorResultBytes = new Uint8Array(binaryString.length);
     for (let i = 0; i < binaryString.length; i++) {
       xorResultBytes[i] = binaryString.charCodeAt(i);
@@ -105,7 +132,8 @@ export function mockDecrypt(cipherText: string): string {
     
     return uint8ArrayToString(originalTextBytes);
   } catch (e) {
-    // console.warn("Mock decryption failed, returning original input. This may be expected for unencrypted legacy data or if the data wasn't encrypted by mockEncrypt.", e);
+    // This catch block handles errors during the XOR decryption process or Uint8ArrayToString conversion.
+    // console.warn("Mock decryption process failed after base64 decoding, returning original input.", e, cipherText.substring(0,100));
     return cipherText; 
   }
 }
