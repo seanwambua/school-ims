@@ -6,13 +6,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
+    DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -44,12 +45,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   Form,
-  FormControl,
-  FormDescription as FormDesc, 
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
 } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
@@ -62,7 +57,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 // import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logger disabled
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
-import { exportDataToCSV } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, mockEncrypt } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
 
 
@@ -429,7 +424,7 @@ export default function InventoryPage() {
     }
   };
 
-  const handleExportInventory = () => {
+  const handleExportDecryptedInventoryCSV = () => {
     if (items.length === 0) {
       toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
       return;
@@ -443,18 +438,41 @@ export default function InventoryPage() {
       Location: item.location || '',
       Supplier: item.supplier || '',
       Description: item.description || '',
-      'Last Updated': item.lastUpdated.toISOString().split('T')[0],
+      'Last Updated': item.lastUpdated instanceof Date ? item.lastUpdated.toISOString().split('T')[0] : String(item.lastUpdated),
     }));
 
     const now = new Date();
     const dateString = now.toISOString().split('T')[0];
     const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-    const filename = `inventory_export_${dateString}_${timeString}.csv`;
+    const filename = `inventory_decrypted_${dateString}_${timeString}.csv`;
 
     exportDataToCSV(dataToExport, filename);
     // logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${items.length} items to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logger disabled
-    toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
+    toast({ title: "Decrypted Inventory Exported", description: "Inventory data has been exported to CSV."});
   };
+
+  const handleExportEncryptedInventoryJSON = () => {
+    if (items.length === 0) {
+      toast({ title: "No Data", description: "There is no inventory data to encrypt and export.", variant: "destructive" });
+      return;
+    }
+    try {
+      const jsonString = JSON.stringify(items, null, 2);
+      const encryptedString = mockEncrypt(jsonString);
+      
+      const now = new Date();
+      const dateString = now.toISOString().split('T')[0];
+      const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
+      const filename = `inventory_encrypted_${dateString}_${timeString}.json.enc`;
+
+      downloadTextFile(encryptedString, filename, 'application/octet-stream');
+      toast({ title: "Encrypted Inventory Exported", description: "Encrypted inventory data has been exported as a JSON file."});
+    } catch (error) {
+      console.error("Error during encrypted export:", error);
+      toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive"});
+    }
+  };
+
 
   const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locations.length;
   const isSelectAllLocationsChecked = selectedLocationIds.length === locations.length && locations.length > 0;
@@ -525,9 +543,23 @@ export default function InventoryPage() {
                   <Button onClick={uiStore.openInventoryImportDialog} variant="outline" className="w-full xs:w-auto">
                     <Upload className="mr-2 h-4 w-4" /> Import Items
                   </Button>
-                  <Button onClick={handleExportInventory} variant="outline" className="w-full xs:w-auto">
-                    <FileDown className="mr-2 h-4 w-4" /> Export All
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" className="w-full xs:w-auto">
+                        <FileDown className="mr-2 h-4 w-4" /> Export Options
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={handleExportDecryptedInventoryCSV}>
+                        <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={handleExportEncryptedInventoryJSON}>
+                         <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
               </div>
             </div>
             {inventoryError && <p className="text-destructive text-center mb-4">Error: {inventoryError}</p>}

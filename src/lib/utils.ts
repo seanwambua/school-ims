@@ -51,6 +51,27 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
   }
 }
 
+export function downloadTextFile(content: string, filename: string, contentType: string = 'text/plain;charset=utf-8;'): void {
+  if (typeof window === 'undefined') {
+    console.error("File download can only be initiated on the client-side.");
+    return;
+  }
+  const blob = new Blob([content], { type: contentType });
+  const link = document.createElement('a');
+  if (link.download !== undefined) {
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } else {
+    console.error("Browser does not support automatic file download.");
+  }
+}
+
 
 // --- Mock Encryption/Decryption for LocalStorage ---
 // IMPORTANT DISCLAIMER:
@@ -133,3 +154,4 @@ export function mockDecrypt(cipherTextBase64: string): string {
     return cipherTextBase64; 
   }
 }
+
