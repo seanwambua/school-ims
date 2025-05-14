@@ -68,63 +68,67 @@ export async function logAuditEvent({
   previousState,
   newState
 }: LogAuditEventParams): Promise<void> {
+  // Logging is now disabled. Return immediately.
+  return;
 
-  const userLogIdentifier = userContext?.displayName || userContext?.email || userContext?.userId || "System/Unknown";
+  // The original logging logic below will be effectively skipped.
+  // const userLogIdentifier = userContext?.displayName || userContext?.email || userContext?.userId || "System/Unknown";
 
-  const logEntryPayloadForAPI: AuditLogPayloadForAPI = {
-    timestampValue: new Date().toISOString(),
-    action,
-    user: userLogIdentifier,
-    details,
-    status,
-    targetId,
-    previousState,
-    newState,
-  };
+  // const logEntryPayloadForAPI: AuditLogPayloadForAPI = {
+  //   timestampValue: new Date().toISOString(),
+  //   action,
+  //   user: userLogIdentifier,
+  //   details,
+  //   status,
+  //   targetId,
+  //   previousState,
+  //   newState,
+  // };
 
-  try {
-    const response = await fetch('/api/audit-log', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(logEntryPayloadForAPI),
-    });
+  // try {
+  //   const response = await fetch('/api/audit-log', {
+  //     method: 'POST',
+  //     headers: {
+  //       'Content-Type': 'application/json',
+  //     },
+  //     body: JSON.stringify(logEntryPayloadForAPI),
+  //   });
 
-    const consoleMessage = `[AUDIT] ${logEntryPayloadForAPI.timestampValue} | ${status.toUpperCase()} | User: ${userLogIdentifier} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
-    const logObjectForConsole = {
-      messageOnly: consoleMessage,
-      fullEntryDataSent: logEntryPayloadForAPI
-    };
+  //   const consoleMessage = `[AUDIT] ${logEntryPayloadForAPI.timestampValue} | ${status.toUpperCase()} | User: ${userLogIdentifier} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
+  //   const logObjectForConsole = {
+  //     messageOnly: consoleMessage,
+  //     fullEntryDataSent: logEntryPayloadForAPI
+  //   };
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({
-        error: 'Failed to parse error response from audit log API.'
-      }));
-      console.error(`Error saving audit log (API Error ${response.status}): ${errorData.error || 'Unknown error'}`, logObjectForConsole);
-      return; 
-    }
+  //   if (!response.ok) {
+  //     const errorData = await response.json().catch(() => ({
+  //       error: 'Failed to parse error response from audit log API.'
+  //     }));
+  //     console.error(`Error saving audit log (API Error ${response.status}): ${errorData.error || 'Unknown error'}`, logObjectForConsole);
+  //     return; 
+  //   }
     
-    // Client-side console logging based on status
-    if (typeof window !== 'undefined') { 
-        switch (status) {
-            case 'success':
-            console.info(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
-            break;
-            case 'failure':
-            console.error(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
-            break;
-            case 'pending':
-            console.warn(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
-            break;
-            case 'info':
-            default:
-            console.log(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
-            break;
-        }
-    }
+  //   // Client-side console logging based on status
+  //   if (typeof window !== 'undefined') { 
+  //       switch (status) {
+  //           case 'success':
+  //           console.info(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
+  //           break;
+  //           case 'failure':
+  //           console.error(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
+  //           break;
+  //           case 'pending':
+  //           console.warn(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
+  //           break;
+  //           case 'info':
+  //           default:
+  //           console.log(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent);
+  //           break;
+  //       }
+  //   }
 
-  } catch (error) {
-    console.error("Failed to send audit log to API (Network/Fetch Error):", error, { payloadAttempted: logEntryPayloadForAPI });
-  }
+  // } catch (error) {
+  //   console.error("Failed to send audit log to API (Network/Fetch Error):", error, { payloadAttempted: logEntryPayloadForAPI });
+  // }
 }
+
