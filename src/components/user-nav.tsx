@@ -1,5 +1,4 @@
-
-"use client";
+'use client';
 
 import Link from 'next/link';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -20,11 +19,11 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
 import { useUser, useClerk } from '@clerk/nextjs';
-// import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
+import { getAllLocalDataFromStores, compareAndDiffData, applyCloudChangesToLocalStores } from '@/lib/sync-utils';
 import { SyncConfirmationDialog } from '@/components/sync-confirmation-dialog';
 import { Skeleton } from './ui/skeleton';
-// import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types';
-// import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore } from '@/lib/store';
+import type { LocalChange, CloudChange, AllCloudData, AllLocalData } from '@/lib/types';
+import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore } from '@/lib/store';
 
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'prompting';
 
@@ -36,8 +35,9 @@ export function UserNav() {
   const [isClient, setIsClient] = React.useState(false);
   const [syncStatus, setSyncStatus] = React.useState<SyncStatus>('idle');
   const [isSyncConfirmationOpen, setIsSyncConfirmationOpen] = React.useState(false);
-  // const [localChangesToPush, setLocalChangesToPush] = React.useState<LocalChange[]>([]);
-  // const [cloudChangesToApply, setCloudChangesToApply] = React.useState<CloudChange[]>([]);
+  const [localChangesToPush, setLocalChangesToPush] = React.useState<LocalChange[]>([]);
+  const [cloudChangesToApply, setCloudChangesToApply] = React.useState<CloudChange[]>([]);
+  const [isInitialSync, setIsInitialSync] = React.useState(false);
 
 
   React.useEffect(() => {
@@ -59,41 +59,144 @@ export function UserNav() {
   };
 
   const performSyncOperations = async () => {
-    setIsSyncConfirmationOpen(false); 
+    setIsSyncConfirmationOpen(false);
     setSyncStatus('syncing');
-    toast({ title: "Synchronizing Data...", description: "This is a placeholder. Full sync logic needs implementation." });
-    // Placeholder: Simulate sync
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    // Actual sync logic would go here:
-    // 1. Apply cloudChangesToApply to local Zustand stores
-    // 2. Push localChangesToPush to backend API
-    // 3. Update last sync timestamp
-    setSyncStatus('synced');
-    logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Data synchronized successfully (placeholder).', status: 'success', userContext: currentUser});
-    toast({ title: "Data Synced", description: "Your data has been successfully synchronized (placeholder)." });
+    toast({ title: "Synchronizing Data...", description: "Pushing local changes and applying cloud updates." });
+
+    try {
+      // 1. Push local changes (or all data if initial sync)
+      if (isInitialSync) {
+        const allLocalData = getAllLocalDataFromStores();
+        const pushAllResponse = await fetch('/api/sync/push-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(allLocalData),
+        });
+        if (!pushAllResponse.ok) {
+          const errorData = await pushAllResponse.json().catch(() => ({}));
+          throw new Error(errorData.error || `Failed to push all data: ${pushAllResponse.status}`);
+        }
+        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Initial data push successful.', status: 'success', userContext: currentUser});
+      } else if (localChangesToPush.length > 0) {
+        const pushChangesResponse = await fetch('/api/sync/push-changes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localChangesToPush),
+        });
+        if (!pushChangesResponse.ok) {
+          const errorData = await pushChangesResponse.json().catch(() => ({}));
+          throw new Error(errorData.error || `Failed to push changes: ${pushChangesResponse.status}`);
+        }
+        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: `${localChangesToPush.length} local changes pushed.`, status: 'success', userContext: currentUser});
+      }
+
+      // 2. Apply cloud changes to local stores
+      if (cloudChangesToApply.length > 0) {
+        applyCloudChangesToLocalStores(cloudChangesToApply);
+        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: `${cloudChangesToApply.length} cloud changes applied locally.`, status: 'success', userContext: currentUser});
+      }
+      
+      // 3. Fetch the latest data from cloud to ensure local state is fully up-to-date
+      // This also updates the lastSuccessfulSync timestamp implicitly on the server
+      const finalFetchResponse = await fetch('/api/sync/fetch-all');
+      if (!finalFetchResponse.ok) {
+        const errorData = await finalFetchResponse.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to fetch final data: ${finalFetchResponse.status}`);
+      }
+      const finalCloudData: AllCloudData = await finalFetchResponse.json();
+      
+      // Set all stores with the latest cloud data
+      useInventoryStore.getState().setItems(finalCloudData.items);
+      useInventoryStore.getState().setLocations(finalCloudData.locations);
+      useRequisitionStore.getState().setRequisitions(finalCloudData.requisitions);
+      useFulfillmentStore.getState().setFulfillments(finalCloudData.fulfillments);
+      usePurchaseOrderStore.getState().setPurchaseOrders(finalCloudData.purchaseOrders);
+      useSettingsStore.getState().setSettings(finalCloudData.settings);
+
+
+      setSyncStatus('synced');
+      toast({ title: "Data Synced", description: "Your data has been successfully synchronized with the cloud." });
+      logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Full data synchronization cycle completed.', status: 'success', userContext: currentUser});
+
+    } catch (error: any) {
+      console.error("Error during sync operations:", error);
+      setSyncStatus('error');
+      toast({ title: "Sync Failed", description: error.message || "An error occurred during synchronization.", variant: "destructive" });
+      logAuditEvent({action: 'DATA_SYNC_FAILURE', details: `Sync operation failed: ${error.message}`, status: 'failure', userContext: currentUser});
+    } finally {
+        setLocalChangesToPush([]);
+        setCloudChangesToApply([]);
+        setIsInitialSync(false); // Reset initial sync flag
+    }
   };
 
   const handleDataSync = async () => {
+    if (syncStatus === 'syncing') return;
     setSyncStatus('syncing');
     logAuditEvent({action: 'DATA_SYNC_START', details: 'User initiated data synchronization.', status: 'pending', userContext: currentUser});
-    toast({ title: "Preparing Sync...", description: "Checking sync status (placeholder)." });
+    toast({ title: "Preparing Sync...", description: "Fetching local and cloud data for comparison." });
 
-    // This logic will need significant changes with MongoDB as the primary source of truth.
-    // For now, it's a simplified placeholder.
-    await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API calls
-    
-    // setLocalChangesToPush([{ type: 'update', collection: 'items', id: 'mock', data: {} }]); // Mock changes
-    // setCloudChangesToApply([{ type: 'update', collection: 'items', id: 'mockCloud', data: {} }]); // Mock changes
+    try {
+      // 1. Check if it's an initial sync
+      const initialCheckResponse = await fetch('/api/sync/check-initial');
+      if (!initialCheckResponse.ok) throw new Error('Failed to check initial sync status.');
+      const { isInitial } = await initialCheckResponse.json();
+      setIsInitialSync(isInitial);
 
-    // if (localChangesToPush.length === 0 && cloudChangesToApply.length === 0) {
-    //   setSyncStatus('synced');
-    //   toast({ title: "Data Up-to-Date", description: "No changes to synchronize." });
-    // } else {
-    //   setSyncStatus('prompting');
-    //   setIsSyncConfirmationOpen(true);
-    // }
-    setSyncStatus('synced');
-    toast({ title: "Data Sync (Placeholder)", description: "Full sync functionality with MongoDB backend is pending."});
+      // 2. Get local data
+      const localData = getAllLocalDataFromStores();
+
+      if (isInitial) {
+        // For initial sync, we'll push all local data and then fetch everything from cloud
+        // to ensure consistency and get server-generated IDs if any (though our IDs are client-generated).
+        setLocalChangesToPush(Object.values(localData).flat().map(item => ({
+            type: 'create', // Treat all as 'create' for an initial full push context
+            collection: (item as any).id?.startsWith('item-') ? 'items' : 
+                        (item as any).id?.startsWith('loc-') ? 'locations' : 
+                        (item as any).id?.startsWith('req-') ? 'requisitions' : 
+                        (item as any).id?.startsWith('fulfill-') ? 'fulfillments' :
+                        (item as any).id?.startsWith('po-') ? 'purchaseOrders' : 'settings',
+            id: (item as any).id || 'main_settings',
+            data: item
+        } as LocalChange))); // Simplified, assumes all data from stores is an array of items with IDs, except settings.
+        setCloudChangesToApply([]); // No cloud changes to apply before the initial push
+
+        setSyncStatus('prompting');
+        setIsSyncConfirmationOpen(true);
+        return;
+      }
+
+      // 3. Get last sync timestamp from server
+      const timestampResponse = await fetch('/api/sync/timestamp');
+      if (!timestampResponse.ok) throw new Error('Failed to fetch last sync timestamp.');
+      const { lastSyncTimestamp: serverLastSync } = await timestampResponse.json();
+      const lastSyncTime = serverLastSync ? new Date(serverLastSync) : null;
+      
+      // 4. Fetch all cloud data
+      const cloudDataResponse = await fetch('/api/sync/fetch-all');
+      if (!cloudDataResponse.ok) throw new Error('Failed to fetch cloud data.');
+      const cloudData: AllCloudData = await cloudDataResponse.json();
+
+      // 5. Compare and diff data
+      const { localChangesToPush: diffLocal, cloudChangesToApplyLocally: diffCloud } = compareAndDiffData(localData, cloudData, lastSyncTime);
+      setLocalChangesToPush(diffLocal);
+      setCloudChangesToApply(diffCloud);
+
+      if (diffLocal.length === 0 && diffCloud.length === 0) {
+        setSyncStatus('synced');
+        toast({ title: "Data Up-to-Date", description: "No changes to synchronize." });
+        logAuditEvent({action: 'DATA_SYNC_SUCCESS', details: 'Data is already up-to-date.', status: 'success', userContext: currentUser});
+      } else {
+        setSyncStatus('prompting');
+        setIsSyncConfirmationOpen(true);
+      }
+
+    } catch (error: any) {
+      console.error("Error preparing sync:", error);
+      setSyncStatus('error');
+      toast({ title: "Sync Preparation Failed", description: error.message || "Could not prepare data for sync.", variant: "destructive" });
+      logAuditEvent({action: 'DATA_SYNC_FAILURE', details: `Sync preparation failed: ${error.message}`, status: 'failure', userContext: currentUser});
+    }
   };
 
 
@@ -131,14 +234,14 @@ export function UserNav() {
     }
   };
 
-  if (!user && isClient) { // Only render login button if client has mounted and user is confirmed not loaded
+  if (!user && isClient) { 
     return (
       <Button asChild variant="outline">
         <Link href="/sign-in">Login</Link>
       </Button>
     );
   }
-  if (!isClient && !user) { // SSR or before client mount, show nothing or a placeholder
+  if (!isClient && !user) { 
     return <Skeleton className="h-8 w-20 rounded-md" />; 
   }
 
@@ -147,7 +250,7 @@ export function UserNav() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+          <Button variant="ghost" className={cn("relative h-8 w-8 rounded-full", syncStatus === 'synced' && "bg-primary/10 hover:bg-primary/20")}>
             <Avatar className="h-8 w-8">
               <AvatarImage src={user?.imageUrl} alt={user?.fullName || user?.primaryEmailAddress?.emailAddress} data-ai-hint="user avatar" />
               <AvatarFallback>{(user?.fullName || user?.primaryEmailAddress?.emailAddress || 'U').charAt(0).toUpperCase()}</AvatarFallback>
@@ -191,10 +294,9 @@ export function UserNav() {
         isOpen={isSyncConfirmationOpen}
         onOpenChange={setIsSyncConfirmationOpen}
         onConfirm={performSyncOperations}
-        localChangesCount={0} // Placeholder
-        cloudChangesCount={0} // Placeholder
+        localChangesCount={localChangesToPush.length} 
+        cloudChangesCount={cloudChangesToApply.length} 
       />
     </>
   );
 }
-

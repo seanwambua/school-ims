@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -383,350 +382,352 @@ export default function FulfillmentPage() {
     
 
     return (
-        <fm.div 
-          className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
-          variants={pageVariants}
-          initial="hidden"
-          animate="visible"
-        >
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
-                <div className="flex gap-2 w-full sm:w-auto">
-                    <Button onClick={openFulfillmentImportDialog} variant="outline" className="w-full sm:w-auto">
-                        <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
-                    </Button>
-                    <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
+        <>
+            <fm.div 
+            className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
+            variants={pageVariants}
+            initial="hidden"
+            animate="visible"
+            >
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
+                    <div className="flex gap-2 w-full sm:w-auto">
+                        <Button onClick={openFulfillmentImportDialog} variant="outline" className="w-full sm:w-auto">
+                            <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
+                        </Button>
+                        <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
+                    </div>
                 </div>
-            </div>
 
-             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Pending Approvals</CardTitle>
-                        <FileText className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        <div className="text-2xl font-bold">
-                            {isClient ? fulfillmentMetrics.pendingApprovals : <Skeleton className="h-8 w-12 inline-block" />}
-                        </div>
-                        <p className="text-xs text-muted-foreground">Requisitions needing review</p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Fulfillments</CardTitle>
-                        <Truck className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        <div className="text-2xl font-bold">
-                            {isClient ? fulfillmentMetrics.totalFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
-                        </div>
-                        <p className="text-xs text-muted-foreground">Line items matching filters</p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Via Requisition</CardTitle>
-                        <ListChecks className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        <div className="text-2xl font-bold">
-                            {isClient ? fulfillmentMetrics.requisitionFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
-                        </div>
-                        <p className="text-xs text-muted-foreground">Linked to requisitions</p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Impromptu</CardTitle>
-                        <Zap className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        <div className="text-2xl font-bold">
-                            {isClient ? fulfillmentMetrics.impromptuFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
-                        </div>
-                        <p className="text-xs text-muted-foreground">Direct fulfillments</p>
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Qty Issued</CardTitle>
-                        <Package className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        <div className="text-2xl font-bold">
-                            {isClient ? fulfillmentMetrics.totalQuantityIssued : <Skeleton className="h-8 w-12 inline-block" />}
-                        </div>
-                        <p className="text-xs text-muted-foreground">Sum of all item units</p>
-                    </CardContent>
-                </Card>
-            </div>
-
-            <RequisitionSummaryCard 
-                actionableRequisitions={actionableRequisitions} 
-                inventoryItems={inventoryItems}
-                isLoading={isSummaryLoading || !isClient}
-            />
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Actionable Requisitions</CardTitle>
-                    <CardDescription>Review pending requisitions or fulfill approved ones.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="flex flex-col sm:flex-row items-center gap-4 mb-4">
-                        <Input
-                            placeholder="Search Requisitions..."
-                            value={searchTermRequisitions}
-                            onChange={handleSearchRequisitionsChange}
-                            className="w-full sm:max-w-xs md:max-w-sm"
-                        />
-                        <Select value={statusFilterRequisitions} onValueChange={handleStatusRequisitionsChange}>
-                            <SelectTrigger className="w-full sm:w-[200px]">
-                                <SelectValue placeholder="Filter by status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All Actionable</SelectItem>
-                                <SelectItem value="Pending">Pending Approval</SelectItem>
-                                <SelectItem value="Approved">Approved (Ready to Fulfill)</SelectItem>
-                                <SelectItem value="Partially Issued">Partially Issued</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader><TableRow><TableHead className="w-[50px]">No.</TableHead><TableHead>Req No</TableHead><TableHead>Date</TableHead><TableHead>Requested By</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
-                            <TableBody>
-                                {!isClient ? (
-                                    Array(REQUISITIONS_PER_PAGE).fill(null).map((_, index) => (
-                                        <TableRow key={`skeleton-action-req-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableRow>
-                                    ))
-                                ) : currentActionableRequisitions.length > 0 ? (
-                                    currentActionableRequisitions.map((req, index) => (
-                                        <TableRow key={req.id}>
-                                            <TableCell>{requisitionStartIndex + index + 1}</TableCell>
-                                            <TableCell className="font-medium">
-                                                {req.requisitionNumber}
-                                                {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
-                                            </TableCell>
-                                            <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
-                                            <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
-                                            <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ')}</TableCell>
-                                            <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell>
-                                            <TableCell className="text-right">
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Requisition actions</span></Button></DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                        <DropdownMenuItem onClick={() => handleOpenRequisitionViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
-                                                        {req.status === 'Pending' && (
-                                                            <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => handleApproveRequisition(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100"><CheckCircle className="mr-2 h-4 w-4" /> Approve</DropdownMenuItem><DropdownMenuItem onClick={() => handleRejectRequisition(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><XCircle className="mr-2 h-4 w-4" /> Reject</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => handleDeleteRequisitionConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem></>
-                                                        )}
-                                                        {(req.status === 'Approved' || req.status === 'Partially Issued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : (
-                                    <TableRow><TableCell colSpan={7} className="h-24 text-center">No requisitions currently needing action.</TableCell></TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                    {isClient && totalRequisitionPages > 1 && (
-                        <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
-                            <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentRequisitionPage} of {totalRequisitionPages} </span> 
-                            <div className="flex space-x-2">
-                                <Button variant="outline" size="sm" onClick={handlePreviousRequisitionPage} disabled={currentRequisitionPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button>
-                                <Button variant="outline" size="sm" onClick={handleNextRequisitionPage} disabled={currentRequisitionPage === totalRequisitionPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button>
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Pending Approvals</CardTitle>
+                            <FileText className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent className="pt-2">
+                            <div className="text-2xl font-bold">
+                                {isClient ? fulfillmentMetrics.pendingApprovals : <Skeleton className="h-8 w-12 inline-block" />}
                             </div>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+                            <p className="text-xs text-muted-foreground">Requisitions needing review</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Total Fulfillments</CardTitle>
+                            <Truck className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent className="pt-2">
+                            <div className="text-2xl font-bold">
+                                {isClient ? fulfillmentMetrics.totalFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
+                            </div>
+                            <p className="text-xs text-muted-foreground">Line items matching filters</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Via Requisition</CardTitle>
+                            <ListChecks className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent className="pt-2">
+                            <div className="text-2xl font-bold">
+                                {isClient ? fulfillmentMetrics.requisitionFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
+                            </div>
+                            <p className="text-xs text-muted-foreground">Linked to requisitions</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Impromptu</CardTitle>
+                            <Zap className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent className="pt-2">
+                            <div className="text-2xl font-bold">
+                                {isClient ? fulfillmentMetrics.impromptuFulfillments : <Skeleton className="h-8 w-12 inline-block" />}
+                            </div>
+                            <p className="text-xs text-muted-foreground">Direct fulfillments</p>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">Total Qty Issued</CardTitle>
+                            <Package className="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent className="pt-2">
+                            <div className="text-2xl font-bold">
+                                {isClient ? fulfillmentMetrics.totalQuantityIssued : <Skeleton className="h-8 w-12 inline-block" />}
+                            </div>
+                            <p className="text-xs text-muted-foreground">Sum of all item units</p>
+                        </CardContent>
+                    </Card>
+                </div>
 
+                <RequisitionSummaryCard 
+                    actionableRequisitions={actionableRequisitions} 
+                    inventoryItems={inventoryItems}
+                    isLoading={isSummaryLoading || !isClient}
+                />
 
-            <div className="flex flex-col sm:flex-row items-center gap-4 mt-8">
-                <Input placeholder="Search Fulfillments..." value={searchTermFulfillments} onChange={handleSearchFulfillmentsChange} className="w-full sm:max-w-xs md:max-w-sm" />
-                 <Select value={typeFilterFulfillments} onValueChange={handleTypeFulfillmentsChange}>
-                    <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="Filter by type" /></SelectTrigger>
-                    <SelectContent> <SelectItem value="all">All Types</SelectItem> <SelectItem value="Requisition">Requisition</SelectItem> <SelectItem value="Impromptu">Impromptu</SelectItem> </SelectContent>
-                </Select>
-                 <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto"> <FileDown className="mr-2 h-4 w-4" /> Export Log </Button>
-                 {selectedFulfillmentIds.length > 0 && ( <Button variant="destructive" onClick={() => setIsBatchDeleteFulfillmentDialogOpen(true)} className="w-full sm:w-auto"> <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedFulfillmentIds.length}) </Button> )}
-            </div>
-
-            <Card>
-                <CardHeader><CardTitle>Fulfillment History</CardTitle><CardDescription>Record of all items fulfilled from inventory.</CardDescription></CardHeader>
-                <CardContent>
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Item Name</TableHead><TableHead className="text-right">Qty</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
-                            <TableBody>
-                                {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-5 w-10 rounded ml-auto" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableRow> ))
-                                ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.itemName}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium">{fulfillment.itemName}</TableCell><TableCell className="text-right">{fulfillment.quantityIssued}</TableCell><TableCell>{fulfillment.issuedTo.name} ({fulfillment.issuedTo.type})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
-                                ) : ( <TableRow><TableCell colSpan={10} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                    {isClient && totalFulfillmentPages > 1 && ( 
-                        <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> 
-                            <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> 
-                            <div className="flex space-x-2"> 
-                                <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> 
-                                <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
-                            </div> 
-                        </div> 
-                    )}
-                </CardContent>
-            </Card>
-
-            <Dialog open={isAddFulfillmentDialogOpen} onOpenChange={(isOpen) => {
-                if (!isOpen) closeAddFulfillmentDialog();
-            }}>
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>{linkedRequisitionForDialog ? `Fulfill Requisition ${linkedRequisitionForDialog.requisitionNumber}` : "New Impromptu Fulfillment"}</DialogTitle>
-                        <DialogDescription>{linkedRequisitionForDialog ? "Adjust quantities as needed before fulfilling." : "Record items fulfilled directly."}</DialogDescription>
-                    </DialogHeader>
-                    <Form {...addFulfillmentForm}>
-                        <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
-                            <FulfillmentForm
-                                key={fulfillingRequisitionId || 'impromptu-fulfillment'} 
-                                form={addFulfillmentForm}
-                                staffMembers={staffMembers}
-                                grades={grades}
-                                linkedRequisition={linkedRequisitionForDialog}
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Actionable Requisitions</CardTitle>
+                        <CardDescription>Review pending requisitions or fulfill approved ones.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex flex-col sm:flex-row items-center gap-4 mb-4">
+                            <Input
+                                placeholder="Search Requisitions..."
+                                value={searchTermRequisitions}
+                                onChange={handleSearchRequisitionsChange}
+                                className="w-full sm:max-w-xs md:max-w-sm"
                             />
-                            <DialogFooter className="pt-6">
-                                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                                <Button type="submit" disabled={addFulfillmentForm.formState.isSubmitting}>{addFulfillmentForm.formState.isSubmitting ? "Fulfilling..." : "Record Fulfillment"}</Button>
-                            </DialogFooter>
-                        </form>
-                    </Form>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={isViewFulfillmentDialogOpen} onOpenChange={setIsViewFulfillmentDialogOpen}>
-                <DialogContent className="sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle>Fulfillment Details</DialogTitle>
-                        {viewingFulfillment && (
-                            <DialogDescription>
-                                Record for item "{viewingFulfillment.itemName}" fulfilled on <ClientOnlyDate date={viewingFulfillment.dateIssued} />.
-                            </DialogDescription>
-                        )}
-                    </DialogHeader>
-                    {viewingFulfillment ? (
-                         <div className="grid gap-3 py-4 text-sm">
-                            <p><span className="font-semibold">Item:</span> {viewingFulfillment.itemName}</p>
-                            <p><span className="font-semibold">Quantity Fulfilled:</span> {viewingFulfillment.quantityIssued}</p>
-                            <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedTo.name} ({viewingFulfillment.issuedTo.type})</p>
-                            <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy}</p>
-                            <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></div>
-                            {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber || viewingFulfillment.requisitionId}</p>}
-                            {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {viewingFulfillment.notes}</p>}
+                            <Select value={statusFilterRequisitions} onValueChange={handleStatusRequisitionsChange}>
+                                <SelectTrigger className="w-full sm:w-[200px]">
+                                    <SelectValue placeholder="Filter by status" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">All Actionable</SelectItem>
+                                    <SelectItem value="Pending">Pending Approval</SelectItem>
+                                    <SelectItem value="Approved">Approved (Ready to Fulfill)</SelectItem>
+                                    <SelectItem value="Partially Issued">Partially Issued</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
-                    ) : <p className="text-muted-foreground">Loading details...</p>}
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => { toast({title: "Print action", description: "Print slip functionality to be implemented."})}}> <Printer className="mr-2 h-4 w-4" /> Print Slip </Button>
-                        <DialogClose asChild><Button type="button">Close</Button></DialogClose>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-             <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
-                <DialogContent className="sm:max-w-xl">
-                    <DialogHeader>
-                        <DialogTitle>Requisition Details: {viewingRequisition?.requisitionNumber} {viewingRequisition?.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}</DialogTitle>
-                        <DialogDescription>
-                            Details for requisition submitted on <ClientOnlyDate date={viewingRequisition?.dateRequested || new Date()} />.
-                        </DialogDescription>
-                    </DialogHeader>
-                    {viewingRequisition ? (
-                        <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
-                             <div className="space-y-1">
-                                <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
-                                <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
-                                {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
-                                {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
-                                {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
-                                {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
-                            </div>
-                            <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
-                           {viewingRequisition.items.length > 0 ? (
-                                <div className="overflow-x-auto">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>Item</TableHead>
-                                                <TableHead>Description</TableHead>
-                                                <TableHead>Unit</TableHead>
-                                                <TableHead className="text-right">Requested</TableHead>
-                                                {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
-                                                    <>
-                                                        <TableHead className="text-right">Issued</TableHead>
-                                                        <TableHead className="text-right">Remaining</TableHead>
-                                                    </>
-                                                )}
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader><TableRow><TableHead className="w-[50px]">No.</TableHead><TableHead>Req No</TableHead><TableHead>Date</TableHead><TableHead>Requested By</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    {!isClient ? (
+                                        Array(REQUISITIONS_PER_PAGE).fill(null).map((_, index) => (
+                                            <TableRow key={`skeleton-action-req-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" ></Skeleton></TableCell></TableRow>
+                                        ))
+                                    ) : currentActionableRequisitions.length > 0 ? (
+                                        currentActionableRequisitions.map((req, index) => (
+                                            <TableRow key={req.id}>
+                                                <TableCell>{requisitionStartIndex + index + 1}</TableCell>
+                                                <TableCell className="font-medium">
+                                                    {req.requisitionNumber}
+                                                    {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
+                                                </TableCell>
+                                                <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
+                                                <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
+                                                <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ')}</TableCell>
+                                                <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell>
+                                                <TableCell className="text-right">
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Requisition actions</span></Button></DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end">
+                                                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                                            <DropdownMenuItem onClick={() => handleOpenRequisitionViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                                            {req.status === 'Pending' && (
+                                                                <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => handleApproveRequisition(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100"><CheckCircle className="mr-2 h-4 w-4" /> Approve</DropdownMenuItem><DropdownMenuItem onClick={() => handleRejectRequisition(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><XCircle className="mr-2 h-4 w-4" /> Reject</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => handleDeleteRequisitionConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem></>
+                                                            )}
+                                                            {(req.status === 'Approved' || req.status === 'Partially Issued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                </TableCell>
                                             </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {viewingRequisition.items.map((item, idx) => {
-                                                let totalIssuedForItem = 0;
-                                                if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
-                                                    totalIssuedForItem = fulfillments
-                                                        .filter(f => f.requisitionId === viewingRequisition.id && f.itemId === item.itemId)
-                                                        .reduce((sum, f) => sum + f.quantityIssued, 0);
-                                                }
-                                                const quantityRemaining = item.quantityRequested - totalIssuedForItem;
-
-                                                return (
-                                                    <TableRow key={item.itemId || `new-${idx}`}>
-                                                        <TableCell>{inventoryItems.find(i => i.id === item.itemId)?.name || item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
-                                                        <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
-                                                        <TableCell>{item.itemUnit || '-'}</TableCell>
-                                                        <TableCell className="text-right">{item.quantityRequested}</TableCell>
-                                                        {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
-                                                            <>
-                                                                <TableCell className="text-right">{totalIssuedForItem}</TableCell>
-                                                                <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
-                                                            </>
-                                                        )}
-                                                    </TableRow>
-                                                );
-                                            })}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-                            ) : <p className="text-muted-foreground">No items requested.</p>}
+                                        ))
+                                    ) : (
+                                        <TableRow><TableCell colSpan={7} className="h-24 text-center">No requisitions currently needing action.</TableCell></TableRow>
+                                    )}
+                                </TableBody>
+                            </Table>
                         </div>
-                    ) : <p className="text-muted-foreground">Loading details...</p>}
-                    <DialogFooter>
-                        <DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                        {isClient && totalRequisitionPages > 1 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+                                <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentRequisitionPage} of {totalRequisitionPages} </span> 
+                                <div className="flex space-x-2">
+                                    <Button variant="outline" size="sm" onClick={handlePreviousRequisitionPage} disabled={currentRequisitionPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button>
+                                    <Button variant="outline" size="sm" onClick={handleNextRequisitionPage} disabled={currentRequisitionPage === totalRequisitionPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button>
+                                </div>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
 
 
-            <AlertDialog open={isBatchDeleteFulfillmentDialogOpen} onOpenChange={setIsBatchDeleteFulfillmentDialogOpen}>
-                <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Selected Fulfillment Records?</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete {selectedFulfillmentIds.length} fulfillment record(s)? This action cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeBatchDeleteFulfillment} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete Records</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
-            </AlertDialog>
+                <div className="flex flex-col sm:flex-row items-center gap-4 mt-8">
+                    <Input placeholder="Search Fulfillments..." value={searchTermFulfillments} onChange={handleSearchFulfillmentsChange} className="w-full sm:max-w-xs md:max-w-sm" />
+                    <Select value={typeFilterFulfillments} onValueChange={handleTypeFulfillmentsChange}>
+                        <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="Filter by type" /></SelectTrigger>
+                        <SelectContent> <SelectItem value="all">All Types</SelectItem> <SelectItem value="Requisition">Requisition</SelectItem> <SelectItem value="Impromptu">Impromptu</SelectItem> </SelectContent>
+                    </Select>
+                    <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto"> <FileDown className="mr-2 h-4 w-4" /> Export Log </Button>
+                    {selectedFulfillmentIds.length > 0 && ( <Button variant="destructive" onClick={() => setIsBatchDeleteFulfillmentDialogOpen(true)} className="w-full sm:w-auto"> <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedFulfillmentIds.length}) </Button> )}
+                </div>
 
-            {requisitionAboutToBeDeleted && (
-                <AlertDialog open={isDeleteRequisitionAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteRequisitionAlertDialogOpen(isOpen); if (!isOpen) setRequisitionToDeleteId(null);}}>
-                    <AlertDialogContent>
-                        <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete requisition "{requisitionAboutToBeDeleted.requisitionNumber}".</AlertDialogDescription></AlertDialogHeader>
-                        <AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeleteRequisitionAlertDialogOpen(false); setRequisitionToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
-                    </AlertDialog>
-            )}
+                <Card>
+                    <CardHeader><CardTitle>Fulfillment History</CardTitle><CardDescription>Record of all items fulfilled from inventory.</CardDescription></CardHeader>
+                    <CardContent>
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Item Name</TableHead><TableHead className="text-right">Qty</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-5 w-10 rounded ml-auto" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
+                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.itemName}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium">{fulfillment.itemName}</TableCell><TableCell className="text-right">{fulfillment.quantityIssued}</TableCell><TableCell>{fulfillment.issuedTo.name} ({fulfillment.issuedTo.type})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
+                                    ) : ( <TableRow><TableCell colSpan={10} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                        {isClient && totalFulfillmentPages > 1 && ( 
+                            <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> 
+                                <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> 
+                                <div className="flex space-x-2"> 
+                                    <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> 
+                                    <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
+                                </div> 
+                            </div> 
+                        )}
+                    </CardContent>
+                </Card>
 
-            <FulfillmentImportDialog
-                isOpen={isFulfillmentImportDialogOpen}
-                onClose={closeFulfillmentImportDialog}
-            />
-        </fm.div>
+                <Dialog open={isAddFulfillmentDialogOpen} onOpenChange={(isOpen) => {
+                    if (!isOpen) closeAddFulfillmentDialog();
+                }}>
+                    <DialogContent className="sm:max-w-2xl">
+                        <DialogHeader>
+                            <DialogTitle>{linkedRequisitionForDialog ? `Fulfill Requisition ${linkedRequisitionForDialog.requisitionNumber}` : "New Impromptu Fulfillment"}</DialogTitle>
+                            <DialogDescription>{linkedRequisitionForDialog ? "Adjust quantities as needed before fulfilling." : "Record items fulfilled directly."}</DialogDescription>
+                        </DialogHeader>
+                        <Form {...addFulfillmentForm}>
+                            <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
+                                <FulfillmentForm
+                                    key={fulfillingRequisitionId || 'impromptu-fulfillment'} 
+                                    form={addFulfillmentForm}
+                                    staffMembers={staffMembers}
+                                    grades={grades}
+                                    linkedRequisition={linkedRequisitionForDialog}
+                                />
+                                <DialogFooter className="pt-6">
+                                    <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                                    <Button type="submit" disabled={addFulfillmentForm.formState.isSubmitting}>{addFulfillmentForm.formState.isSubmitting ? "Fulfilling..." : "Record Fulfillment"}</Button>
+                                </DialogFooter>
+                            </form>
+                        </Form>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={isViewFulfillmentDialogOpen} onOpenChange={setIsViewFulfillmentDialogOpen}>
+                    <DialogContent className="sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>Fulfillment Details</DialogTitle>
+                            {viewingFulfillment && (
+                                <DialogDescription>
+                                    Record for item "{viewingFulfillment.itemName}" fulfilled on <ClientOnlyDate date={viewingFulfillment.dateIssued} />.
+                                </DialogDescription>
+                            )}
+                        </DialogHeader>
+                        {viewingFulfillment ? (
+                            <div className="grid gap-3 py-4 text-sm">
+                                <p><span className="font-semibold">Item:</span> {viewingFulfillment.itemName}</p>
+                                <p><span className="font-semibold">Quantity Fulfilled:</span> {viewingFulfillment.quantityIssued}</p>
+                                <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedTo.name} ({viewingFulfillment.issuedTo.type})</p>
+                                <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy}</p>
+                                <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></div>
+                                {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber || viewingFulfillment.requisitionId}</p>}
+                                {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {viewingFulfillment.notes}</p>}
+                            </div>
+                        ) : <p className="text-muted-foreground">Loading details...</p>}
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => { toast({title: "Print action", description: "Print slip functionality to be implemented."})}}> <Printer className="mr-2 h-4 w-4" /> Print Slip </Button>
+                            <DialogClose asChild><Button type="button">Close</Button></DialogClose>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
+                    <DialogContent className="sm:max-w-xl">
+                        <DialogHeader>
+                            <DialogTitle>Requisition Details: {viewingRequisition?.requisitionNumber} {viewingRequisition?.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}</DialogTitle>
+                            <DialogDescription>
+                                Details for requisition submitted on <ClientOnlyDate date={viewingRequisition?.dateRequested || new Date()} />.
+                            </DialogDescription>
+                        </DialogHeader>
+                        {viewingRequisition ? (
+                            <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
+                                <div className="space-y-1">
+                                    <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
+                                    <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
+                                    {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
+                                    {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
+                                    {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
+                                    {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
+                                </div>
+                                <h4 className="font-semibold text-md mt-2">Requested Items:</h4>
+                            {viewingRequisition.items.length > 0 ? (
+                                    <div className="overflow-x-auto">
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Item</TableHead>
+                                                    <TableHead>Description</TableHead>
+                                                    <TableHead>Unit</TableHead>
+                                                    <TableHead className="text-right">Requested</TableHead>
+                                                    {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
+                                                        <>
+                                                            <TableHead className="text-right">Issued</TableHead>
+                                                            <TableHead className="text-right">Remaining</TableHead>
+                                                        </>
+                                                    )}
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {viewingRequisition.items.map((item, idx) => {
+                                                    let totalIssuedForItem = 0;
+                                                    if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
+                                                        totalIssuedForItem = fulfillments
+                                                            .filter(f => f.requisitionId === viewingRequisition.id && f.itemId === item.itemId)
+                                                            .reduce((sum, f) => sum + f.quantityIssued, 0);
+                                                    }
+                                                    const quantityRemaining = item.quantityRequested - totalIssuedForItem;
+
+                                                    return (
+                                                        <TableRow key={item.itemId || `new-${idx}`}>
+                                                            <TableCell>{inventoryItems.find(i => i.id === item.itemId)?.name || item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                            <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
+                                                            <TableCell>{item.itemUnit || '-'}</TableCell>
+                                                            <TableCell className="text-right">{item.quantityRequested}</TableCell>
+                                                            {(viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') && (
+                                                                <>
+                                                                    <TableCell className="text-right">{totalIssuedForItem}</TableCell>
+                                                                    <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
+                                                                </>
+                                                            )}
+                                                        </TableRow>
+                                                    );
+                                                })}
+                                            </TableBody>
+                                        </Table>
+                                    </div>
+                                ) : <p className="text-muted-foreground">No items requested.</p>}
+                            </div>
+                        ) : <p className="text-muted-foreground">Loading details...</p>}
+                        <DialogFooter>
+                            <DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+
+                <AlertDialog open={isBatchDeleteFulfillmentDialogOpen} onOpenChange={setIsBatchDeleteFulfillmentDialogOpen}>
+                    <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Selected Fulfillment Records?</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete {selectedFulfillmentIds.length} fulfillment record(s)? This action cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeBatchDeleteFulfillment} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete Records</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+                </AlertDialog>
+
+                {requisitionAboutToBeDeleted && (
+                    <AlertDialog open={isDeleteRequisitionAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteRequisitionAlertDialogOpen(isOpen); if (!isOpen) setRequisitionToDeleteId(null);}}>
+                        <AlertDialogContent>
+                            <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete requisition "{requisitionAboutToBeDeleted.requisitionNumber}".</AlertDialogDescription></AlertDialogHeader>
+                            <AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeleteRequisitionAlertDialogOpen(false); setRequisitionToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+                        </AlertDialog>
+                )}
+
+                <FulfillmentImportDialog
+                    isOpen={isFulfillmentImportDialogOpen}
+                    onClose={closeFulfillmentImportDialog}
+                />
+            </fm.div>
+        </>
     );
 }
 

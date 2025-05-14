@@ -11,7 +11,7 @@ export interface Item {
   reorderPoint: number;
   supplier?: string; 
   location?: string; 
-  lastUpdated: Date; // Ensure this is always present and a Date
+  lastUpdated: Date; 
 }
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
@@ -21,7 +21,7 @@ export interface StorageLocation {
     id: string; 
     name: string;
     description?: string;
-    lastUpdated: Date; // Added for sync
+    lastUpdated: Date; 
 }
 
 
@@ -53,7 +53,7 @@ export interface Requisition {
   dateIssued?: Date; 
   notes?: string;
   isAmended?: boolean; 
-  lastUpdated: Date; // Added for sync
+  lastUpdated: Date; 
 }
 
 export interface StaffMember {
@@ -63,14 +63,14 @@ export interface StaffMember {
   role: string; 
   email?: string;
   phone?: string;
-  lastUpdated: Date; // Added for sync
+  lastUpdated: Date; 
 }
 
 export interface Grade {
   id: string; 
   name: string; 
   teacherInCharge?: string; 
-  lastUpdated: Date; // Added for sync
+  lastUpdated: Date; 
 }
 
 export type FulfillmentType = 'Requisition' | 'Impromptu';
@@ -90,7 +90,7 @@ export interface Fulfillment {
   type: FulfillmentType;
   requisitionId?: string; 
   notes?: string;
-  lastUpdated: Date; // Added for sync
+  lastUpdated: Date; 
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
@@ -117,7 +117,7 @@ export interface PurchaseOrder {
   dateOrdered?: Date;
   dateReceived?: Date;
   dateCancelled?: Date;
-  lastUpdated: Date; // Added for sync
+  lastUpdated: Date; 
 }
 
 // Audit Logging Types
@@ -152,11 +152,11 @@ export type AuditLogActionType =
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
 export interface AuditLogEntry {
-  id?: string; // Made optional as DB will generate it
+  id?: string; 
   timestamp: Date; 
   action: AuditLogActionType;
   details: string; 
-  user: string; // Combined user identifier
+  user: string; 
   status: AuditLogStatus;
   targetId?: string; 
   previousState?: Record<string, any> | any[]; 
@@ -183,23 +183,23 @@ export interface AllLocalData {
     requisitions: Requisition[];
     fulfillments: Fulfillment[];
     purchaseOrders: PurchaseOrder[];
-    settings: { // Simplified settings structure for now
+    settings: { 
         categories: string[];
         units: string[];
         suppliers: string[];
         staffMembers: StaffMember[];
         grades: Grade[];
-        lastUpdated: Date; // lastUpdated for the entire settings object
+        lastUpdated: Date; 
     };
 }
 
-export type AllCloudData = AllLocalData; // Assuming cloud structure matches local for simplicity
+export type AllCloudData = AllLocalData; 
 
 export interface LocalChange {
-    type: 'create' | 'update' | 'delete'; // 'delete' might be complex to implement fully
+    type: 'create' | 'update' | 'delete'; 
     collection: SyncableCollection;
-    id: string; // For updates/deletes
-    data?: any; // For creates/updates
+    id: string; 
+    data?: any; 
 }
 
 export interface CloudChange {
@@ -208,4 +208,3 @@ export interface CloudChange {
     id: string;
     data: any;
 }
-
