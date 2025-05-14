@@ -1,4 +1,3 @@
-
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
@@ -28,7 +27,7 @@ interface SettingsState {
   updateUnit: (oldUnit: string, newUnit: string) => { success: boolean, message?: string };
   deleteUnit: (unit: string) => void;
 
-  addStaffMember: (staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string, data?: StaffMember };
+  addStaffMember: (staffData: Partial<Omit<StaffFormValues, 'id'>> & Pick<StaffFormValues, 'name'>) => { success: boolean, message?: string, data?: StaffMember }; // Allow partial for role etc.
   updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string, data?: StaffMember };
   deleteStaffMember: (staffId: string) => void;
   deleteMultipleStaffMembers: (staffIds: string[]) => void;
@@ -132,9 +131,9 @@ export const useSettingsStore = create(
 
         addStaffMember: (staffData) => {
           const trimmedName = staffData.name.trim();
-          const trimmedRole = staffData.role.trim();
-          if (!trimmedName || !trimmedRole) {
-            return { success: false, message: "Staff name and role cannot be empty." };
+          const trimmedRole = (staffData.role || 'Staff').trim(); // Default to 'Staff' if role not provided
+          if (!trimmedName) { // Role is now optional for adding, but name is not
+            return { success: false, message: "Staff name cannot be empty." };
           }
           if (get().staffMembers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase())) {
             return { success: false, message: `Staff member "${trimmedName}" already exists.` };
