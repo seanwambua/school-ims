@@ -42,7 +42,15 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form";
+import {
+  Form,
+  FormControl,
+  FormDescription as FormDesc, // Renamed to avoid conflict if used elsewhere
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
@@ -51,11 +59,11 @@ import { useToast } from "@/hooks/use-toast";
 import type { Item, StorageLocation, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
-import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
+// import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logger disabled
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV } from '@/lib/utils';
-import { motion as fm } from "framer-motion"; 
+import { motion as fm } from "framer-motion";
 
 
 const ITEMS_PER_PAGE = 10;
@@ -78,17 +86,17 @@ const pageVariants = {
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  const currentUser = useCurrentUserIdentity(); 
-  const { 
-    items, locations, 
-    addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems, 
-    deleteItem: deleteItemFromStore, deleteMultipleItems, 
-    addLocation: addLocationToStore, deleteLocation: deleteLocationFromStore, 
-    updateLocation: updateLocationInStore, 
+  // const currentUser = useCurrentUserIdentity(); // Audit logger disabled
+  const {
+    items, locations,
+    addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems,
+    deleteItem: deleteItemFromStore, deleteMultipleItems,
+    addLocation: addLocationToStore, deleteLocation: deleteLocationFromStore,
+    updateLocation: updateLocationInStore,
     getLocationById, getItemById, deleteMultipleLocations,
-    fetchItems, isLoading: isLoadingInventory, error: inventoryError 
+    fetchItems, isLoading: isLoadingInventory, error: inventoryError
   } = useInventoryStore();
-  
+
   const { categories, units, addCategory, addUnit, suppliers: settingsSuppliers } = useSettingsStore();
   const uiStore = useUIDialogStore();
 
@@ -107,9 +115,9 @@ export default function InventoryPage() {
 
   React.useEffect(() => {
     setIsClient(true);
-    fetchItems(); 
-    // logAuditEvent({action: 'VIEW_INVENTORY_PAGE', details: 'User viewed inventory page.', status: 'info', userContext: currentUser});
-  }, [fetchItems, currentUser]);
+    fetchItems();
+    // logAuditEvent({action: 'VIEW_INVENTORY_PAGE', details: 'User viewed inventory page.', status: 'info', userContext: currentUser}); // Audit logger disabled
+  }, [fetchItems]);
 
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
@@ -181,8 +189,7 @@ export default function InventoryPage() {
 
   const handleAddItemSubmit = (values: ItemFormValues) => {
     const newItem = addItemToStore(values);
-    // addItemToStore is synchronous and always returns the newItem in the current local-only setup
-    // logAuditEvent({action: 'ADD_ITEM', details: `Added item "${newItem.name}"`, status: 'success', userContext: currentUser, targetId: newItem.id, newState: values});
+    // logAuditEvent({action: 'ADD_ITEM', details: `Added item "${newItem.name}"`, status: 'success', userContext: currentUser, targetId: newItem.id, newState: values}); // Audit logger disabled
     toast({
       title: "Item Added",
       description: `Successfully added "${newItem.name}" to inventory.`,
@@ -196,34 +203,34 @@ export default function InventoryPage() {
       uiStore.openEditItemDialog(itemId);
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Attempted to edit non-existent item ID: ${itemId}`, status: 'failure', userContext: currentUser});
+      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Attempted to edit non-existent item ID: ${itemId}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
     }
   };
 
   const handleEditItemSubmit = (values: ItemFormValues) => {
     if (!uiStore.editingItemId) {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, editingItemId not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser});
+      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, editingItemId not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
       return;
     }
     const itemToEditOriginal = getItemById(uiStore.editingItemId);
     if (!itemToEditOriginal) {
       toast({ title: "Error", description: "Cannot update item, original item data missing.", variant: "destructive" });
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, original item data missing for ID ${uiStore.editingItemId}. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser});
+      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, original item data missing for ID ${uiStore.editingItemId}. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
       return;
     }
 
     const oldValues = { ...itemToEditOriginal };
-    const success = updateItemInStore(uiStore.editingItemId, values); // Synchronous for local store
+    const success = updateItemInStore(uiStore.editingItemId, values);
     if (success) {
-      // logAuditEvent({action: 'UPDATE_ITEM', details: `Updated item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values});
+      // logAuditEvent({action: 'UPDATE_ITEM', details: `Updated item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values}); // Audit logger disabled
       toast({
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
       uiStore.closeEditItemDialog();
     } else {
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'failure', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values});
+      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'failure', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values}); // Audit logger disabled
       toast({
         title: "Error Updating Item",
         description: inventoryError || "Failed to update item. Please try again.",
@@ -249,16 +256,16 @@ export default function InventoryPage() {
       toast({ title: "No Changes Selected", description: "Please select fields to update and provide new values.", variant: "default" });
       return;
     }
-    
-    const success = batchUpdateItems(selectedItemIds, updatesToApply); // Synchronous
+
+    const success = batchUpdateItems(selectedItemIds, updatesToApply);
     if (success) {
-      // logAuditEvent({action: 'BATCH_UPDATE_ITEMS', details: `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, status: 'success', userContext: currentUser, targetId: selectedItemIds.join(', '), newState: updatesToApply});
+      // logAuditEvent({action: 'BATCH_UPDATE_ITEMS', details: `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, status: 'success', userContext: currentUser, targetId: selectedItemIds.join(', '), newState: updatesToApply}); // Audit logger disabled
       toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
       uiStore.closeBatchEditItemDialog();
-      batchEditItemForm.reset(); 
-      setSelectedItemIds([]); 
+      batchEditItemForm.reset();
+      setSelectedItemIds([]);
     } else {
-      // logAuditEvent({action: 'BATCH_UPDATE_ITEMS_FAILURE', details: `Failed to batch update items.`, status: 'failure', userContext: currentUser, targetId: selectedItemIds.join(','), newState: updatesToApply});
+      // logAuditEvent({action: 'BATCH_UPDATE_ITEMS_FAILURE', details: `Failed to batch update items.`, status: 'failure', userContext: currentUser, targetId: selectedItemIds.join(','), newState: updatesToApply}); // Audit logger disabled
       toast({ title: "Batch Update Error", description: inventoryError || "An error occurred during batch update.", variant: "destructive" });
     }
   };
@@ -271,11 +278,11 @@ export default function InventoryPage() {
   const handleAddLocationSubmit = (values: LocationFormValues) => {
     const newLocation = addLocationToStore(values);
     if (newLocation) {
-      // logAuditEvent({action: 'ADD_LOCATION', details: `Added location "${values.name}"`, status: 'success', userContext: currentUser, targetId: newLocation.id, newState: values});
+      // logAuditEvent({action: 'ADD_LOCATION', details: `Added location "${values.name}"`, status: 'success', userContext: currentUser, targetId: newLocation.id, newState: values}); // Audit logger disabled
       toast({ title: "Location Added", description: `"${values.name}" has been added.` });
       uiStore.closeAddLocationDialog();
     } else {
-      // logAuditEvent({action: 'ADD_LOCATION_FAILURE', details: `Failed to add location "${values.name}" (duplicate or invalid).`, status: 'failure', userContext: currentUser, newState: values});
+      // logAuditEvent({action: 'ADD_LOCATION_FAILURE', details: `Failed to add location "${values.name}" (duplicate or invalid).`, status: 'failure', userContext: currentUser, newState: values}); // Audit logger disabled
       toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
     }
   };
@@ -289,7 +296,7 @@ export default function InventoryPage() {
     if (locationAboutToBeDeleted) {
       const itemsInLocation = items.filter(item => item.location === locationAboutToBeDeleted.name);
       if (itemsInLocation.length > 0) {
-          // logAuditEvent({action: 'DELETE_LOCATION_FAILURE', details: `Attempted to delete location "${locationAboutToBeDeleted.name}" which still has ${itemsInLocation.length} items assigned.`, status: 'failure', userContext: currentUser, targetId: locationAboutToBeDeleted.id});
+          // logAuditEvent({action: 'DELETE_LOCATION_FAILURE', details: `Attempted to delete location "${locationAboutToBeDeleted.name}" which still has ${itemsInLocation.length} items assigned.`, status: 'failure', userContext: currentUser, targetId: locationAboutToBeDeleted.id}); // Audit logger disabled
           toast({
               title: "Cannot Delete Location",
               description: `Location "${locationAboutToBeDeleted.name}" cannot be deleted because it has ${itemsInLocation.length} item(s) assigned to it. Please reassign items first.`,
@@ -302,7 +309,7 @@ export default function InventoryPage() {
       }
       const oldLocationValue = { ...locationAboutToBeDeleted };
       deleteLocationFromStore(locationAboutToBeDeleted.id);
-      // logAuditEvent({action: 'DELETE_LOCATION', details: `Deleted location "${oldLocationValue.name}"`, status: 'success', userContext: currentUser, targetId: oldLocationValue.id, previousState: oldLocationValue});
+      // logAuditEvent({action: 'DELETE_LOCATION', details: `Deleted location "${oldLocationValue.name}"`, status: 'success', userContext: currentUser, targetId: oldLocationValue.id, previousState: oldLocationValue}); // Audit logger disabled
       toast({ title: "Location Deleted", description: `"${oldLocationValue.name}" has been removed.` });
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
@@ -315,18 +322,18 @@ export default function InventoryPage() {
         uiStore.openEditLocationDialog(locationId);
      } else {
         toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
-        // logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Attempted to edit non-existent location ID: ${locationId}`, status: 'failure', userContext: currentUser});
+        // logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Attempted to edit non-existent location ID: ${locationId}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
      }
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
     if (!locationToEdit || !uiStore.editingLocationId) {
-        // logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser});
+        // logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
         return;
     }
     const oldValues = { ...locationToEdit };
     updateLocationInStore(uiStore.editingLocationId, values);
-    // logAuditEvent({action: 'UPDATE_LOCATION', details: `Updated location "${values.name}" (ID: ${uiStore.editingLocationId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingLocationId, previousState: oldValues, newState: values});
+    // logAuditEvent({action: 'UPDATE_LOCATION', details: `Updated location "${values.name}" (ID: ${uiStore.editingLocationId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingLocationId, previousState: oldValues, newState: values}); // Audit logger disabled
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     uiStore.closeEditLocationDialog();
   };
@@ -336,7 +343,7 @@ export default function InventoryPage() {
     let filtered = items;
     if (searchTerm) {
       const lowerSearchTerm = searchTerm.toLowerCase();
-      filtered = items.filter(item => 
+      filtered = items.filter(item =>
         item.name.toLowerCase().includes(lowerSearchTerm) ||
         (item.description && item.description.toLowerCase().includes(lowerSearchTerm)) ||
         item.category.toLowerCase().includes(lowerSearchTerm) ||
@@ -362,11 +369,11 @@ export default function InventoryPage() {
     setSelectedItemIds([]);
   }
 
-  const executeBatchDeleteItem = () => { // Made synchronous
+  const executeBatchDeleteItem = () => {
     const itemsToDeleteDetails = selectedItemIds.map(id => getItemById(id)).filter(Boolean) as Item[];
-    const success = deleteMultipleItems(selectedItemIds); // Synchronous
+    const success = deleteMultipleItems(selectedItemIds);
     if(success) {
-      // logAuditEvent({action: 'BATCH_DELETE_ITEMS', details: `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: itemsToDeleteDetails.map(i => ({id: i.id, name: i.name }))});
+      // logAuditEvent({action: 'BATCH_DELETE_ITEMS', details: `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: itemsToDeleteDetails.map(i => ({id: i.id, name: i.name }))}); // Audit logger disabled
       toast({
         title: `${selectedItemIds.length} Item(s) Deleted`,
         description: "Selected items have been removed from inventory.",
@@ -374,7 +381,7 @@ export default function InventoryPage() {
       setIsBatchDeleteItemDialogOpen(false);
       setSelectedItemIds([]);
     } else {
-       // logAuditEvent({action: 'BATCH_DELETE_ITEMS_FAILURE', details: `Failed to batch delete items. IDs: ${selectedItemIds.join(', ')}`, status: 'failure', userContext: currentUser});
+       // logAuditEvent({action: 'BATCH_DELETE_ITEMS_FAILURE', details: `Failed to batch delete items. IDs: ${selectedItemIds.join(', ')}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
        toast({ title: "Batch Delete Error", description: inventoryError || "An error occurred during batch delete.", variant: "destructive" });
     }
   };
@@ -385,7 +392,7 @@ export default function InventoryPage() {
 
     if (locationsWithItems.length > 0) {
         const locationNames = locationsWithItems.map(l => l.name).join(', ');
-        // logAuditEvent({action: 'BATCH_DELETE_LOCATIONS_FAILURE', details: `Attempted to batch delete locations with items: ${locationNames}`, status: 'failure', userContext: currentUser});
+        // logAuditEvent({action: 'BATCH_DELETE_LOCATIONS_FAILURE', details: `Attempted to batch delete locations with items: ${locationNames}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
         toast({
             title: "Cannot Delete Locations",
             description: `The following locations cannot be deleted as they still have items assigned: ${locationNames}. Please reassign items first.`,
@@ -396,8 +403,8 @@ export default function InventoryPage() {
         return;
     }
     const oldLocationValues = locationsToDeleteDetails.map(loc => ({ ...loc }));
-    deleteMultipleLocations(selectedLocationIds); 
-    // logAuditEvent({action: 'BATCH_DELETE_LOCATIONS', details: `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: oldLocationValues});
+    deleteMultipleLocations(selectedLocationIds);
+    // logAuditEvent({action: 'BATCH_DELETE_LOCATIONS', details: `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: oldLocationValues}); // Audit logger disabled
     toast({
       title: `${selectedLocationIds.length} Location(s) Deleted`,
       description: "Selected locations have been removed.",
@@ -445,7 +452,7 @@ export default function InventoryPage() {
     const filename = `inventory_export_${dateString}_${timeString}.csv`;
 
     exportDataToCSV(dataToExport, filename);
-    // logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${items.length} items to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser});
+    // logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${items.length} items to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logger disabled
     toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
   };
 
@@ -460,20 +467,20 @@ export default function InventoryPage() {
       selectAllLocationsCheckedState = true;
     }
   }
-  
-  if (isLoadingInventory && !isClient) { 
+
+  if (isLoadingInventory && !isClient) {
     return (
       <div className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full">
-        <Skeleton className="h-10 w-1/3 rounded-md" /> 
-        <Skeleton className="h-12 w-full rounded-md" /> 
-        <Skeleton className="h-96 w-full rounded-md" /> 
+        <Skeleton className="h-10 w-1/3 rounded-md" />
+        <Skeleton className="h-12 w-full rounded-md" />
+        <Skeleton className="h-96 w-full rounded-md" />
       </div>
     );
   }
 
 
   return (
-    <fm.div 
+    <fm.div
       className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full"
       variants={pageVariants}
       initial="hidden"
@@ -557,7 +564,7 @@ export default function InventoryPage() {
                     </div>
                 )
             ) : (
-                filteredAndSortedItems.length > 0 && totalItemPages > 1 && ( 
+                filteredAndSortedItems.length > 0 && totalItemPages > 1 && (
                     <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                         <Skeleton className="h-5 w-20 rounded-md" />
                         <div className="flex space-x-2">
@@ -606,7 +613,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {!isClient && locations.length === 0 && items.length > 0 ? ( 
+                         {!isClient && locations.length === 0 && items.length > 0 ? (
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
