@@ -117,9 +117,9 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   editingRequisitionId: null,
   openEditRequisitionDialog: (requisitionId) => set({ isEditRequisitionDialogOpen: true, editingRequisitionId: requisitionId }),
   closeEditRequisitionDialog: () => set({ isEditRequisitionDialogOpen: false, editingRequisitionId: null }),
-  isRequisitionImportDialogOpen: false, // New
-  openRequisitionImportDialog: () => set({ isRequisitionImportDialogOpen: true }), // New
-  closeRequisitionImportDialog: () => set({ isRequisitionImportDialogOpen: false }), // New
+  isRequisitionImportDialogOpen: false, 
+  openRequisitionImportDialog: () => set({ isRequisitionImportDialogOpen: true }), 
+  closeRequisitionImportDialog: () => set({ isRequisitionImportDialogOpen: false }), 
 
 
   // Purchase Order Dialogs
@@ -158,3 +158,4 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   openFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: true }),
   closeFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: false }),
 }));
+

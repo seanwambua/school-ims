@@ -12,6 +12,7 @@ interface RequisitionState {
   lastUpdated: Date;
   addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status' | 'isAmended' | 'lastUpdated'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
+  batchUpdateRequisitionStatus: (requisitionIds: string[], status: RequisitionStatus, adminId?: string) => number; // New
   updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber' | 'isAmended' | 'lastUpdated'> & { id: string }) => void; 
   deleteRequisition: (requisitionId: string) => void;
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
@@ -155,21 +156,18 @@ export const useRequisitionStore = create(
                 if (adminId) updatedReq.approvedBy = adminId;
               }
               if ((status === 'Issued' || status === 'Partially Issued')) {
-                if(!updatedReq.dateApproved) { // If it wasn't approved formally before, mark as approved now
+                if(!updatedReq.dateApproved) { 
                     updatedReq.dateApproved = new Date();
                     if(adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
                 }
-                if (!req.dateIssued) { // Only set dateIssued if it's the first time it's being issued/partially issued
+                if (!req.dateIssued) { 
                     updatedReq.dateIssued = new Date();
                 }
               }
               if (status === 'Rejected' || (status === 'Pending' && !req.isAmended) ) { 
-                // If reverting to Pending from other than Approved (e.g. after edit of Rejected),
-                // or if it's a simple rejection, clear approval details.
-                // If it's an amendment (isAmended is true), Pending status keeps old approval details for context.
                 updatedReq.dateApproved = undefined;
                 updatedReq.approvedBy = undefined;
-                updatedReq.dateIssued = undefined; // Also clear issued date if rejected or reset to pending from non-amended
+                updatedReq.dateIssued = undefined; 
               }
               return updatedReq;
             }
@@ -178,6 +176,55 @@ export const useRequisitionStore = create(
           lastUpdated: new Date()
         }));
       },
+      
+      batchUpdateRequisitionStatus: (requisitionIds, status, adminId) => {
+        let updatedCount = 0;
+        const validTransitions: Record<RequisitionStatus, RequisitionStatus[]> = {
+            Pending: ['Approved', 'Rejected', 'Issued', 'Partially Issued'], // Can also be directly fulfilled
+            Approved: ['Issued', 'Partially Issued', 'Rejected'], // Can be fulfilled or rejected
+            Rejected: ['Pending'], // Can be moved back to pending for re-evaluation/edit
+            Issued: [], // Terminal status
+            'Partially Issued': ['Issued', 'Rejected'], // Can be fully issued or remaining rejected
+        };
+
+        set((state) => {
+            const newRequisitions = state.requisitions.map((req) => {
+                if (requisitionIds.includes(req.id)) {
+                    const allowedTargetStatuses = validTransitions[req.status] || [];
+                    if (allowedTargetStatuses.includes(status)) {
+                        const updatedReq = { ...req, status, lastUpdated: new Date() };
+                        if (status === 'Approved' && !req.dateApproved) {
+                            updatedReq.dateApproved = new Date();
+                            if (adminId) updatedReq.approvedBy = adminId;
+                        }
+                        if ((status === 'Issued' || status === 'Partially Issued')) {
+                            if (!updatedReq.dateApproved) {
+                                updatedReq.dateApproved = new Date();
+                                if (adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
+                            }
+                            if (!req.dateIssued) {
+                                updatedReq.dateIssued = new Date();
+                            }
+                        }
+                         if (status === 'Rejected' || (status === 'Pending' && !req.isAmended)) {
+                            updatedReq.dateApproved = undefined;
+                            updatedReq.approvedBy = undefined;
+                            updatedReq.dateIssued = undefined;
+                        }
+                        updatedCount++;
+                        return updatedReq;
+                    }
+                }
+                return req;
+            });
+            return {
+                requisitions: newRequisitions.sort((a, b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
+                lastUpdated: new Date()
+            };
+        });
+        return updatedCount;
+    },
+
 
       deleteRequisition: (requisitionId) => {
         set((state) => ({
@@ -249,4 +296,5 @@ export const useRequisitionStore = create(
     }
   )
 );
+
 
