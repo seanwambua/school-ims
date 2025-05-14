@@ -7,7 +7,7 @@ import { ObjectId } from 'mongodb';
 import { getAuth } from '@clerk/nextjs/server';
 
 // Helper to transform MongoDB document to Item type
-function transformItemDocument(doc: any): Item {
+export function transformItemDocument(doc: any): Item {
   return {
     id: doc._id.toString(),
     name: doc.name,
@@ -15,7 +15,7 @@ function transformItemDocument(doc: any): Item {
     category: doc.category,
     quantity: doc.quantity,
     unit: doc.unit,
-    reorderPoint: doc.reorderPoint,
+    reorderPoint: doc.reorderPoint || 0, // Ensure reorderPoint has a default
     supplier: doc.supplier,
     location: doc.location,
     lastUpdated: new Date(doc.lastUpdated),
@@ -23,30 +23,37 @@ function transformItemDocument(doc: any): Item {
 }
 
 export async function GET(request: NextRequest) {
+  let mongoClient: import('mongodb').MongoClient | undefined;
   try {
-    // Optional: Add Clerk authentication check if needed for GET
-    // const { userId } = getAuth(request);
-    // if (!userId) {
-    //   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    // }
+    const { userId } = getAuth(request);
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-    const client = await clientPromise;
-    const db = client.db(dbName);
+    mongoClient = await clientPromise;
+    const db = mongoClient.db(dbName);
     const itemsCollection = db.collection('items');
     
-    const itemsCursor = itemsCollection.find({});
+    // Optionally, filter items by userId if your application requires multi-tenancy for items
+    // const itemsCursor = itemsCollection.find({ userId }); 
+    const itemsCursor = itemsCollection.find({}); // For now, fetch all items
     const itemsArray = await itemsCursor.toArray();
     
     const transformedItems = itemsArray.map(transformItemDocument);
 
     return NextResponse.json(transformedItems);
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error fetching items:", error);
-    return NextResponse.json({ error: "Failed to fetch items" }, { status: 500 });
+    let errorMessage = "Failed to fetch items.";
+    if (error.name === 'MongoServerSelectionError') {
+        errorMessage = `MongoDB Connection Error: ${error.message}. Please check server logs and MongoDB Atlas connectivity.`;
+    }
+    return NextResponse.json({ error: errorMessage, details: error.message }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
+  let mongoClient: import('mongodb').MongoClient | undefined;
   try {
     const { userId } = getAuth(request);
     if (!userId) {
@@ -62,17 +69,32 @@ export async function POST(request: NextRequest) {
     
     const newItemData = validation.data;
 
-    const client = await clientPromise;
-    const db = client.db(dbName);
+    mongoClient = await clientPromise;
+    const db = mongoClient.db(dbName);
     const itemsCollection = db.collection('items');
+
+    // Check if an item with the same name and description (if provided) already exists for this user
+    // This is a simple check; more complex uniqueness might involve other fields or be handled at schema level
+    const queryByName: any = { name: newItemData.name, userId };
+    if (newItemData.description) {
+        queryByName.description = newItemData.description;
+    } else {
+        queryByName.description = { $in: [null, ""] }; // Match if description is null or empty
+    }
+    const existingItemByName = await itemsCollection.findOne(queryByName);
+    if (existingItemByName) {
+        return NextResponse.json({ error: `An item with the name "${newItemData.name}" ${newItemData.description ? `and description "${newItemData.description}"` : ''} already exists.` }, { status: 409 });
+    }
+
 
     const documentToInsert = {
       ...newItemData,
-      _id: new ObjectId(), // Generate new ObjectId for MongoDB
+      _id: new ObjectId(), 
       lastUpdated: new Date(),
-      userId, // Associate item with the user
+      userId, // Associate item with the user who created it
     };
-    // Remove schema-only 'id' if present, as MongoDB uses _id
+    
+    // Remove schema-only 'id' if present from newItemData, as MongoDB uses _id
     if ('id' in documentToInsert) delete (documentToInsert as any).id;
 
 
@@ -89,8 +111,16 @@ export async function POST(request: NextRequest) {
     
     return NextResponse.json(transformItemDocument(insertedDoc), { status: 201 });
 
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error creating item:", error);
-    return NextResponse.json({ error: "Failed to create item" }, { status: 500 });
+    let errorMessage = "Failed to create item.";
+    if (error.name === 'MongoServerSelectionError') {
+        errorMessage = `MongoDB Connection Error: ${error.message}. Please check server logs and MongoDB Atlas connectivity.`;
+    } else if (error.code === 11000) { // Duplicate key error
+        errorMessage = "An item with similar identifying fields already exists.";
+        return NextResponse.json({ error: errorMessage, details: error.message }, { status: 409 });
+    }
+    return NextResponse.json({ error: errorMessage, details: error.message }, { status: 500 });
   }
 }
+

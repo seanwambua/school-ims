@@ -8,10 +8,11 @@ export interface Item {
   category: string; 
   quantity: number;
   unit: string; 
-  reorderPoint: number;
+  reorderPoint: number; // No longer optional, should default to 0 if not provided. Schema handles default.
   supplier?: string; 
   location?: string; 
-  lastUpdated: Date; 
+  lastUpdated: Date;
+  userId?: string; // Added to reflect creator tracking
 }
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
@@ -22,6 +23,7 @@ export interface StorageLocation {
     name: string;
     description?: string;
     lastUpdated: Date; 
+    userId?: string; // For consistency, if locations are user-specific
 }
 
 
@@ -54,6 +56,7 @@ export interface Requisition {
   notes?: string;
   isAmended?: boolean; 
   lastUpdated: Date; 
+  userId?: string; // User who created/owns this requisition
 }
 
 export interface StaffMember {
@@ -64,6 +67,7 @@ export interface StaffMember {
   email?: string;
   phone?: string;
   lastUpdated: Date; 
+  // userId?: string; // If staff members are managed globally, this might not be needed. If they are user-specific, add it.
 }
 
 export interface Grade {
@@ -71,6 +75,7 @@ export interface Grade {
   name: string; 
   teacherInCharge?: string; 
   lastUpdated: Date; 
+  // userId?: string; // Similarly, for grades.
 }
 
 export type FulfillmentType = 'Requisition' | 'Impromptu';
@@ -86,11 +91,12 @@ export interface Fulfillment {
     type: 'Staff' | 'Grade';
   };
   dateIssued: Date;
-  issuedBy: string; 
+  issuedBy: string; // Could be a userId or name
   type: FulfillmentType;
   requisitionId?: string; 
   notes?: string;
   lastUpdated: Date; 
+  userId?: string; // User who recorded this fulfillment
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
@@ -111,13 +117,14 @@ export interface PurchaseOrder {
   items: PurchaseOrderItem[];
   status: PurchaseOrderStatus;
   notes?: string;
-  createdBy: string;
+  createdBy: string; // Could be a userId or name
   approvedBy?: string; 
   dateApproved?: Date;
   dateOrdered?: Date;
   dateReceived?: Date;
   dateCancelled?: Date;
   lastUpdated: Date; 
+  userId?: string; // User who created/owns this PO
 }
 
 // Audit Logging Types
@@ -140,14 +147,15 @@ export type AuditLogActionType =
   | 'UNKNOWN_ACTION'
   | 'API_ERROR'
   | 'VIEW_INVENTORY_PAGE' | 'VIEW_REQUISITION_LIST' | 'VIEW_FULFILLMENT_LOG' | 'VIEW_PO_LIST' | 'VIEW_REPORTS_PAGE' | 'VIEW_SETTINGS_PAGE' | 'VIEW_DASHBOARD' | 'VIEW_AUDIT_LOG_PAGE'
-  | 'ADD_ITEM_FAILURE' | 'UPDATE_ITEM_FAILURE' | 'ADD_LOCATION_FAILURE' | 'DELETE_LOCATION_FAILURE' | 'UPDATE_LOCATION_FAILURE'
+  | 'ADD_ITEM_FAILURE' | 'UPDATE_ITEM_FAILURE' | 'DELETE_ITEM_FAILURE' | 'ADD_LOCATION_FAILURE' | 'DELETE_LOCATION_FAILURE' | 'UPDATE_LOCATION_FAILURE'
   | 'BATCH_DELETE_LOCATIONS_FAILURE' | 'EDIT_PO_NOT_ALLOWED' | 'RECEIVE_PO_ITEM_ADDED' | 'CREATE_PO_FAILURE' | 'UPDATE_PO_FAILURE' | 'BATCH_DELETE_POS_NO_ACTION'
   | 'EDIT_AMEND_REQUISITION_NOT_ALLOWED' | 'EDIT_REQUISITION_NOT_ALLOWED' | 'CREATE_REQUISITION_FAILURE' | 'UPDATE_REQUISITION_FAILURE' | 'AMEND_REQUISITION_FAILURE'
   | 'CREATE_FULFILLMENT_FAILURE' | 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' | 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE'
   | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE'
   | 'IMPORT_ITEMS_SUCCESS' | 'IMPORT_ITEMS_FAILURE' | 'IMPORT_ITEMS_PARTIAL_FAILURE' | 'EXPORT_INVENTORY_CSV' | 'IMPORT_ITEM_MAPPED_UPDATE'
-  | 'IMPORT_FULFILLMENTS_SUCCESS' | 'IMPORT_FULFILLMENTS_FAILURE';
-
+  | 'IMPORT_FULFILLMENTS_SUCCESS' | 'IMPORT_FULFILLMENTS_FAILURE'
+  | 'DELETE_ITEM_INITIATED' // For audit log trail
+  | 'GENERATE_REPORT'; // For reports page
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
@@ -208,3 +216,4 @@ export interface CloudChange {
     id: string;
     data: any;
 }
+
