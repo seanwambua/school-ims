@@ -10,8 +10,10 @@ import {
   BarChart,
   Settings,
   ShoppingCart, 
-  ListChecks, // Added
-  Zap,         // Added
+  ListChecks, 
+  Zap,      
+  Users, // Ensure Users icon is imported
+  BookOpen, // Ensure BookOpen is imported if used as alternative
 } from "lucide-react";
 
 // Placeholder Logo SVG - Replace with actual logo
@@ -43,13 +45,12 @@ export const Icons = {
   purchaseOrders: ShoppingCart, 
   reports: BarChart,
   settings: Settings,
-  listChecks: ListChecks, // Added
-  zap: Zap,             // Added
-  packageIcon: Package, // Explicitly named to avoid conflict if 'Package' is used differently
-  // Add other icon mappings here
+  listChecks: ListChecks, 
+  zap: Zap,            
+  packageIcon: Package, 
+  teaching: Users, // Added for Teaching Nav
+  users: Users, // General Users icon
+  grades: BookOpen, // General Grades/Classes icon
 };
 
 export type Icon = keyof typeof Icons;
-
-
-
