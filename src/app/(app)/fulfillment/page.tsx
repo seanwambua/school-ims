@@ -309,7 +309,7 @@ export default function FulfillmentPage() {
 
                     for (const reqItem of requisition.items) {
                         const totalIssuedForThisReqItem = allFulfillmentsForThisReq
-                            .flatMap(f => f.items) // Get all items from all fulfillments for this req
+                            .flatMap(ful => ful.items) // Get all items from all fulfillments for this req
                             .filter(fi => {
                                 if (reqItem.itemId) return fi.itemId === reqItem.itemId;
                                 return fi.itemName === reqItem.itemName; 
@@ -692,13 +692,14 @@ export default function FulfillmentPage() {
                                             </TableHeader>
                                             <TableBody>
                                                 {viewingRequisition.items.map((item, idx) => {
-                                                    const fulfillmentsForThisItem = fulfillments
-                                                        .flatMap(f => f.items)
-                                                        .filter(fi => {
-                                                             if (item.itemId) return viewingRequisition && f.requisitionId === viewingRequisition.id && fi.itemId === item.itemId;
-                                                             return viewingRequisition && f.requisitionId === viewingRequisition.id && fi.itemName === item.itemName;
-                                                        });
-                                                    const totalIssuedForItem = fulfillmentsForThisItem.reduce((sum, fi) => sum + fi.quantityIssued, 0);
+                                                    const relevantFulfillments = fulfillments.filter(ful => ful.requisitionId === viewingRequisition?.id);
+                                                    const totalIssuedForItem = relevantFulfillments
+                                                        .flatMap(ful => ful.items) 
+                                                        .filter(fi => { 
+                                                            if (item.itemId) return fi.itemId === item.itemId;
+                                                            return fi.itemName === item.itemName;
+                                                        })
+                                                        .reduce((sum, fi) => sum + fi.quantityIssued, 0);
                                                     const quantityRemaining = item.quantityRequested - totalIssuedForItem;
 
                                                     return (
@@ -747,3 +748,6 @@ export default function FulfillmentPage() {
 }
 
     
+
+
+      
