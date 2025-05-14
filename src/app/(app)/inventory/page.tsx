@@ -45,6 +45,11 @@ import {
 } from "@/components/ui/dialog";
 import {
   Form,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormControl,
+  FormMessage,
 } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
