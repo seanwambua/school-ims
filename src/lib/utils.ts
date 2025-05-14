@@ -76,8 +76,10 @@ export function mockEncrypt(text: string): string {
 export function mockDecrypt(cipherText: string): string {
   if (typeof window === 'undefined' || !cipherText) return cipherText;
   try {
-    const singleByteString = atob(cipherText);
-    // Convert back from single-byte string to UTF-8 percent-encoded string, then decode
+    // Attempt to Base64 decode. If this fails, it's likely not Base64 encoded (e.g., plain JSON).
+    const singleByteString = atob(cipherText); 
+    
+    // If atob succeeded, proceed with XOR "decryption"
     const utf8Encoded = escape(singleByteString); 
     const xorResult = decodeURIComponent(utf8Encoded);
 
@@ -87,7 +89,12 @@ export function mockDecrypt(cipherText: string): string {
     }
     return originalText;
   } catch (e) {
-    console.error("Mock decryption failed. This could be due to attempting to decrypt unencrypted legacy data or a true error:", e);
+    // If atob failed (e.g., because cipherText was plain JSON or some other non-Base64 string),
+    // or if any other part of the decryption process failed,
+    // return the original cipherText. This allows the calling deserialize function
+    // in the Zustand stores to attempt JSON.parse() on the original string,
+    // thus supporting unencrypted legacy data.
+    // console.warn("Mock decryption failed, returning original input. This may be expected for unencrypted legacy data.", e);
     return cipherText; 
   }
 }
