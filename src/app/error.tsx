@@ -49,14 +49,14 @@ const GlobalError: FC<ErrorProps> = ({ error, reset }) => {
           <CardTitle className="mt-4 text-2xl">Oops! Something went wrong.</CardTitle>
           <CardDescription className="mt-2">
             We encountered an unexpected issue. Please try again.
+          </CardDescription>
             {process.env.NODE_ENV === 'development' && (
               <div className="mt-2 text-xs text-left bg-muted p-2 rounded-md overflow-auto max-h-40">
-                <p className="font-semibold">Error: {error.message}</p>
+                <div className="font-semibold">Error: {error.message}</div>
                 {error.stack && <pre className="mt-1 whitespace-pre-wrap">Stack: {error.stack}</pre>}
-                {error.digest && <p className="mt-1">Digest: {error.digest}</p>}
+                {error.digest && <div className="mt-1">Digest: {error.digest}</div>}
               </div>
             )}
-          </CardDescription>
         </CardHeader>
         <CardContent>
           {process.env.NODE_ENV === 'development' && (
