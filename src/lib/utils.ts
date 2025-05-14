@@ -57,13 +57,16 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
 const MOCK_ENCRYPTION_KEY = "SchoolFlowDemoKey"; // Example key - NOT FOR PRODUCTION
 
 export function mockEncrypt(text: string): string {
-  if (typeof window === 'undefined' || !text) return text; // Don't run on server or for empty strings
+  if (typeof window === 'undefined' || !text) return text; 
   try {
-    let result = '';
+    let xorResult = '';
     for (let i = 0; i < text.length; i++) {
-      result += String.fromCharCode(text.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
+      xorResult += String.fromCharCode(text.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
     }
-    return btoa(encodeURIComponent(result)); // URI encode before btoa to handle special characters
+    // Prepare for btoa: encode to UTF-8 percent-encoding, then unescape to get a single-byte string
+    const utf8Encoded = encodeURIComponent(xorResult);
+    const singleByteString = unescape(utf8Encoded); 
+    return btoa(singleByteString);
   } catch (e) {
     console.error("Mock encryption failed:", e);
     return text; // Fallback: return original text
@@ -71,20 +74,20 @@ export function mockEncrypt(text: string): string {
 }
 
 export function mockDecrypt(cipherText: string): string {
-  if (typeof window === 'undefined' || !cipherText) return cipherText; // Don't run on server or for empty strings
+  if (typeof window === 'undefined' || !cipherText) return cipherText;
   try {
-    const decodedB64 = atob(cipherText);
-    const uriDecoded = decodeURIComponent(decodedB64);
-    let result = '';
-    for (let i = 0; i < uriDecoded.length; i++) {
-      result += String.fromCharCode(uriDecoded.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
+    const singleByteString = atob(cipherText);
+    // Convert back from single-byte string to UTF-8 percent-encoded string, then decode
+    const utf8Encoded = escape(singleByteString); 
+    const xorResult = decodeURIComponent(utf8Encoded);
+
+    let originalText = '';
+    for (let i = 0; i < xorResult.length; i++) {
+      originalText += String.fromCharCode(xorResult.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
     }
-    return result;
+    return originalText;
   } catch (e) {
     console.error("Mock decryption failed. This could be due to attempting to decrypt unencrypted legacy data or a true error:", e);
-    // Attempt to return original text if it looks like it wasn't encrypted, or if there's an error
-    // This is a basic fallback for potential unencrypted legacy data.
-    // A more robust solution would involve versioning or migration.
     return cipherText; 
   }
 }
