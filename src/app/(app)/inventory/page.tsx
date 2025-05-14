@@ -45,7 +45,7 @@ import {
 import {
   Form,
   FormControl,
-  FormDescription as FormDesc, // Renamed to avoid conflict if used elsewhere
+  FormDescription as FormDesc, 
   FormField,
   FormItem,
   FormLabel,
@@ -413,8 +413,8 @@ export default function InventoryPage() {
     setSelectedLocationIds([]);
   };
 
-  const handleSelectAllLocations = (checked: boolean) => {
-    if (checked) {
+  const handleSelectAllLocations = (checked: boolean | 'indeterminate') => {
+    if (checked === true) {
       setSelectedLocationIds(locations.map(loc => loc.id));
     } else {
       setSelectedLocationIds([]);
@@ -536,6 +536,7 @@ export default function InventoryPage() {
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
               startIndex={startIndex}
+              onEditItem={handleOpenEditItemDialogInternal}
             />
             {isClient ? (
                 totalItemPages > 1 && !isLoadingInventory && (
@@ -675,7 +676,7 @@ export default function InventoryPage() {
             </CardContent>
        </Card>
 
-      <Dialog open={uiStore.isAddItemDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openAddItemDialog() : uiStore.closeAddItemDialog()}>
+      <Dialog open={uiStore.isAddItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeAddItemDialog(); addItemForm.reset(defaultItemFormValues); }}}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Add New Inventory Item</DialogTitle>
@@ -703,7 +704,7 @@ export default function InventoryPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={uiStore.isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) uiStore.closeEditItemDialog(); }}>
+      <Dialog open={uiStore.isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditItemDialog(); editItemForm.reset(defaultItemFormValues); }}}>
           <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
                   <DialogTitle>Edit "{getItemById(uiStore.editingItemId || "")?.name || 'Item'}"</DialogTitle>
@@ -746,7 +747,7 @@ export default function InventoryPage() {
         inventoryLocations={locations}
       />
 
-      <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => isOpen ? uiStore.openAddLocationDialog() : uiStore.closeAddLocationDialog()}>
+      <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
           <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
               <DialogTitle>Add New Location</DialogTitle>
@@ -795,7 +796,7 @@ export default function InventoryPage() {
           </DialogContent>
       </Dialog>
 
-      <Dialog open={uiStore.isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) uiStore.closeEditLocationDialog(); }}>
+      <Dialog open={uiStore.isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditLocationDialog(); editLocationForm.reset({name:"", description:""}); }}}>
           <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
               <DialogTitle>Edit Location</DialogTitle>
@@ -905,7 +906,7 @@ export default function InventoryPage() {
 
       <InventoryImportDialog
           isOpen={uiStore.isInventoryImportDialogOpen}
-          onClose={uiStore.closeInventoryImportDialog}
+          onClose={() => { uiStore.closeInventoryImportDialog(); /* Consider resetting import dialog state here if needed */ }}
       />
 
     </fm.div>

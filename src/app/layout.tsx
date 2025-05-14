@@ -21,7 +21,7 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider>
-      <html lang="en" suppressHydrationWarning={true}>
+      <html lang="en">
         <body className={cn("min-h-screen bg-background font-sans antialiased", inter.variable)}>
           <ThemeProvider
             attribute="class"

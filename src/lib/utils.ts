@@ -31,11 +31,13 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
       URL.revokeObjectURL(url);
     } else {
       console.error("Browser does not support automatic CSV download.");
+      // Fallback or user notification can be added here
     }
   } catch (error) {
     console.error("Error generating CSV:", error);
   }
 }
+
 
 // --- Mock Encryption/Decryption for LocalStorage ---
 // IMPORTANT DISCLAIMER:
@@ -46,16 +48,37 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
 
 const MOCK_ENCRYPTION_KEY = "SchoolFlowDemoKey"; // Example key - NOT FOR PRODUCTION
 
+// Helper to convert a string to a Uint8Array
+function stringToUint8Array(str: string): Uint8Array {
+  const encoder = new TextEncoder();
+  return encoder.encode(str);
+}
+
+// Helper to convert a Uint8Array to a string
+function uint8ArrayToString(arr: Uint8Array): string {
+  const decoder = new TextDecoder();
+  return decoder.decode(arr);
+}
+
+
 export function mockEncrypt(text: string): string {
-  if (typeof window === 'undefined' || !text) return text; 
+  if (typeof window === 'undefined' || !text) return text;
   try {
-    let xorResult = '';
-    for (let i = 0; i < text.length; i++) {
-      xorResult += String.fromCharCode(text.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
+    const textBytes = stringToUint8Array(text);
+    const keyBytes = stringToUint8Array(MOCK_ENCRYPTION_KEY);
+    const xorResultBytes = new Uint8Array(textBytes.length);
+
+    for (let i = 0; i < textBytes.length; i++) {
+      xorResultBytes[i] = textBytes[i] ^ keyBytes[i % keyBytes.length];
     }
-    const utf8Encoded = encodeURIComponent(xorResult);
-    const singleByteString = unescape(utf8Encoded); 
-    return btoa(singleByteString);
+    
+    // Convert Uint8Array to a binary string for btoa
+    let binaryString = '';
+    xorResultBytes.forEach((byte) => {
+      binaryString += String.fromCharCode(byte);
+    });
+    
+    return btoa(binaryString);
   } catch (e) {
     console.error("Mock encryption failed:", e);
     return text; // Fallback: return original text
@@ -65,14 +88,20 @@ export function mockEncrypt(text: string): string {
 export function mockDecrypt(cipherText: string): string {
   if (typeof window === 'undefined' || !cipherText) return cipherText;
   try {
-    const singleByteString = atob(cipherText); 
-    const utf8Encoded = escape(singleByteString); 
-    const xorResult = decodeURIComponent(utf8Encoded);
-    let originalText = '';
-    for (let i = 0; i < xorResult.length; i++) {
-      originalText += String.fromCharCode(xorResult.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
+    const binaryString = atob(cipherText);
+    const xorResultBytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      xorResultBytes[i] = binaryString.charCodeAt(i);
     }
-    return originalText;
+
+    const keyBytes = stringToUint8Array(MOCK_ENCRYPTION_KEY);
+    const originalTextBytes = new Uint8Array(xorResultBytes.length);
+
+    for (let i = 0; i < xorResultBytes.length; i++) {
+      originalTextBytes[i] = xorResultBytes[i] ^ keyBytes[i % keyBytes.length];
+    }
+    
+    return uint8ArrayToString(originalTextBytes);
   } catch (e) {
     // console.warn("Mock decryption failed, returning original input. This may be expected for unencrypted legacy data or if the data wasn't encrypted by mockEncrypt.", e);
     return cipherText; 

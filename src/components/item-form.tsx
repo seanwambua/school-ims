@@ -51,9 +51,22 @@ interface ItemFormProps {
   addUnit: (unit: string) => { success: boolean, message?: string };
 }
 
-export function ItemForm({ form, categories, units, locations, isEditing = false, addCategory, addUnit }: ItemFormProps) {
+export function ItemForm({ 
+  form, 
+  categories: initialCategories, // Renamed to avoid conflict with store categories
+  units: initialUnits, 
+  locations: initialLocations, 
+  isEditing = false, 
+  addCategory: addCategoryProp, // Renamed for clarity
+  addUnit: addUnitProp      // Renamed for clarity
+}: ItemFormProps) {
   const { toast } = useToast();
   const { addLocation: addLocationToStore } = useInventoryStore(); 
+  // Get dynamic lists from the store for Select options
+  const storeCategories = useSettingsStore(state => state.categories);
+  const storeUnits = useSettingsStore(state => state.units);
+  const storeLocations = useInventoryStore(state => state.locations);
+
 
   const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
   const [newCategoryName, setNewCategoryName] = React.useState('');
@@ -76,7 +89,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
       setCategoryErrorMessage("Category name cannot be empty.");
       return;
     }
-    const result = addCategory(newCategoryName.trim());
+    const result = addCategoryProp(newCategoryName.trim());
     if (result.success) {
       form.setValue('category', newCategoryName.trim());
       toast({ title: "Category Added", description: `"${newCategoryName.trim()}" has been added.` });
@@ -93,7 +106,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
       setUnitErrorMessage("Unit name cannot be empty.");
       return;
     }
-    const result = addUnit(newUnitName.trim());
+    const result = addUnitProp(newUnitName.trim());
     if (result.success) {
       form.setValue('unit', newUnitName.trim());
       toast({ title: "Unit Added", description: `"${newUnitName.trim()}" has been added.` });
@@ -123,7 +136,7 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
 
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 py-4 max-h-[60vh] overflow-y-auto pr-2 md:pr-3">
       <FormField
         control={form.control}
         name="name"
@@ -163,9 +176,12 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {categories.filter(cat => typeof cat === 'string' && cat.trim() !== "").map((cat) => (
+                  {storeCategories.filter(cat => typeof cat === 'string' && cat.trim() !== "").map((cat) => (
                     <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                   ))}
+                   {storeCategories.filter(cat => typeof cat === 'string' && cat.trim() !== "").length === 0 && (
+                     <SelectItem value="NO_CATEGORIES_PLACEHOLDER_ITEM_FORM" disabled>No categories available</SelectItem>
+                   )}
                 </SelectGroup>
                 <SelectGroup>
                     <SelectItem value="__ADD_NEW_CATEGORY__" className="font-semibold text-primary">
@@ -218,9 +234,12 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </FormControl>
               <SelectContent position="popper">
                  <SelectGroup>
-                  {units.filter(unit => typeof unit === 'string' && unit.trim() !== "").map((unit) => (
+                  {storeUnits.filter(unit => typeof unit === 'string' && unit.trim() !== "").map((unit) => (
                     <SelectItem key={unit} value={unit}>{unit}</SelectItem>
                   ))}
+                  {storeUnits.filter(unit => typeof unit === 'string' && unit.trim() !== "").length === 0 && (
+                     <SelectItem value="NO_UNITS_PLACEHOLDER_ITEM_FORM" disabled>No units available</SelectItem>
+                   )}
                 </SelectGroup>
                  <SelectGroup>
                     <SelectItem value="__ADD_NEW_UNIT__" className="font-semibold text-primary">
@@ -275,9 +294,12 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {locations.filter(loc => loc && typeof loc.name === 'string' && loc.name.trim() !== "").map((loc) => (
+                  {storeLocations.filter(loc => loc && typeof loc.name === 'string' && loc.name.trim() !== "").map((loc) => (
                     <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                   ))}
+                   {storeLocations.filter(loc => loc && typeof loc.name === 'string' && loc.name.trim() !== "").length === 0 && (
+                     <SelectItem value="NO_LOCATIONS_PLACEHOLDER_ITEM_FORM" disabled>No locations available</SelectItem>
+                   )}
                 </SelectGroup>
                 <SelectGroup>
                     <SelectItem value="__ADD_NEW_LOCATION__" className="font-semibold text-primary">
@@ -404,12 +426,12 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
                     control={newLocationForm.control}
                     name="name"
                     render={({ field }) => (
-                      <FormItem className="grid grid-cols-4 items-center gap-4">
-                        <FormLabel className="text-right">Name *</FormLabel>
-                        <FormControl className="col-span-3">
+                      <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                        <FormLabel className="sm:text-right">Name *</FormLabel>
+                        <FormControl className="sm:col-span-3">
                           <Input placeholder="e.g., Main Store - Shelf A1" {...field} />
                         </FormControl>
-                        <FormMessage className="col-span-4 text-right" />
+                        <FormMessage className="sm:col-span-4 sm:text-right" />
                       </FormItem>
                     )}
                   />
@@ -417,12 +439,12 @@ export function ItemForm({ form, categories, units, locations, isEditing = false
                     control={newLocationForm.control}
                     name="description"
                     render={({ field }) => (
-                      <FormItem className="grid grid-cols-4 items-center gap-4">
-                        <FormLabel className="text-right">Description</FormLabel>
-                        <FormControl className="col-span-3">
+                      <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                        <FormLabel className="sm:text-right">Description</FormLabel>
+                        <FormControl className="sm:col-span-3">
                           <Input placeholder="Optional details" {...field} />
                         </FormControl>
-                         <FormMessage className="col-span-4 text-right" />
+                         <FormMessage className="sm:col-span-4 sm:text-right" />
                       </FormItem>
                     )}
                   />

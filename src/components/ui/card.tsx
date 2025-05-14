@@ -31,13 +31,13 @@ const CardHeader = React.forwardRef<
 CardHeader.displayName = "CardHeader"
 
 const CardTitle = React.forwardRef<
-  HTMLHeadingElement, // Changed from HTMLDivElement to HTMLHeadingElement
-  React.HTMLAttributes<HTMLHeadingElement> // Changed from HTMLDivElement to HTMLHeadingElement
->(({ className, children, ...props }, ref) => ( // Added children prop
-  <h3 // Changed from div to h3 for better semantics
+  HTMLHeadingElement,
+  React.HTMLAttributes<HTMLHeadingElement>
+>(({ className, children, ...props }, ref) => (
+  <h3
     ref={ref}
     className={cn(
-      "text-lg font-semibold leading-none tracking-tight", // Adjusted text size for consistency
+      "text-lg font-semibold leading-none tracking-tight", 
       className
     )}
     {...props}
@@ -48,10 +48,10 @@ const CardTitle = React.forwardRef<
 CardTitle.displayName = "CardTitle"
 
 const CardDescription = React.forwardRef<
-  HTMLParagraphElement, // Changed from HTMLDivElement to HTMLParagraphElement
-  React.HTMLAttributes<HTMLParagraphElement> // Changed from HTMLDivElement to HTMLParagraphElement
->(({ className, children, ...props }, ref) => ( // Added children prop
-  <p // Changed from div to p for better semantics
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className, children, ...props }, ref) => (
+  <p
     ref={ref}
     className={cn("text-sm text-muted-foreground", className)}
     {...props}
@@ -82,4 +82,3 @@ const CardFooter = React.forwardRef<
 CardFooter.displayName = "CardFooter"
 
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent }
-
