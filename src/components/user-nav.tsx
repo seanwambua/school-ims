@@ -19,13 +19,15 @@ import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { Skeleton } from './ui/skeleton';
-import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus } from '@/lib/localStorageEncryptionService';
+import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
+import { Progress } from "@/components/ui/progress"; // Import Progress component
 
 export function UserNav() {
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
   const [encryptionStatus, setEncryptionStatus] = React.useState<LocalStorageEncryptionStatus>('unknown');
   const [isProcessingEncryption, setIsProcessingEncryption] = React.useState(false);
+  const [encryptionProgress, setEncryptionProgress] = React.useState(0);
 
   React.useEffect(() => {
     setIsClient(true);
@@ -38,42 +40,61 @@ export function UserNav() {
     if (typeof window === 'undefined' || isProcessingEncryption) return;
     
     setIsProcessingEncryption(true);
-    const currentStatus = getEncryptionStatus(); // Get status before operation
+    setEncryptionProgress(0);
+    const currentStatus = getEncryptionStatus(); 
     let result: { success: boolean; message: string };
 
-    if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
-      result = encryptAllStoreData();
-    } else {
-      result = decryptAllStoreData();
-    }
+    const progressCb: ProgressCallback = (progress) => {
+      setEncryptionProgress(progress);
+    };
 
-    const newStatus = getEncryptionStatus(); // Get status after operation
-    setEncryptionStatus(newStatus); // Update UI immediately based on actual new status
+    try {
+      if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
+        result = encryptAllStoreData(progressCb);
+      } else {
+        result = decryptAllStoreData(progressCb);
+      }
 
-    if (result.success) {
-      toast({ title: "Storage Encryption", description: result.message });
-      // Reload only if the status actually changed, or if we want to ensure re-hydration.
-      // For simplicity and to ensure stores re-read, a reload is generally good.
-      setTimeout(() => window.location.reload(), 2000); 
-    } else {
-      toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
+      const newStatus = getEncryptionStatus();
+      setEncryptionStatus(newStatus); 
+
+      if (result.success) {
+        toast({ title: "Storage Encryption", description: `${result.message}` });
+         // Optionally reload or prompt user to reload
+         setTimeout(() => window.location.reload(), 2500);
+      } else {
+        toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
+      }
+    } catch (error: any) {
+        toast({ title: "Encryption Operation Failed", description: error.message || "An unexpected error occurred.", variant: "destructive" });
+        setEncryptionStatus(getEncryptionStatus()); // Re-fetch status in case of error
+    } finally {
+        // Ensure processing state and progress are reset after a delay to allow toast to be seen,
+        // especially if not reloading.
+        setTimeout(() => {
+            setIsProcessingEncryption(false);
+            setEncryptionProgress(0);
+        }, result && result.success ? 2500 : 500); // Longer delay on success if reload is planned
     }
-    setIsProcessingEncryption(false);
   };
 
   const getEncryptionIcon = () => {
-    if (!isClient || encryptionStatus === 'unknown' || isProcessingEncryption) return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
+    if (!isClient || encryptionStatus === 'unknown' || (isProcessingEncryption && encryptionProgress < 100)) return <RefreshCw className="mr-2 h-4 w-4 animate-spin" />;
     return encryptionStatus === 'encrypted' ? <Shield className="mr-2 h-4 w-4 text-primary" /> : <ShieldOff className="mr-2 h-4 w-4 text-muted-foreground" />;
   };
 
   const getEncryptionText = () => {
     if (!isClient || encryptionStatus === 'unknown') return "Checking Encryption...";
-    if (isProcessingEncryption) return encryptionStatus === 'encrypted' ? "Decrypting..." : "Encrypting...";
+    if (isProcessingEncryption) {
+        const actionText = encryptionStatus === 'encrypted' || (getEncryptionStatus() === 'decrypted' && encryptionProgress > 0 && encryptionProgress < 100) ? "Decrypting" : "Encrypting";
+        return `${actionText}... ${encryptionProgress}%`;
+    }
     return encryptionStatus === 'encrypted' ? "Decrypt Storage" : "Encrypt Storage";
   };
+
    const getEncryptionStatusText = () => {
     if (!isClient || encryptionStatus === 'unknown') return "Status: Unknown";
-    if (isProcessingEncryption) return "Status: Processing...";
+    if (isProcessingEncryption && encryptionProgress < 100) return `Status: Processing...${encryptionProgress}%`;
     return encryptionStatus === 'encrypted' ? "Status: Encrypted" : "Status: Decrypted";
   };
 
@@ -92,12 +113,12 @@ export function UserNav() {
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-60" align="end" forceMount>
+        <DropdownMenuContent className="w-64" align="end" forceMount>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-1">
-              <p className="text-sm font-medium leading-none">User</p>
+              <p className="text-sm font-medium leading-none">Admin User</p>
               <p className="text-xs leading-none text-muted-foreground">
-                user@example.com
+                admin@schoolflow.dev
               </p>
             </div>
           </DropdownMenuLabel>
@@ -115,10 +136,19 @@ export function UserNav() {
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-           <DropdownMenuItem onSelect={handleToggleEncryption} disabled={isProcessingEncryption || !isClient || encryptionStatus === 'unknown'}>
-            {getEncryptionIcon()}
-            <span>{getEncryptionText()}</span>
-             {isClient && <span className="ml-auto text-xs text-muted-foreground">{getEncryptionStatusText()}</span>}
+           <DropdownMenuItem 
+            onSelect={(e) => { e.preventDefault(); handleToggleEncryption(); }} 
+            disabled={isProcessingEncryption || !isClient || encryptionStatus === 'unknown'}
+            className="flex flex-col items-start"
+           >
+            <div className="flex items-center w-full">
+                {getEncryptionIcon()}
+                <span>{getEncryptionText()}</span>
+            </div>
+            {isClient && !isProcessingEncryption && <span className="ml-6 text-xs text-muted-foreground">{getEncryptionStatusText()}</span>}
+            {isProcessingEncryption && (
+              <Progress value={encryptionProgress} className="w-[calc(100%-1.5rem)] h-1.5 mt-1 ml-6" />
+            )}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
