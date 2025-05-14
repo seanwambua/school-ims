@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload } from "lucide-react"; // Added FileDown, Upload
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload, Lock, Unlock } from "lucide-react"; 
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -12,6 +12,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -59,7 +60,7 @@ import Link from 'next/link';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { motion } from "framer-motion";
 import { RequisitionImportDialog } from '@/components/requisition-import-dialog'; 
-import { exportDataToCSV } from '@/lib/utils'; 
+import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate } from '@/lib/utils'; 
 
 
 const ITEMS_PER_PAGE = 10;
@@ -337,28 +338,29 @@ export default function RequisitionsPage() {
     }
 
     const handleExportRequisitions = () => {
-      if (requisitions.length === 0) {
+      const allRequisitionsForExport = useRequisitionStore.getState().requisitions;
+      if (allRequisitionsForExport.length === 0) {
         toast({ title: "No Data", description: "There are no requisitions to export.", variant: "destructive" });
         return;
       }
-      const dataToExport = requisitions.flatMap(req => 
+      const dataToExport = allRequisitionsForExport.flatMap(req => 
         req.items.map(item => ({
-          'Requisition No': req.requisitionNumber,
-          'Date Requested': req.dateRequested instanceof Date ? req.dateRequested.toISOString().split('T')[0] : String(req.dateRequested),
-          'Requested By Name': req.requestedBy.name,
-          'Requested By Type': req.requestedBy.type,
-          'Item Name': item.itemName,
+          'Requisition No': req.requisitionNumber || '',
+          'Date Requested': safeFormatDate(req.dateRequested),
+          'Requested By Name': req.requestedBy?.name || '',
+          'Requested By Type': req.requestedBy?.type || '',
+          'Item Name': item.itemName || '',
           'Item Description': item.itemDescription || '',
           'Item Unit': item.itemUnit || '',
           'Quantity Requested': item.quantityRequested,
           'Quantity Issued': item.quantityIssued || 0,
-          'Status': req.status,
+          'Status': req.status || '',
           'Reason': req.reason || '',
           'Approved By': req.approvedBy || '',
-          'Date Approved': req.dateApproved ? (req.dateApproved instanceof Date ? req.dateApproved.toISOString().split('T')[0] : String(req.dateApproved)) : '',
-          'Date Issued': req.dateIssued ? (req.dateIssued instanceof Date ? req.dateIssued.toISOString().split('T')[0] : String(req.dateIssued)) : '',
+          'Date Approved': safeFormatDate(req.dateApproved),
+          'Date Issued': safeFormatDate(req.dateIssued),
           'Amended': req.isAmended ? 'Yes' : 'No',
-          'Last Updated': req.lastUpdated instanceof Date ? req.lastUpdated.toISOString().split('T')[0] : String(req.lastUpdated),
+          'Last Updated': safeFormatDate(req.lastUpdated),
         }))
       );
   
@@ -370,6 +372,29 @@ export default function RequisitionsPage() {
       exportDataToCSV(dataToExport, filename);
       // logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${requisitions.length} requisitions to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logging disabled
       toast({ title: "Requisitions Exported", description: "Requisition data has been exported to CSV."});
+    };
+
+    const handleExportEncryptedRequisitions = () => {
+        const allRequisitions = useRequisitionStore.getState().requisitions;
+        if (allRequisitions.length === 0) {
+            toast({ title: "No Data", description: "There is no requisition data to encrypt and export.", variant: "destructive" });
+            return;
+        }
+        try {
+            const jsonString = JSON.stringify(allRequisitions, null, 2);
+            const encryptedString = mockEncrypt(jsonString);
+
+            const now = new Date();
+            const dateString = now.toISOString().split('T')[0];
+            const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
+            const filename = `requisitions_encrypted_${dateString}_${timeString}.json.enc`;
+
+            downloadTextFile(encryptedString, filename, 'application/octet-stream');
+            toast({ title: "Encrypted Requisitions Exported", description: "Encrypted requisition data has been exported." });
+        } catch (error) {
+            console.error("Error during encrypted export:", error);
+            toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive" });
+        }
     };
 
 
@@ -391,9 +416,23 @@ export default function RequisitionsPage() {
                      <Button onClick={openRequisitionImportDialog} variant="outline" className="w-full sm:w-auto">
                         <Upload className="mr-2 h-4 w-4" /> Import Requisitions
                     </Button>
-                    <Button onClick={handleExportRequisitions} variant="outline" className="w-full sm:w-auto">
-                        <FileDown className="mr-2 h-4 w-4" /> Export All
-                    </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" className="w-full sm:w-auto">
+                                <FileDown className="mr-2 h-4 w-4" /> Export Options
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Export Requisitions As</DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={handleExportRequisitions}>
+                                <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={handleExportEncryptedRequisitions}>
+                                <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                     <Button onClick={handleOpenAddRequisitionDialog} className="w-full sm:w-auto">
                         <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
                     </Button>
@@ -617,7 +656,7 @@ export default function RequisitionsPage() {
                                                 let totalIssuedForItem = 0;
                                                 if (viewingRequisition.status === 'Partially Issued' || viewingRequisition.status === 'Issued') {
                                                     totalIssuedForItem = fulfillments
-                                                        .filter(ful => ful.requisitionId === viewingRequisition.id && ful.items.some(fi => fi.itemId === item.itemId || (!item.itemId && fi.itemName === item.itemName)))
+                                                        .filter(ful => ful.requisitionId === viewingRequisition.id && Array.isArray(ful.items) && ful.items.some(fi => fi.itemId === item.itemId || (!item.itemId && fi.itemName === item.itemName)))
                                                         .reduce((sum, ful) => sum + (ful.items.find(fi => fi.itemId === item.itemId || (!item.itemId && fi.itemName === item.itemName))?.quantityIssued || 0), 0);
                                                 }
                                                 const quantityRemaining = item.quantityRequested - totalIssuedForItem;

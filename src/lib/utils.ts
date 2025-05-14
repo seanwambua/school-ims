@@ -3,6 +3,8 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as Papa from 'papaparse';
+import { format, isValid, parseISO } from "date-fns";
+
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -154,4 +156,20 @@ export function mockDecrypt(cipherTextBase64: string): string {
     return cipherTextBase64; 
   }
 }
+
+export const safeFormatDate = (dateInput: Date | string | undefined, dateFormat: string = 'yyyy-MM-dd'): string => {
+  if (!dateInput) return '';
+  let dateObj: Date;
+  if (typeof dateInput === 'string') {
+    // Attempt to parse common date string formats, including ISO
+    dateObj = parseISO(dateInput); // date-fns parseISO is robust
+    if (!isValid(dateObj)) { // If parseISO fails, try new Date() as a fallback
+      dateObj = new Date(dateInput);
+    }
+  } else {
+    dateObj = dateInput;
+  }
+
+  return isValid(dateObj) ? format(dateObj, dateFormat) : '';
+};
 

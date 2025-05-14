@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Lock, Unlock } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -12,6 +12,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -60,7 +61,7 @@ import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog'
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 import { motion as fm } from "framer-motion"; 
-import { exportDataToCSV } from '@/lib/utils'; 
+import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate } from '@/lib/utils'; 
 
 
 const FULFILLMENTS_PER_PAGE = 10;
@@ -310,7 +311,7 @@ export default function FulfillmentPage() {
 
                     for (const reqItem of requisition.items) {
                         const totalIssuedForThisReqItem = allFulfillmentsForThisReq
-                            .flatMap(ful => Array.isArray(ful.items) ? ful.items : []) // Ensure ful.items is an array
+                            .flatMap(ful => Array.isArray(ful.items) ? ful.items : []) 
                             .filter(fi => {
                                 if (reqItem.itemId) return fi.itemId === reqItem.itemId;
                                 return fi.itemName === reqItem.itemName; 
@@ -368,7 +369,6 @@ export default function FulfillmentPage() {
     }
 
     const handleExportFulfillments = () => {
-        // Fetch all fulfillments, not just filtered ones for export
         const allFulfillmentsForExport = useFulfillmentStore.getState().fulfillments;
         if (allFulfillmentsForExport.length === 0) {
           toast({ title: "No Data", description: "There are no fulfillment records to export.", variant: "destructive" });
@@ -380,17 +380,17 @@ export default function FulfillmentPage() {
                 return [];
             }
             return f.items.map(item => ({
-                'Fulfillment ID': f.id,
-                'Date Issued': f.dateIssued instanceof Date ? f.dateIssued.toISOString().split('T')[0] : String(f.dateIssued),
-                'Item Name': item.itemName,
+                'Fulfillment ID': f.id || '',
+                'Date Issued': safeFormatDate(f.dateIssued),
+                'Item Name': item.itemName || '',
                 'Quantity Issued': item.quantityIssued,
-                'Issued To Name': f.issuedTo.name,
-                'Issued To Type': f.issuedTo.type,
-                'Issued By': f.issuedBy,
-                'Fulfillment Type': f.type,
+                'Issued To Name': f.issuedTo?.name || '',
+                'Issued To Type': f.issuedTo?.type || '',
+                'Issued By': f.issuedBy || '',
+                'Fulfillment Type': f.type || '',
                 'Requisition No.': f.requisitionId ? getRequisitionById(f.requisitionId)?.requisitionNumber || 'N/A' : 'N/A',
                 'Notes': f.notes || '',
-                'Last Updated': f.lastUpdated instanceof Date ? f.lastUpdated.toISOString().split('T')[0] : String(f.lastUpdated),
+                'Last Updated': safeFormatDate(f.lastUpdated),
             }))
         });
     
@@ -403,6 +403,29 @@ export default function FulfillmentPage() {
         // logAuditEvent({action: 'EXPORT_FULFILLMENTS_CSV', details: `Exported ${allFulfillmentsForExport.length} fulfillment records. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logging disabled
         toast({ title: "Fulfillments Exported", description: "Fulfillment data has been exported to CSV."});
       };
+
+    const handleExportEncryptedFulfillments = () => {
+        const allFulfillments = useFulfillmentStore.getState().fulfillments;
+        if (allFulfillments.length === 0) {
+            toast({ title: "No Data", description: "There is no fulfillment data to encrypt and export.", variant: "destructive" });
+            return;
+        }
+        try {
+            const jsonString = JSON.stringify(allFulfillments, null, 2);
+            const encryptedString = mockEncrypt(jsonString);
+
+            const now = new Date();
+            const dateString = now.toISOString().split('T')[0];
+            const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
+            const filename = `fulfillments_encrypted_${dateString}_${timeString}.json.enc`;
+
+            downloadTextFile(encryptedString, filename, 'application/octet-stream');
+            toast({ title: "Encrypted Fulfillments Exported", description: "Encrypted fulfillment data has been exported." });
+        } catch (error) {
+            console.error("Error during encrypted export:", error);
+            toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive" });
+        }
+    };
     
 
     return (
@@ -415,13 +438,27 @@ export default function FulfillmentPage() {
             >
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
-                    <div className="flex gap-2 w-full sm:w-auto">
+                    <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                         <Button onClick={openFulfillmentImportDialog} variant="outline" className="w-full sm:w-auto">
                             <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
                         </Button>
-                        <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto">
-                            <FileDown className="mr-2 h-4 w-4" /> Export Fulfillments
-                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" className="w-full sm:w-auto">
+                                    <FileDown className="mr-2 h-4 w-4" /> Export Options
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Export Fulfillments As</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={handleExportFulfillments}>
+                                    <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={handleExportEncryptedFulfillments}>
+                                    <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
                     </div>
                 </div>
@@ -761,5 +798,6 @@ export default function FulfillmentPage() {
 
 
       
+
 
 
