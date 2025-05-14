@@ -61,7 +61,7 @@ import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog'
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 import { motion as fm } from "framer-motion"; 
-import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate } from '@/lib/utils'; 
+import { exportDataToCSV, downloadTextFile, mockEncrypt, mockDecrypt, safeFormatDate } from '@/lib/utils'; 
 
 
 const FULFILLMENTS_PER_PAGE = 10;
@@ -80,13 +80,13 @@ const pageVariants = {
 };
 
 export default function FulfillmentPage() {
-    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId } = useFulfillmentStore();
+    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId, setFulfillments: setFulfillmentsInStore } = useFulfillmentStore();
     const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
     const { staffMembers, grades } = useSettingsStore();
     const { 
         requisitions, getRequisitionById, updateRequisitionStatus, 
         deleteRequisition, deleteMultipleRequisitions, batchUpdateRequisitionStatus,
-        updateRequisition: updateRequisitionInStore, // Add this
+        updateRequisition: updateRequisitionInStore, 
     } = useRequisitionStore();
     const router = useNextRouter();
     // const currentUser = useCurrentUserIdentity(); // Audit logging disabled
@@ -126,13 +126,15 @@ export default function FulfillmentPage() {
     const [requisitionToDeleteId, setRequisitionToDeleteId] = React.useState<string | null>(null);
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
 
+    const encryptedFulfillmentInputRef = React.useRef<HTMLInputElement>(null);
+
 
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
         resolver: zodResolver(fulfillmentFormSchema),
         defaultValues: baseDefaultFulfillmentFormValues, 
     });
 
-    const editRequisitionForm = useForm<RequisitionFormValues>({ // For amending
+    const editRequisitionForm = useForm<RequisitionFormValues>({ 
         resolver: zodResolver(requisitionFormSchema),
         defaultValues: defaultRequisitionFormValues,
     });
@@ -145,7 +147,7 @@ export default function FulfillmentPage() {
         // logAuditEvent({action: 'VIEW_FULFILLMENT_LOG', details: 'User viewed fulfillment & actionable requisitions page.', userContext: currentUser}); // Audit logging disabled
     }, []); 
 
-    React.useEffect(() => { // For amending requisitions
+    React.useEffect(() => { 
         if (requisitionToAmend && isEditRequisitionDialogOpen) {
             editRequisitionForm.reset({
                 requesterType: requisitionToAmend.requestedBy.type,
@@ -462,12 +464,55 @@ export default function FulfillmentPage() {
         }
     };
     
-    const handleImportEncryptedFulfillments = () => {
-        toast({
-            title: "Import Encrypted (JSON)",
-            description: "Encrypted JSON import for fulfillments is not yet implemented.",
-        });
+    const handleImportEncryptedFulfillmentsTrigger = () => {
+        if (encryptedFulfillmentInputRef.current) {
+            encryptedFulfillmentInputRef.current.click();
+        }
     };
+
+    const handleEncryptedFulfillmentFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) {
+            toast({ title: "No File Selected", description: "Please select an encrypted fulfillment file (.json.enc).", variant: "destructive" });
+            return;
+        }
+        if (!file.name.endsWith('.json.enc')) {
+            toast({ title: "Invalid File Type", description: "Please upload a .json.enc file for encrypted fulfillments.", variant: "destructive" });
+            event.target.value = ''; 
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const encryptedContent = e.target?.result as string;
+                if (!encryptedContent) {
+                    throw new Error("Could not read encrypted file content.");
+                }
+
+                const decryptedJson = mockDecrypt(encryptedContent);
+                const importedFulfillments = JSON.parse(decryptedJson) as Fulfillment[];
+
+                if (!Array.isArray(importedFulfillments) || !importedFulfillments.every(f => typeof f.id === 'string' && Array.isArray(f.items))) {
+                    throw new Error("Decrypted data is not in the expected format (array of fulfillments).");
+                }
+                
+                // Basic validation for key fields could be added here if needed.
+                // For now, we trust the structure.
+
+                setFulfillmentsInStore(importedFulfillments); 
+                toast({ title: "Encrypted Fulfillments Imported", description: `${importedFulfillments.length} fulfillment records have been imported and replaced existing data.` });
+
+            } catch (error: any) {
+                console.error("Error importing encrypted fulfillments:", error);
+                toast({ title: "Import Error", description: `Failed to import encrypted fulfillments: ${error.message || "Unknown error"}`, variant: "destructive" });
+            } finally {
+                if (event.target) event.target.value = ''; // Reset file input
+            }
+        };
+        reader.readAsText(file);
+    };
+    
 
      // Batch Actions for Actionable Requisitions
     const handleSelectAllActionableRequisitions = (checked: boolean | 'indeterminate') => {
@@ -577,7 +622,7 @@ export default function FulfillmentPage() {
                                 <DropdownMenuItem onSelect={openFulfillmentImportDialog}>
                                     <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={handleImportEncryptedFulfillments}>
+                                <DropdownMenuItem onSelect={handleImportEncryptedFulfillmentsTrigger}>
                                     <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -602,6 +647,14 @@ export default function FulfillmentPage() {
                         <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
                     </div>
                 </div>
+                {/* Hidden file input for encrypted JSON import */}
+                <input 
+                    type="file" 
+                    ref={encryptedFulfillmentInputRef} 
+                    onChange={handleEncryptedFulfillmentFileSelected} 
+                    style={{ display: 'none' }} 
+                    accept=".json.enc" 
+                />
 
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
                     <Card>
@@ -897,8 +950,8 @@ export default function FulfillmentPage() {
                                 <h4 className="font-semibold text-md mt-2">Items Fulfilled:</h4>
                                 {viewingFulfillment.items.length > 0 ? (
                                     <ul className="list-disc list-inside space-y-1 pl-4">
-                                        {viewingFulfillment.items.map(item => (
-                                            <li key={item.itemId}>{item.itemName} - Quantity: {item.quantityIssued}</li>
+                                        {viewingFulfillment.items.map((item, idx) => ( // Added idx for key
+                                            <li key={item.itemId || `view-fulfill-item-${idx}`}>{item.itemName} - Quantity: {item.quantityIssued}</li>
                                         ))}
                                     </ul>
                                 ) : <p className="text-muted-foreground">No items in this fulfillment record.</p>}
@@ -1030,6 +1083,7 @@ export default function FulfillmentPage() {
 
 
       
+
 
 
 
