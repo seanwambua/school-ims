@@ -1,4 +1,3 @@
-
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button"; 
@@ -30,7 +29,13 @@ const countFulfillmentsByPeriod = (fulfillments: Fulfillment[], startDate: Date,
       const fulfillmentDate = typeof fulfillment.dateIssued === 'string' ? parseISO(fulfillment.dateIssued) : fulfillment.dateIssued;
       if (!isValid(fulfillmentDate)) return false;
       return fulfillmentDate >= startDate && fulfillmentDate <= endDate;
-    }).reduce((sum, fulfillment) => sum + (fulfillment.quantityIssued || 0), 0);
+    }).reduce((sum, fulfillment) => {
+        // Ensure fulfillment.items is an array and quantityIssued is a number
+        const quantity = Array.isArray(fulfillment.items) 
+          ? fulfillment.items.reduce((itemSum, item) => itemSum + (Number(item.quantityIssued) || 0), 0) 
+          : (Number(fulfillment.quantityIssued) || 0); // Fallback for older single item structure if needed
+        return sum + quantity;
+    }, 0);
   } catch(e: any) {
     // logAuditEvent({action: 'CALCULATE_FULFILLMENT_CHART_FAILURE', details: `Error in countFulfillmentsByPeriod: ${e.message}`, status: 'failure', userContext: currentUserContext, newState: { error: e, fulfillments, startDate, endDate }}); // Audit logging disabled
     console.error(`Error in countFulfillmentsByPeriod: ${e.message}`, { error: e, fulfillments, startDate, endDate });
@@ -61,11 +66,36 @@ export default function DashboardPage() {
   const purchaseOrders = usePurchaseOrderStore(state => state.purchaseOrders);
   const fulfillments = useFulfillmentStore(state => state.fulfillments);
   const [isClient, setIsClient] = React.useState(false);
+  const [dashboardError, setDashboardError] = React.useState<string | null>(null);
+  const [activityError, setActivityError] = React.useState<string | null>(null);
+  const [chartError, setChartError] = React.useState<string | null>(null);
+
 
   React.useEffect(() => {
     setIsClient(true);
     // logAuditEvent({action: 'VIEW_DASHBOARD', details: 'User viewed the main dashboard.', userContext: currentUser}); // Audit logging disabled
   }, []);
+
+  React.useEffect(() => {
+    if (dashboardError && isClient) {
+      toast({ title: "Dashboard Error", description: dashboardError, variant: "destructive"});
+      setDashboardError(null); // Reset error after showing toast
+    }
+  }, [dashboardError, isClient, toast]);
+
+  React.useEffect(() => {
+    if (activityError && isClient) {
+      toast({ title: "Activity Error", description: activityError, variant: "destructive"});
+      setActivityError(null);
+    }
+  }, [activityError, isClient, toast]);
+
+  React.useEffect(() => {
+    if (chartError && isClient) {
+      toast({ title: "Chart Error", description: chartError, variant: "destructive"});
+      setChartError(null);
+    }
+  }, [chartError, isClient, toast]);
 
   const summaryData = React.useMemo(() => {
     if (!isClient) return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
@@ -105,12 +135,12 @@ export default function DashboardPage() {
     } catch (error: any) {
       // logAuditEvent({action: 'CALCULATE_SUMMARY_FAILURE', details: `Error in dashboard summary calculation: ${error.message}`, status: 'failure', userContext: currentUser, newState: { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error }}); // Audit logging disabled
       console.error(`Error in dashboard summary calculation: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, error });
-      if (isClient) { 
-        toast({ title: "Dashboard Error", description: "Could not load summary data. Please try refreshing.", variant: "destructive"});
+      if (isClient && !dashboardError) {
+          setDashboardError("Could not load summary data. Please try refreshing.");
       }
       return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
     }
-  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast]);
+  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, dashboardError]);
 
   const fulfillmentData = React.useMemo(() => {
     if (!isClient || !Array.isArray(fulfillments)) { 
@@ -144,12 +174,12 @@ export default function DashboardPage() {
     } catch (error: any) {
         // logAuditEvent({action: 'CALCULATE_FULFILLMENT_CHART_FAILURE', details: `Error preparing fulfillment chart data: ${error.message}`, status: 'failure', userContext: currentUser, newState: { fulfillmentsCount: fulfillments?.length, error }}); // Audit logging disabled
         console.error(`Error preparing fulfillment chart data: ${error.message}`, { fulfillmentsCount: fulfillments?.length, error });
-        if (isClient) { 
-          toast({ title: "Chart Error", description: "Could not load fulfillment history data. Please try refreshing.", variant: "destructive"});
+        if (isClient && !chartError) { 
+          setChartError("Could not load fulfillment history data. Please try refreshing.");
         }
         return { term: [], quarterly: [], halfYearly: [], yearly: [] }; 
     }
-  }, [isClient, fulfillments, toast]);
+  }, [isClient, fulfillments, chartError]);
 
 
 const recentActivities = React.useMemo(() => {
@@ -180,25 +210,41 @@ const recentActivities = React.useMemo(() => {
             time: formatDateForActivity(po.dateGenerated),
             date: getDateForSort(po.dateGenerated)
         })),
-        ...(fulfillments || []).map(fulfillment => ({
-            id: `fulfill-${fulfillment.id}`,
+        ...(fulfillments || []).flatMap(fulfillment => { // Use flatMap for multiple items
+          if (!Array.isArray(fulfillment.items) || fulfillment.items.length === 0) {
+            // Handle fulfillments that might have a single itemName/quantityIssued directly (older structure)
+            // This part might be unnecessary if your Fulfillment type strictly uses `items` array
+            const itemName = (fulfillment as any).itemName || 'Unknown Item';
+            const quantityIssued = (fulfillment as any).quantityIssued || 0;
+            return [{
+              id: `fulfill-${fulfillment.id}-single`,
+              icon: Truck,
+              iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
+              text: `Item '${itemName}' fulfilled (${quantityIssued} units) to ${fulfillment.issuedTo.name}.`,
+              time: formatDateForActivity(fulfillment.dateIssued),
+              date: getDateForSort(fulfillment.dateIssued)
+            }];
+          }
+          return fulfillment.items.map((item, index) => ({
+            id: `fulfill-${fulfillment.id}-item-${index}`,
             icon: Truck,
             iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
-            text: `Item '${fulfillment.itemName}' fulfilled (${fulfillment.quantityIssued} units) to ${fulfillment.issuedTo.name}.`,
+            text: `Item '${item.itemName}' fulfilled (${item.quantityIssued} units) to ${fulfillment.issuedTo.name}.`,
             time: formatDateForActivity(fulfillment.dateIssued),
             date: getDateForSort(fulfillment.dateIssued)
-        })),
+          }));
+        }),
       ];
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
       // logAuditEvent({action: 'LOAD_RECENT_ACTIVITY_FAILURE', details: `Error loading recent activities: ${error.message}`, status: 'failure', userContext: currentUser, newState: { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, fulfillmentsCount: fulfillments?.length, error }}); // Audit logging disabled
       console.error(`Error loading recent activities: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, fulfillmentsCount: fulfillments?.length, error });
-      if (isClient) { 
-        toast({ title: "Activity Error", description: "Could not load recent activities. Please try refreshing.", variant: "destructive"});
+      if (isClient && !activityError) { 
+        setActivityError("Could not load recent activities. Please try refreshing.");
       }
       return []; 
     }
-  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, toast]);
+  }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, activityError]);
 
 
 const ClientOnlyRecentActivity = () => {
@@ -349,4 +395,3 @@ const ClientOnlyRecentActivity = () => {
     </fm.div>
   );
 }
-
