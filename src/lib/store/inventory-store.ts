@@ -14,11 +14,11 @@ interface InventoryState {
   error: string | null;
 
   fetchItems: () => Promise<void>;
-  addItem: (itemData: ItemFormValues) => Item; // No longer async, as it's local
-  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => boolean; // No longer async
-  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => boolean; // No longer async
-  deleteItem: (itemId: string) => boolean; // No longer async
-  deleteMultipleItems: (itemIds: string[]) => boolean; // No longer async
+  addItem: (itemData: ItemFormValues) => Item; 
+  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => boolean; 
+  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => boolean; 
+  deleteItem: (itemId: string) => boolean; 
+  deleteMultipleItems: (itemIds: string[]) => boolean; 
   
   addLocation: (locationData: LocationFormValues) => StorageLocation | null;
   updateLocation: (locationId: string, locationData: Partial<Omit<LocationFormValues, 'id'>>) => void;
@@ -46,16 +46,10 @@ export const useInventoryStore = create(
 
       fetchItems: async () => {
         set({ isLoading: true, error: null });
-        // Simulate API call delay (optional)
-        // await new Promise(resolve => setTimeout(resolve, 500)); 
-        // Since MongoDB is removed, we don't fetch from an API here.
-        // If there was initial data to load from somewhere else (e.g., a JSON file), it would go here.
-        // For now, it just ensures isLoading is set correctly and items might be empty or from persisted state.
         set({ isLoading: false, items: get().items.sort((a, b) => a.name.localeCompare(b.name)) }); 
       },
 
       addItem: (itemData) => {
-        // set({ isLoading: true }); // isLoading might not be relevant for purely local ops
         const newItem: Item = {
           ...itemData,
           id: generateId('item'),
@@ -63,32 +57,29 @@ export const useInventoryStore = create(
         };
         set((state) => ({
           items: [newItem, ...state.items].sort((a,b) => a.name.localeCompare(b.name)),
-          // isLoading: false,
           error: null,
         }));
         return newItem;
       },
 
       updateItem: (itemId, itemData) => {
-        // set({ isLoading: true });
         let success = false;
         set(state => {
           const itemExists = state.items.some(item => item.id === itemId);
           if (!itemExists) {
             console.error(`Item with ID ${itemId} not found for update.`);
-            return { /* isLoading: false, */ error: `Item with ID ${itemId} not found.` };
+            return { error: `Item with ID ${itemId} not found.` };
           }
           const updatedItems = state.items.map(item => 
             item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item
           ).sort((a,b) => a.name.localeCompare(b.name));
           success = true;
-          return { items: updatedItems, /* isLoading: false, */ error: null };
+          return { items: updatedItems, error: null };
         });
         return success;
       },
 
       batchUpdateItems: (itemIds, updates) => {
-        // set({ isLoading: true });
         set(state => {
           const updatedItems = state.items.map(item => {
             if (itemIds.includes(item.id)) {
@@ -96,32 +87,29 @@ export const useInventoryStore = create(
             }
             return item;
           }).sort((a,b) => a.name.localeCompare(b.name));
-          return { items: updatedItems, /* isLoading: false, */ error: null };
+          return { items: updatedItems, error: null };
         });
-        return true; // Assumed successful for local-only operation
+        return true; 
       },
 
       deleteItem: (itemId) => {
-        // set({isLoading: true });
         let success = false;
         set(state => {
           const initialLength = state.items.length;
           const updatedItems = state.items.filter(item => item.id !== itemId);
           success = updatedItems.length < initialLength;
           if (!success) console.warn(`Item with ID ${itemId} not found for deletion.`);
-          return { items: updatedItems, /*isLoading: false, */ error: success ? null : `Item with ID ${itemId} not found.` };
+          return { items: updatedItems, error: success ? null : `Item with ID ${itemId} not found.` };
         });
         return success;
       },
 
       deleteMultipleItems: (itemIds) => {
-        // set({ isLoading: true });
         set(state => ({
           items: state.items.filter(item => !itemIds.includes(item.id)),
-          // isLoading: false,
           error: null,
         }));
-        return true; // Assumed successful for local-only operation
+        return true; 
       },
       
       addLocation: (locationData) => {
@@ -178,15 +166,18 @@ export const useInventoryStore = create(
       name: 'inventory-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
+        const itemsToSerialize = Array.isArray(data.state.items) ? data.state.items : [];
+        const locationsToSerialize = Array.isArray(data.state.locations) ? data.state.locations : [];
+
         const stringifiedData = JSON.stringify({
           ...data,
           state: {
             ...data.state,
-            items: data.state.items.map(item => ({
+            items: itemsToSerialize.map(item => ({
               ...item,
               lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : item.lastUpdated,
             })),
-            locations: data.state.locations.map(loc => ({
+            locations: locationsToSerialize.map(loc => ({
               ...loc,
               lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : loc.lastUpdated,
             })),
@@ -221,3 +212,4 @@ export const useInventoryStore = create(
     }
   )
 );
+
