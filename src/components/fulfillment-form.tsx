@@ -24,7 +24,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import type { Item, StaffMember, Grade, Requisition } from '@/lib/types';
+import type { Item, StaffMember, Grade, Requisition, FulfillmentItem as FulfillmentItemType } from '@/lib/types';
 import type { FulfillmentFormValues } from '@/lib/schemas';
 import { useInventoryStore, useFulfillmentStore } from '@/lib/store';
 // import { Badge } from '@/components/ui/badge'; // Not used in this component directly
@@ -69,12 +69,16 @@ export function FulfillmentForm({
         const stockItem = getItemById(reqItem.itemId || '') || inventoryItems.find(inv => inv.name === reqItem.itemName && !reqItem.itemId);
         const availableStock = stockItem ? stockItem.quantity : 0;
         
-        const alreadyIssuedForThisItem = existingFulfillmentsForReq
-            .filter(f => {
-                if (reqItem.itemId) return f.itemId === reqItem.itemId;
-                return f.itemName === reqItem.itemName; // Match by name if req item was "new"
+        const alreadyIssuedForThisItem = existingFulfillmentsForReq // This is Fulfillment[]
+            .flatMap(ful => ful.items) // This gives FulfillmentItemType[]
+            .filter(fi => { // fi is FulfillmentItemType
+                if (reqItem.itemId) { // reqItem is RequisitionItem from the linkedRequisition
+                    return fi.itemId === reqItem.itemId;
+                }
+                // Otherwise, if the requisition item was a new item (no ID), match by name
+                return fi.itemName === reqItem.itemName;
             })
-            .reduce((sum, f) => sum + f.quantityIssued, 0);
+            .reduce((sum, fi) => sum + fi.quantityIssued, 0);
         
         const remainingRequested = Math.max(0, reqItem.quantityRequested - alreadyIssuedForThisItem);
         let quantityToIssueDefault = 0;
@@ -342,3 +346,4 @@ export function FulfillmentForm({
     </div>
   );
 }
+
