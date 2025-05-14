@@ -1,4 +1,5 @@
 
+
 import { z } from "zod";
 import { useInventoryStore, useSettingsStore } from "./store"; 
 
@@ -183,3 +184,29 @@ export const requisitionImportRowSchema = z.object({
   }).transform(val => val ? new Date(val).toISOString() : new Date().toISOString()),
 });
 export type RequisitionImportRowValues = z.infer<typeof requisitionImportRowSchema>;
+
+
+// Schema for a full Fulfillment object, typically used for JSON import/export
+export const fullFulfillmentItemSchema = z.object({
+  itemId: z.string(),
+  itemName: z.string(),
+  quantityIssued: z.number().int().positive(),
+});
+
+export const fullFulfillmentSchema = z.object({
+  id: z.string(),
+  items: z.array(fullFulfillmentItemSchema).min(1),
+  issuedTo: z.object({
+    id: z.string(),
+    name: z.string(),
+    type: z.enum(["Staff", "Grade"]),
+  }),
+  dateIssued: z.string().datetime().or(z.date()), // Allow string or Date object
+  issuedBy: z.string(),
+  type: z.enum(["Requisition", "Impromptu"]),
+  requisitionId: z.string().optional(),
+  notes: z.string().optional(),
+  lastUpdated: z.string().datetime().or(z.date()), // Allow string or Date object
+  userId: z.string().optional(),
+});
+export type FullFulfillmentValues = z.infer<typeof fullFulfillmentSchema>;

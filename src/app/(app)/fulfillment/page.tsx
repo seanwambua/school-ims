@@ -3,14 +3,13 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Lock, Unlock, Settings2, FilePenLine, Save } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Lock, Unlock, Settings2, FilePenLine, Save, AlertCircle, HelpCircle } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
-    DropdownMenuTrigger,
     DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -53,7 +52,7 @@ import { useToast } from '@/hooks/use-toast';
 // import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { fulfillmentFormSchema, type FulfillmentFormValues, requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
+import { fulfillmentFormSchema, type FulfillmentFormValues, requisitionFormSchema, type RequisitionFormValues, fullFulfillmentSchema } from '@/lib/schemas';
 import { FulfillmentForm, baseDefaultFulfillmentFormValues } from '@/components/fulfillment-form'; 
 import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form';
 import Link from 'next/link';
@@ -61,7 +60,8 @@ import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog'
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 import { motion as fm } from "framer-motion"; 
-import { exportDataToCSV, downloadTextFile, mockEncrypt, mockDecrypt, safeFormatDate } from '@/lib/utils'; 
+import { exportDataToCSV, downloadTextFile, mockEncrypt, mockDecrypt, safeFormatDate, cn } from '@/lib/utils'; 
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 
 const FULFILLMENTS_PER_PAGE = 10;
@@ -78,6 +78,17 @@ const pageVariants = {
     },
   },
 };
+
+type ParsedFulfillmentItemForPreview = Partial<Fulfillment> & {
+    _originalRow?: any;
+    _importErrors?: string[];
+    _rowIndex?: number;
+    _resolvedItemName?: string; // To display item name if resolved
+    _resolvedRecipientName?: string; // To display recipient name
+    _resolvedRequisitionNumber?: string; // To display req number
+    _insufficientStock?: boolean; // For stock checking if needed
+};
+
 
 export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId, setFulfillments: setFulfillmentsInStore } = useFulfillmentStore();
@@ -127,6 +138,9 @@ export default function FulfillmentPage() {
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
 
     const encryptedFulfillmentInputRef = React.useRef<HTMLInputElement>(null);
+    const [isPreviewEncryptedJsonDialogOpen, setIsPreviewEncryptedJsonDialogOpen] = React.useState(false);
+    const [previewEncryptedJsonData, setPreviewEncryptedJsonData] = React.useState<ParsedFulfillmentItemForPreview[]>([]);
+    const [isEncryptedImportLoading, setIsEncryptedImportLoading] = React.useState(false);
 
 
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
@@ -478,39 +492,131 @@ export default function FulfillmentPage() {
         }
         if (!file.name.endsWith('.json.enc')) {
             toast({ title: "Invalid File Type", description: "Please upload a .json.enc file for encrypted fulfillments.", variant: "destructive" });
-            event.target.value = ''; 
+            if (event.target) event.target.value = ''; 
             return;
         }
-
+        setIsEncryptedImportLoading(true);
         const reader = new FileReader();
         reader.onload = async (e) => {
             try {
                 const encryptedContent = e.target?.result as string;
-                if (!encryptedContent) {
-                    throw new Error("Could not read encrypted file content.");
-                }
-
+                if (!encryptedContent) throw new Error("Could not read encrypted file content.");
+                
                 const decryptedJson = mockDecrypt(encryptedContent);
-                const importedFulfillments = JSON.parse(decryptedJson) as Fulfillment[];
+                const importedRawFulfillments = JSON.parse(decryptedJson) as any[];
 
-                if (!Array.isArray(importedFulfillments) || !importedFulfillments.every(f => typeof f.id === 'string' && Array.isArray(f.items))) {
-                    throw new Error("Decrypted data is not in the expected format (array of fulfillments).");
+                if (!Array.isArray(importedRawFulfillments)) {
+                    throw new Error("Decrypted data is not in the expected array format.");
                 }
                 
-                // Basic validation for key fields could be added here if needed.
-                // For now, we trust the structure.
+                const dataForPreview: ParsedFulfillmentItemForPreview[] = importedRawFulfillments.map((rawFulfill, index) => {
+                    const validationResult = fullFulfillmentSchema.safeParse(rawFulfill);
+                    let importErrors: string[] = [];
+                    let validatedFulfillment: Partial<Fulfillment> = {};
 
-                setFulfillmentsInStore(importedFulfillments); 
-                toast({ title: "Encrypted Fulfillments Imported", description: `${importedFulfillments.length} fulfillment records have been imported and replaced existing data.` });
+                    if (!validationResult.success) {
+                        validationResult.error.errors.forEach(err => importErrors.push(`${err.path.join('.') || 'Fulfillment'}: ${err.message}`));
+                        // Try to use raw data for preview even if validation fails for some fields
+                        validatedFulfillment = rawFulfill; 
+                    } else {
+                        validatedFulfillment = validationResult.data;
+                    }
+                    
+                    // Attempt to resolve names for preview
+                    let resolvedItemName = 'N/A';
+                    if (validatedFulfillment.items && validatedFulfillment.items.length > 0) {
+                         const firstItem = validatedFulfillment.items[0];
+                         const invItem = getItemById(firstItem.itemId);
+                         resolvedItemName = invItem?.name || firstItem.itemName || 'Unknown Item';
+                    }
+
+                    let resolvedRecipientName = 'N/A';
+                     if (validatedFulfillment.issuedTo) {
+                        const recipient = validatedFulfillment.issuedTo.type === 'Staff'
+                            ? staffMembers.find(s => s.id === validatedFulfillment.issuedTo?.id)
+                            : grades.find(g => g.id === validatedFulfillment.issuedTo?.id);
+                        resolvedRecipientName = recipient?.name || validatedFulfillment.issuedTo.name || 'Unknown Recipient';
+                    }
+
+                    let resolvedRequisitionNumber = 'N/A';
+                    if (validatedFulfillment.requisitionId) {
+                        const req = getRequisitionById(validatedFulfillment.requisitionId);
+                        resolvedRequisitionNumber = req?.requisitionNumber || validatedFulfillment.requisitionId;
+                    }
+
+
+                    return {
+                        ...validatedFulfillment,
+                        _originalRow: rawFulfill,
+                        _importErrors: importErrors,
+                        _rowIndex: index,
+                        _resolvedItemName: resolvedItemName,
+                        _resolvedRecipientName: resolvedRecipientName,
+                        _resolvedRequisitionNumber: resolvedRequisitionNumber,
+                    };
+                });
+                setPreviewEncryptedJsonData(dataForPreview);
+                setIsPreviewEncryptedJsonDialogOpen(true);
 
             } catch (error: any) {
                 console.error("Error importing encrypted fulfillments:", error);
                 toast({ title: "Import Error", description: `Failed to import encrypted fulfillments: ${error.message || "Unknown error"}`, variant: "destructive" });
             } finally {
-                if (event.target) event.target.value = ''; // Reset file input
+                setIsEncryptedImportLoading(false);
+                if (event.target) event.target.value = ''; 
             }
         };
         reader.readAsText(file);
+    };
+
+    const handleConfirmEncryptedJsonImport = () => {
+        if (previewEncryptedJsonData.length === 0) {
+            toast({ title: "No Data to Import", variant: "destructive" });
+            return;
+        }
+        setIsEncryptedImportLoading(true);
+        const validFulfillmentsToImport: Fulfillment[] = [];
+        let errorCount = 0;
+
+        previewEncryptedJsonData.forEach(previewItem => {
+            if (previewItem._importErrors && previewItem._importErrors.length > 0) {
+                errorCount++;
+                return;
+            }
+            // Re-validate with fullFulfillmentSchema to be absolutely sure
+            const finalValidation = fullFulfillmentSchema.safeParse(previewItem);
+            if (finalValidation.success) {
+                const fulfillment = finalValidation.data;
+                 // Ensure dates are Date objects
+                 const robustFulfillment: Fulfillment = {
+                    ...fulfillment,
+                    dateIssued: new Date(fulfillment.dateIssued),
+                    lastUpdated: fulfillment.lastUpdated ? new Date(fulfillment.lastUpdated) : new Date(),
+                 };
+                validFulfillmentsToImport.push(robustFulfillment);
+            } else {
+                errorCount++;
+                // Optionally, update previewItem._importErrors again here if needed
+            }
+        });
+
+        if (validFulfillmentsToImport.length > 0) {
+            // Here you decide if you append or replace. Current store `setFulfillments` replaces.
+            // To append, you would get current fulfillments and concat.
+            // For an "import/restore" scenario, replacing might be intended.
+            // For merging, you'd need more complex logic (e.g., checking IDs).
+            // Assuming replace for now as per original setFulfillmentsInStore
+            setFulfillmentsInStore(validFulfillmentsToImport); 
+            toast({ title: "Encrypted Fulfillments Imported", description: `${validFulfillmentsToImport.length} fulfillment record(s) imported successfully.` });
+        }
+        
+        if (errorCount > 0) {
+            toast({ title: "Import Errors", description: `${errorCount} record(s) had errors during final validation and were not imported.`, variant: "destructive" });
+        }
+
+        setIsEncryptedImportLoading(false);
+        setIsPreviewEncryptedJsonDialogOpen(false);
+        setPreviewEncryptedJsonData([]);
     };
     
 
@@ -950,7 +1056,7 @@ export default function FulfillmentPage() {
                                 <h4 className="font-semibold text-md mt-2">Items Fulfilled:</h4>
                                 {viewingFulfillment.items.length > 0 ? (
                                     <ul className="list-disc list-inside space-y-1 pl-4">
-                                        {viewingFulfillment.items.map((item, idx) => ( // Added idx for key
+                                        {viewingFulfillment.items.map((item, idx) => ( 
                                             <li key={item.itemId || `view-fulfill-item-${idx}`}>{item.itemName} - Quantity: {item.quantityIssued}</li>
                                         ))}
                                     </ul>
@@ -1074,6 +1180,78 @@ export default function FulfillmentPage() {
                     isOpen={isFulfillmentImportDialogOpen}
                     onClose={closeFulfillmentImportDialog}
                 />
+
+                <Dialog open={isPreviewEncryptedJsonDialogOpen} onOpenChange={setIsPreviewEncryptedJsonDialogOpen}>
+                    <DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col">
+                        <DialogHeader>
+                            <DialogTitle>Preview Encrypted Fulfillment Import</DialogTitle>
+                            <DialogDescription>
+                                Review the decrypted fulfillment data. Rows with errors will be skipped.
+                            </DialogDescription>
+                        </DialogHeader>
+                        {isEncryptedImportLoading && <div className="flex justify-center items-center py-10 flex-grow"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing...</p></div>}
+                        {!isEncryptedImportLoading && previewEncryptedJsonData.length > 0 && (
+                            <ScrollArea className="flex-grow border rounded-md my-4">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Item</TableHead>
+                                            <TableHead className="text-center">Qty Issued</TableHead>
+                                            <TableHead>Issued To</TableHead>
+                                            <TableHead>Type</TableHead>
+                                            <TableHead>Req. No.</TableHead>
+                                            <TableHead>Date</TableHead>
+                                            <TableHead>Status</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {previewEncryptedJsonData.map((item, index) => (
+                                            <TableRow key={item.id || `preview-enc-${index}`} className={cn(item._importErrors && item._importErrors.length > 0 && 'bg-destructive/10')}>
+                                                <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedItemName || item.items?.[0]?.itemName || 'N/A'}</TableCell>
+                                                <TableCell className="text-center text-xs">{item.items?.[0]?.quantityIssued || 'N/A'}</TableCell>
+                                                <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedRecipientName || item.issuedTo?.name || 'N/A'} ({item.issuedTo?.type || 'N/A'})</TableCell>
+                                                <TableCell className="text-xs">{item.type || 'N/A'}</TableCell>
+                                                <TableCell className="text-xs">{item._resolvedRequisitionNumber || 'N/A'}</TableCell>
+                                                <TableCell className="text-xs">{item.dateIssued ? new Date(item.dateIssued).toLocaleDateString() : 'N/A'}</TableCell>
+                                                <TableCell>
+                                                    {item._importErrors && item._importErrors.length > 0 ? (
+                                                        <Badge variant="destructive" className="text-xs"><AlertCircle className="inline h-3 w-3 mr-1"/>Error</Badge>
+                                                    ) : (
+                                                        <Badge variant="default" className="text-xs bg-green-600 hover:bg-green-700 text-white"><CheckCircle className="inline h-3 w-3 mr-1"/>Ready</Badge>
+                                                    )}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </ScrollArea>
+                        )}
+                         {!isEncryptedImportLoading && previewEncryptedJsonData.some(item => item._importErrors && item._importErrors.length > 0) && (
+                            <ScrollArea className="mt-2 p-2 border rounded-md max-h-24 bg-muted/30 dark:bg-muted/10">
+                                <p className="text-sm font-semibold text-destructive mb-1">Error Details:</p>
+                                {previewEncryptedJsonData.filter(item => item._importErrors && item._importErrors.length > 0).slice(0, 5).map((item) => (
+                                    <div key={`err-enc-${item.id || item._rowIndex}`} className="text-xs mb-0.5 text-destructive">
+                                        <span className="font-medium">Row { (item._rowIndex ?? 0) + 1 }</span> ({item.items?.[0]?.itemName || 'Unknown Item'}): {item._importErrors?.join(', ')}
+                                    </div>
+                                ))}
+                                {previewEncryptedJsonData.filter(item => item._importErrors && item._importErrors.length > 0).length > 5 && (
+                                    <p className="text-xs text-muted-foreground mt-1">...and more errors not shown.</p>
+                                )}
+                            </ScrollArea>
+                        )}
+                        {!isEncryptedImportLoading && previewEncryptedJsonData.length === 0 && (
+                            <p className="py-10 text-center text-muted-foreground">No valid data to preview from the encrypted file.</p>
+                        )}
+                        <DialogFooter className="pt-4">
+                            <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                            <Button onClick={handleConfirmEncryptedJsonImport} disabled={isEncryptedImportLoading || previewEncryptedJsonData.length === 0 || previewEncryptedJsonData.every(item => item._importErrors && item._importErrors.length > 0)}>
+                                {isEncryptedImportLoading ? 'Importing...' : `Confirm Import (${previewEncryptedJsonData.filter(item => !item._importErrors || item._importErrors.length === 0).length} valid)`}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+
             </fm.div>
         </RHFFormProvider>
     );
@@ -1083,6 +1261,7 @@ export default function FulfillmentPage() {
 
 
       
+
 
 
 
