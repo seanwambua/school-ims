@@ -411,6 +411,9 @@ export default function FulfillmentPage() {
                         <Button onClick={openFulfillmentImportDialog} variant="outline" className="w-full sm:w-auto">
                             <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
                         </Button>
+                        <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto">
+                            <FileDown className="mr-2 h-4 w-4" /> Export Fulfillments
+                        </Button>
                         <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
                     </div>
                 </div>
@@ -569,7 +572,6 @@ export default function FulfillmentPage() {
                         <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="Filter by type" /></SelectTrigger>
                         <SelectContent> <SelectItem value="all">All Types</SelectItem> <SelectItem value="Requisition">Requisition</SelectItem> <SelectItem value="Impromptu">Impromptu</SelectItem> </SelectContent>
                     </Select>
-                    <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto"> <FileDown className="mr-2 h-4 w-4" /> Export Log </Button>
                     {selectedFulfillmentIds.length > 0 && ( <Button variant="destructive" onClick={() => setIsBatchDeleteFulfillmentDialogOpen(true)} className="w-full sm:w-auto"> <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedFulfillmentIds.length}) </Button> )}
                 </div>
 
@@ -735,7 +737,7 @@ export default function FulfillmentPage() {
                         <AlertDialogContent>
                             <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete requisition "{requisitionAboutToBeDeleted.requisitionNumber}".</AlertDialogDescription></AlertDialogHeader>
                             <AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeleteRequisitionAlertDialogOpen(false); setRequisitionToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
-                        </AlertDialog>
+                </AlertDialog>
                 )}
 
                 <FulfillmentImportDialog

@@ -21,7 +21,7 @@ import * as Papa from 'papaparse';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { logAuditEvent } from '@/lib/audit-logger';
+// import { logAuditEvent } from '@/lib/audit-logger'; // Audit logging disabled
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertCircle, CheckCircle, HelpCircle, AlertTriangle } from 'lucide-react';
@@ -161,7 +161,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         setIsMappingStep(true);
       } catch (error) {
         toast({ title: "Error Parsing File", description: (error as Error).message, variant: "destructive" });
-        logAuditEvent('IMPORT_ITEMS_FAILURE', `Error parsing fulfillment CSV ${selectedFile.name}: ${(error as Error).message}`, 'failure');
+        // logAuditEvent('IMPORT_ITEMS_FAILURE', `Error parsing fulfillment CSV ${selectedFile.name}: ${(error as Error).message}`, 'failure'); // Audit logging disabled
       } finally {
         setIsLoading(false);
       }
@@ -264,7 +264,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     if (previewData.length === 0) { toast({ title: "No Data to Import", variant: "destructive" }); return; }
     setIsLoading(true);
     let successCount = 0, errorCount = 0;
-    const fulfillmentsToAdd: Omit<Fulfillment, 'id' | 'dateIssued'> & { dateIssuedValue?: Date }[] = [];
+    const fulfillmentsToAdd: Omit<Fulfillment, 'id' | 'dateIssued' | 'lastUpdated'> & { dateIssuedValue?: Date }[] = [];
     const inventoryUpdates: {itemId: string, newQuantity: number}[] = [];
 
     previewData.forEach(itemData => {
@@ -278,9 +278,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         if(!recipient) { errorCount++; return; }
 
         fulfillmentsToAdd.push({
-            itemId: itemData._resolvedItemId,
-            itemName: inventoryItem.name,
-            quantityIssued: itemData.quantityIssued,
+            items: [{ itemId: itemData._resolvedItemId, itemName: inventoryItem.name, quantityIssued: itemData.quantityIssued }], // Ensure items is an array
             issuedTo: { id: recipient.id, name: recipient.name, type: itemData.recipientType as 'Staff' | 'Grade' },
             issuedBy: "Imported Data",
             type: itemData._resolvedRequisitionId ? 'Requisition' : 'Impromptu',
@@ -296,7 +294,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     fulfillmentsToAdd.forEach(f => {
         const {dateIssuedValue, ...restOfFulfillment} = f;
         const newFulfillment = addFulfillment(restOfFulfillment, dateIssuedValue); // Pass date
-        logAuditEvent('CREATE_FULFILLMENT', `Imported fulfillment for item ${f.itemName}. ID: ${newFulfillment.id}`, 'success');
+        // logAuditEvent('CREATE_FULFILLMENT', `Imported fulfillment for item ${f.itemName}. ID: ${newFulfillment.id}`, 'success'); // Audit logging disabled
     });
     inventoryUpdates.forEach(upd => updateInventoryItem(upd.itemId, { quantity: upd.newQuantity }));
 
@@ -440,4 +438,5 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     </Dialog>
   );
 }
+
 
