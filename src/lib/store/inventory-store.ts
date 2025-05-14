@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
-import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
+import { generateId } from '@/lib/utils';
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
@@ -12,6 +12,8 @@ interface InventoryState {
   locations: StorageLocation[];
   isLoading: boolean;
   error: string | null;
+  lastUpdated: Date;
+
 
   fetchItems: () => Promise<void>;
   addItem: (itemData: ItemFormValues) => Item; 
@@ -43,10 +45,14 @@ export const useInventoryStore = create(
       locations: initialMockLocations, 
       isLoading: false,
       error: null,
+      lastUpdated: new Date(0),
+
 
       fetchItems: async () => {
         set({ isLoading: true, error: null });
-        set({ isLoading: false, items: get().items.sort((a, b) => a.name.localeCompare(b.name)) }); 
+        // Simulate API call
+        // For now, just use existing items and sort
+        set({ isLoading: false, items: get().items.sort((a, b) => a.name.localeCompare(b.name)), lastUpdated: new Date() }); 
       },
 
       addItem: (itemData) => {
@@ -58,6 +64,7 @@ export const useInventoryStore = create(
         set((state) => ({
           items: [newItem, ...state.items].sort((a,b) => a.name.localeCompare(b.name)),
           error: null,
+          lastUpdated: new Date()
         }));
         return newItem;
       },
@@ -68,13 +75,13 @@ export const useInventoryStore = create(
           const itemExists = state.items.some(item => item.id === itemId);
           if (!itemExists) {
             console.error(`Item with ID ${itemId} not found for update.`);
-            return { error: `Item with ID ${itemId} not found.` };
+            return { error: `Item with ID ${itemId} not found.`, lastUpdated: new Date() };
           }
           const updatedItems = state.items.map(item => 
             item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item
           ).sort((a,b) => a.name.localeCompare(b.name));
           success = true;
-          return { items: updatedItems, error: null };
+          return { items: updatedItems, error: null, lastUpdated: new Date() };
         });
         return success;
       },
@@ -87,7 +94,7 @@ export const useInventoryStore = create(
             }
             return item;
           }).sort((a,b) => a.name.localeCompare(b.name));
-          return { items: updatedItems, error: null };
+          return { items: updatedItems, error: null, lastUpdated: new Date() };
         });
         return true; 
       },
@@ -99,7 +106,7 @@ export const useInventoryStore = create(
           const updatedItems = state.items.filter(item => item.id !== itemId);
           success = updatedItems.length < initialLength;
           if (!success) console.warn(`Item with ID ${itemId} not found for deletion.`);
-          return { items: updatedItems, error: success ? null : `Item with ID ${itemId} not found.` };
+          return { items: updatedItems, error: success ? null : `Item with ID ${itemId} not found.`, lastUpdated: new Date() };
         });
         return success;
       },
@@ -108,6 +115,7 @@ export const useInventoryStore = create(
         set(state => ({
           items: state.items.filter(item => !itemIds.includes(item.id)),
           error: null,
+          lastUpdated: new Date()
         }));
         return true; 
       },
@@ -115,14 +123,14 @@ export const useInventoryStore = create(
       addLocation: (locationData) => {
         const trimmedName = locationData.name.trim();
         if (!trimmedName) {
-          set({error: "Location name cannot be empty."});
+          set({error: "Location name cannot be empty.", lastUpdated: new Date()});
           return null;
         }
         const existingLocation = get().locations.find(
           (loc) => loc.name.toLowerCase() === trimmedName.toLowerCase()
         );
         if (existingLocation) {
-          set({error: `Location with name "${trimmedName}" already exists.`});
+          set({error: `Location with name "${trimmedName}" already exists.`, lastUpdated: new Date()});
           return null;
         }
         const newLocation: StorageLocation = {
@@ -131,7 +139,7 @@ export const useInventoryStore = create(
           id: generateId('loc'),
           lastUpdated: new Date(),
         };
-        set((state) => ({ locations: [...state.locations, newLocation].sort((a, b) => a.name.localeCompare(b.name)), error: null }));
+        set((state) => ({ locations: [...state.locations, newLocation].sort((a, b) => a.name.localeCompare(b.name)), error: null, lastUpdated: new Date() }));
         return newLocation;
       },
       updateLocation: (locationId, locationData) => {
@@ -139,19 +147,22 @@ export const useInventoryStore = create(
           locations: state.locations.map((loc) =>
             loc.id === locationId ? { ...loc, ...locationData, lastUpdated: new Date() } : loc
           ).sort((a, b) => a.name.localeCompare(b.name)),
-          error: null
+          error: null,
+          lastUpdated: new Date()
         }));
       },
       deleteLocation: (locationId) => {
         set((state) => ({
           locations: state.locations.filter((loc) => loc.id !== locationId),
-          error: null
+          error: null,
+          lastUpdated: new Date()
         }));
       },
       deleteMultipleLocations: (locationIds) => {
         set((state) => ({
           locations: state.locations.filter((loc) => !locationIds.includes(loc.id)),
-          error: null
+          error: null,
+          lastUpdated: new Date()
         }));
       },
 
@@ -159,57 +170,47 @@ export const useInventoryStore = create(
       getLocationById: (locationId: string) => get().locations.find(loc => loc.id === locationId),
       getLowStockItems: () => get().items.filter(item => item.quantity <= (item.reorderPoint || 0)),
       
-      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: new Date(i.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false }),
-      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: new Date(l.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false }),
+      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: new Date(i.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: new Date(l.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
     }),
     {
       name: 'inventory-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        const itemsToSerialize = Array.isArray(data.state.items) ? data.state.items : [];
-        const locationsToSerialize = Array.isArray(data.state.locations) ? data.state.locations : [];
-
-        const stringifiedData = JSON.stringify({
-          ...data,
-          state: {
-            ...data.state,
-            items: itemsToSerialize.map(item => ({
-              ...item,
-              lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : item.lastUpdated,
-            })),
-            locations: locationsToSerialize.map(loc => ({
-              ...loc,
-              lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : loc.lastUpdated,
-            })),
-          },
-        });
-        return mockEncrypt(stringifiedData);
+        const { items, locations, lastUpdated, ...restOfState } = data.state;
+        const serializedState = {
+          ...restOfState,
+          items: items.map(item => ({
+            ...item,
+            lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : String(item.lastUpdated),
+          })),
+          locations: locations.map(loc => ({
+            ...loc,
+            lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : String(loc.lastUpdated),
+          })),
+          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
+        };
+        return JSON.stringify({ ...data, state: serializedState });
       },
-      deserialize: (encryptedStr) => {
-        let strToParse = encryptedStr;
-        try {
-          strToParse = mockDecrypt(encryptedStr);
-        } catch (e) {
-          console.warn("Decryption failed for inventory-storage, attempting to parse as unencrypted:", e);
-        }
-        const data = JSON.parse(strToParse);
+      deserialize: (str) => {
+        const data = JSON.parse(str);
         const state = data.state || {};
         return {
           ...data,
           state: {
             ...state,
-            items: Array.isArray(state.items) ? state.items.map((item: Item & { lastUpdated: string | Date }) => ({
+            items: Array.isArray(state.items) ? state.items.map((item: any) => ({
               ...item,
               lastUpdated: new Date(item.lastUpdated),
             })) : initialMockItems,
-            locations: Array.isArray(state.locations) ? state.locations.map((loc: StorageLocation & { lastUpdated: string | Date }) => ({
+            locations: Array.isArray(state.locations) ? state.locations.map((loc: any) => ({
               ...loc,
               lastUpdated: new Date(loc.lastUpdated),
             })) : initialMockLocations,
+            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },
         };
       },
     }
   )
 );
-

@@ -2,13 +2,13 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
-import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils'; 
+import { generateId } from '@/lib/utils'; 
 
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
 
-
 interface PurchaseOrderState {
   purchaseOrders: PurchaseOrder[];
+  lastUpdated: Date;
   addPurchaseOrder: (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'dateGenerated' | 'status' | 'lastUpdated'>) => PurchaseOrder; 
   updatePurchaseOrder: (updatedPO: Omit<PurchaseOrder, 'totalAmount' | 'lastUpdated'>) => void; 
   updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus, adminId?: string) => void;
@@ -17,7 +17,6 @@ interface PurchaseOrderState {
   deleteMultiplePurchaseOrders: (poIds: string[]) => void; 
   getPurchaseOrderById: (poId: string) => PurchaseOrder | undefined;
   getPendingPurchaseOrdersCount: () => number;
-  // For sync
   setPurchaseOrders: (purchaseOrders: PurchaseOrder[]) => void;
 }
 
@@ -25,6 +24,7 @@ export const usePurchaseOrderStore = create(
   persist<PurchaseOrderState>(
     (set, get) => ({
       purchaseOrders: initialMockPurchaseOrders,
+      lastUpdated: new Date(0),
 
       addPurchaseOrder: (poData) => {
         const newPurchaseOrder: PurchaseOrder = {
@@ -33,9 +33,12 @@ export const usePurchaseOrderStore = create(
           poNumber: `PO-${generateId('').split('-')[1]}`, 
           dateGenerated: new Date(),
           status: 'Draft',
-          lastUpdated: new Date(), // Set lastUpdated on creation
+          lastUpdated: new Date(),
         };
-        set((state) => ({ purchaseOrders: [newPurchaseOrder, ...state.purchaseOrders].sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) }));
+        set((state) => ({ 
+            purchaseOrders: [newPurchaseOrder, ...state.purchaseOrders].sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+            lastUpdated: new Date()
+        }));
         return newPurchaseOrder;
       },
 
@@ -47,13 +50,14 @@ export const usePurchaseOrderStore = create(
             ...poToUpdate, 
             ...updatedPOData, 
             dateGenerated: new Date(updatedPOData.dateGenerated), 
-            lastUpdated: new Date(), // Update lastUpdated
+            lastUpdated: new Date(),
         };
 
         set((state) => ({
           purchaseOrders: state.purchaseOrders.map((po) =>
             po.id === updatedPO.id ? updatedPO : po
           ).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          lastUpdated: new Date()
         }));
       },
 
@@ -61,7 +65,7 @@ export const usePurchaseOrderStore = create(
         set((state) => ({
           purchaseOrders: state.purchaseOrders.map((po) => {
             if (po.id === poId) {
-              const updatedPo = { ...po, status, lastUpdated: new Date() }; // Update lastUpdated
+              const updatedPo = { ...po, status, lastUpdated: new Date() };
               if (status === 'Approved' && !po.dateApproved) {
                 updatedPo.dateApproved = new Date();
                 if (adminId) updatedPo.approvedBy = adminId;
@@ -86,6 +90,7 @@ export const usePurchaseOrderStore = create(
             }
             return po;
           }).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          lastUpdated: new Date()
         }));
       },
       
@@ -105,7 +110,7 @@ export const usePurchaseOrderStore = create(
             if (poIds.includes(po.id)) {
               const allowedTargetStatuses = validTransitions[po.status] || [];
               if (allowedTargetStatuses.includes(targetStatus)) {
-                const updatedPo = { ...po, status: targetStatus, lastUpdated: new Date() }; // Update lastUpdated
+                const updatedPo = { ...po, status: targetStatus, lastUpdated: new Date() };
                  if (targetStatus === 'Approved' && !po.dateApproved) {
                     updatedPo.dateApproved = new Date();
                     if (adminId) updatedPo.approvedBy = adminId;
@@ -129,7 +134,10 @@ export const usePurchaseOrderStore = create(
             }
             return po;
           });
-          return { purchaseOrders: newPurchaseOrders.sort((a, b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) };
+          return { 
+              purchaseOrders: newPurchaseOrders.sort((a, b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+              lastUpdated: new Date()
+            };
         });
         return updatedCount;
       },
@@ -137,12 +145,14 @@ export const usePurchaseOrderStore = create(
       deletePurchaseOrder: (poId) => {
         set((state) => ({
           purchaseOrders: state.purchaseOrders.filter((po) => po.id !== poId),
+          lastUpdated: new Date()
         }));
       },
       
       deleteMultiplePurchaseOrders: (poIds: string[]) => {
         set((state) => ({
           purchaseOrders: state.purchaseOrders.filter((po) => !poIds.includes(po.id)),
+          lastUpdated: new Date()
         }));
       },
 
@@ -152,44 +162,47 @@ export const usePurchaseOrderStore = create(
       getPendingPurchaseOrdersCount: () => {
         return get().purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
       },
-      // For sync
-      setPurchaseOrders: (purchaseOrders) => set({ purchaseOrders: purchaseOrders.map(po => ({ ...po, dateGenerated: new Date(po.dateGenerated), lastUpdated: new Date(po.lastUpdated), dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined, dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined, dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined, dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined })).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) }),
+      setPurchaseOrders: (purchaseOrders) => set({ 
+          purchaseOrders: purchaseOrders.map(po => ({ 
+              ...po, 
+              dateGenerated: new Date(po.dateGenerated), 
+              lastUpdated: new Date(po.lastUpdated), 
+              dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined, 
+              dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined, 
+              dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined, 
+              dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined 
+          })).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          lastUpdated: new Date()
+      }),
     }),
     {
       name: 'po-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        const stringifiedData = JSON.stringify({
-          ...data,
-          state: {
-            ...data.state,
-            purchaseOrders: data.state.purchaseOrders.map(po => ({
-              ...po,
-              dateGenerated: po.dateGenerated instanceof Date ? po.dateGenerated.toISOString() : po.dateGenerated,
-              dateApproved: po.dateApproved instanceof Date ? po.dateApproved.toISOString() : po.dateApproved,
-              dateOrdered: po.dateOrdered instanceof Date ? po.dateOrdered.toISOString() : po.dateOrdered,
-              dateReceived: po.dateReceived instanceof Date ? po.dateReceived.toISOString() : po.dateReceived,
-              dateCancelled: po.dateCancelled instanceof Date ? po.dateCancelled.toISOString() : po.dateCancelled,
-              lastUpdated: po.lastUpdated instanceof Date ? po.lastUpdated.toISOString() : po.lastUpdated,
-            })),
-          },
-        });
-        return mockEncrypt(stringifiedData);
+        const { purchaseOrders, lastUpdated, ...restOfState } = data.state;
+        const serializedState = {
+          ...restOfState,
+          purchaseOrders: purchaseOrders.map(po => ({
+            ...po,
+            dateGenerated: po.dateGenerated instanceof Date ? po.dateGenerated.toISOString() : String(po.dateGenerated),
+            dateApproved: po.dateApproved instanceof Date ? po.dateApproved.toISOString() : po.dateApproved,
+            dateOrdered: po.dateOrdered instanceof Date ? po.dateOrdered.toISOString() : po.dateOrdered,
+            dateReceived: po.dateReceived instanceof Date ? po.dateReceived.toISOString() : po.dateReceived,
+            dateCancelled: po.dateCancelled instanceof Date ? po.dateCancelled.toISOString() : po.dateCancelled,
+            lastUpdated: po.lastUpdated instanceof Date ? po.lastUpdated.toISOString() : String(po.lastUpdated),
+          })),
+          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
+        };
+        return JSON.stringify({ ...data, state: serializedState });
       },
-      deserialize: (encryptedStr) => {
-        let strToParse = encryptedStr;
-        try {
-          strToParse = mockDecrypt(encryptedStr);
-        } catch (e) {
-          console.warn("Decryption failed for po-storage, attempting to parse as unencrypted:", e);
-        }
-        const data = JSON.parse(strToParse);
+      deserialize: (str) => {
+        const data = JSON.parse(str);
         const state = data.state || {};
         return {
           ...data,
           state: {
             ...state,
-            purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: PurchaseOrder & { dateGenerated: string | Date, dateApproved?: string | Date, dateOrdered?: string | Date, dateReceived?: string | Date, dateCancelled?: string | Date, lastUpdated: string | Date }) => ({
+            purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: any) => ({
               ...po,
               dateGenerated: new Date(po.dateGenerated),
               dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined,
@@ -198,6 +211,7 @@ export const usePurchaseOrderStore = create(
               dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined,
               lastUpdated: new Date(po.lastUpdated),
             })) : initialMockPurchaseOrders,
+            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },
         };
       },

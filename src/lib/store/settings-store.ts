@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
-import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
+import { generateId } from '@/lib/utils';
 import type { StaffFormValues, GradeFormValues } from '@/lib/schemas';
 
 const initialCategories: string[] = [];
@@ -45,8 +45,7 @@ interface SettingsState {
   updateSupplier: (oldSupplier: string, newSupplier: string) => { success: boolean, message?: string };
   deleteSupplier: (supplier: string) => void;
 
-  // For sync
-  setSettings: (settings: {categories: string[], units: string[], suppliers: string[], staffMembers: StaffMember[], grades: Grade[], lastUpdated: Date }) => void;
+  setSettings: (settings: {categories: string[], units: string[], suppliers: string[], staffMembers: StaffMember[], grades: Grade[], lastUpdated: Date | string }) => void;
 }
 
 const createNamedItemOperations = (
@@ -269,7 +268,7 @@ export const useSettingsStore = create(
           suppliers: settings.suppliers.sort(),
           staffMembers: settings.staffMembers.map(s => ({...s, lastUpdated: new Date(s.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)),
           grades: settings.grades.map(g => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)),
-          lastUpdated: settings.lastUpdated ? new Date(settings.lastUpdated) : new Date()
+          lastUpdated: new Date(settings.lastUpdated),
         }),
       };
     },
@@ -277,32 +276,24 @@ export const useSettingsStore = create(
       name: 'settings-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        const stringifiedData = JSON.stringify({
-          ...data,
-          state: {
-            ...data.state,
-            staffMembers: data.state.staffMembers.map(staff => ({
-              ...staff,
-              lastUpdated: staff.lastUpdated instanceof Date ? staff.lastUpdated.toISOString() : staff.lastUpdated,
-            })),
-            grades: data.state.grades.map(grade => ({
-              ...grade,
-              lastUpdated: grade.lastUpdated instanceof Date ? grade.lastUpdated.toISOString() : grade.lastUpdated,
-            })),
-            lastUpdated: data.state.lastUpdated instanceof Date ? data.state.lastUpdated.toISOString() : data.state.lastUpdated,
-          },
-        });
-        return mockEncrypt(stringifiedData);
+        const { staffMembers, grades, lastUpdated, ...restOfState } = data.state;
+        const serializedState = {
+          ...restOfState,
+          staffMembers: staffMembers.map(staff => ({
+            ...staff,
+            lastUpdated: staff.lastUpdated instanceof Date ? staff.lastUpdated.toISOString() : String(staff.lastUpdated),
+          })),
+          grades: grades.map(grade => ({
+            ...grade,
+            lastUpdated: grade.lastUpdated instanceof Date ? grade.lastUpdated.toISOString() : String(grade.lastUpdated),
+          })),
+          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
+        };
+        return JSON.stringify({ ...data, state: serializedState });
       },
-      deserialize: (encryptedStr) => {
-        let strToParse = encryptedStr;
-        try {
-          strToParse = mockDecrypt(encryptedStr);
-        } catch (e) {
-            console.warn("Decryption failed for settings-storage, attempting to parse as unencrypted:", e);
-        }
-        const data = JSON.parse(strToParse);
-        const state = data.state || {}; 
+      deserialize: (str) => {
+        const data = JSON.parse(str);
+        const state = data.state || {};
         return {
           ...data,
           state: {
@@ -310,8 +301,8 @@ export const useSettingsStore = create(
             categories: Array.isArray(state.categories) ? state.categories.filter((c: unknown): c is string => typeof c === 'string' && c.trim() !== "").sort() : initialCategories,
             units: Array.isArray(state.units) ? state.units.filter((u: unknown): u is string => typeof u === 'string' && u.trim() !== "").sort() : initialUnits,
             suppliers: Array.isArray(state.suppliers) ? state.suppliers.filter((s: unknown): s is string => typeof s === 'string' && s.trim() !== "").sort() : initialSuppliers,
-            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.filter((s: StaffMember) => s && typeof s.id === 'string' && s.id.trim() !== "" && typeof s.name === 'string' && s.name.trim() !== "").map((s: StaffMember & {lastUpdated: string | Date}) => ({...s, lastUpdated: new Date(s.lastUpdated) })).sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
-            grades: Array.isArray(state.grades) ? state.grades.filter((g: Grade) => g && typeof g.id === 'string' && g.id.trim() !== "" && typeof g.name === 'string' && g.name.trim() !== "").map((g: Grade & {lastUpdated: string | Date}) => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
+            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.map((s: any) => ({...s, lastUpdated: new Date(s.lastUpdated) })).sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
+            grades: Array.isArray(state.grades) ? state.grades.map((g: any) => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
             lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0), 
           },
         };

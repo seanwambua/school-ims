@@ -2,14 +2,14 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
-import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
+import { generateId } from '@/lib/utils';
 import { useInventoryStore } from './inventory-store'; 
 
 const initialMockRequisitions: Requisition[] = [];
 
-
 interface RequisitionState {
   requisitions: Requisition[];
+  lastUpdated: Date;
   addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status' | 'isAmended' | 'lastUpdated'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
   updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber' | 'isAmended' | 'lastUpdated'> & { id: string }) => void; 
@@ -17,7 +17,6 @@ interface RequisitionState {
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
   getRequisitionById: (requisitionId: string) => Requisition | undefined;
   getPendingRequisitionsCount: () => number;
-  // For sync
   setRequisitions: (requisitions: Requisition[]) => void;
 }
 
@@ -92,6 +91,7 @@ export const useRequisitionStore = create(
   persist<RequisitionState>(
     (set, get) => ({
       requisitions: initialMockRequisitions,
+      lastUpdated: new Date(0),
 
       addRequisition: (requisitionData) => {
         const consolidatedItems = consolidateRequisitionItems(requisitionData.items);
@@ -107,9 +107,9 @@ export const useRequisitionStore = create(
           status: 'Pending',
           items: consolidatedItems,
           isAmended: false,
-          lastUpdated: new Date(), // Set lastUpdated on creation
+          lastUpdated: new Date(), 
         };
-        set((state) => ({ requisitions: [newRequisition, ...state.requisitions].sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }));
+        set((state) => ({ requisitions: [newRequisition, ...state.requisitions].sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()), lastUpdated: new Date() }));
         return newRequisition;
       },
       
@@ -134,13 +134,14 @@ export const useRequisitionStore = create(
           approvedBy: undefined,
           dateIssued: undefined,   
           isAmended: reqToUpdate.isAmended || wasApproved, 
-          lastUpdated: new Date(), // Update lastUpdated
+          lastUpdated: new Date(), 
         };
 
         set((state) => ({
           requisitions: state.requisitions.map((req) =>
             req.id === updatedReq.id ? updatedReq : req 
           ).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
+          lastUpdated: new Date()
         }));
       },
 
@@ -148,7 +149,7 @@ export const useRequisitionStore = create(
         set((state) => ({
           requisitions: state.requisitions.map((req) => {
             if (req.id === requisitionId) {
-              const updatedReq = { ...req, status, lastUpdated: new Date() }; // Update lastUpdated
+              const updatedReq = { ...req, status, lastUpdated: new Date() }; 
               if (status === 'Approved' && !req.dateApproved) {
                 updatedReq.dateApproved = new Date();
                 if (adminId) updatedReq.approvedBy = adminId;
@@ -169,18 +170,21 @@ export const useRequisitionStore = create(
             }
             return req;
           }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
+          lastUpdated: new Date()
         }));
       },
 
       deleteRequisition: (requisitionId) => {
         set((state) => ({
           requisitions: state.requisitions.filter((req) => req.id !== requisitionId),
+          lastUpdated: new Date()
         }));
       },
 
       deleteMultipleRequisitions: (requisitionIds: string[]) => {
         set((state) => ({
           requisitions: state.requisitions.filter((req) => !requisitionIds.includes(req.id)),
+          lastUpdated: new Date()
         }));
       },
       
@@ -190,48 +194,50 @@ export const useRequisitionStore = create(
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
       },
-      // For sync
-      setRequisitions: (requisitions) => set({ requisitions: requisitions.map(r => ({...r, dateRequested: new Date(r.dateRequested), lastUpdated: new Date(r.lastUpdated), dateApproved: r.dateApproved ? new Date(r.dateApproved) : undefined, dateIssued: r.dateIssued ? new Date(r.dateIssued): undefined })).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }),
+      setRequisitions: (requisitions) => set({ 
+          requisitions: requisitions.map(r => ({
+              ...r, 
+              dateRequested: new Date(r.dateRequested), 
+              lastUpdated: new Date(r.lastUpdated), 
+              dateApproved: r.dateApproved ? new Date(r.dateApproved) : undefined, 
+              dateIssued: r.dateIssued ? new Date(r.dateIssued): undefined 
+          })).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
+          lastUpdated: new Date() 
+      }),
     }),
     {
       name: 'requisition-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        const stringifiedData = JSON.stringify({
-          ...data,
-          state: {
-            ...data.state,
-            requisitions: data.state.requisitions.map(req => ({
+        const { requisitions, lastUpdated, ...restOfState } = data.state;
+        const serializedState = {
+            ...restOfState,
+            requisitions: requisitions.map(req => ({
               ...req,
-              dateRequested: req.dateRequested instanceof Date ? req.dateRequested.toISOString() : req.dateRequested,
+              dateRequested: req.dateRequested instanceof Date ? req.dateRequested.toISOString() : String(req.dateRequested),
               dateApproved: req.dateApproved instanceof Date ? req.dateApproved.toISOString() : req.dateApproved,
               dateIssued: req.dateIssued instanceof Date ? req.dateIssued.toISOString() : req.dateIssued,
-              lastUpdated: req.lastUpdated instanceof Date ? req.lastUpdated.toISOString() : req.lastUpdated,
+              lastUpdated: req.lastUpdated instanceof Date ? req.lastUpdated.toISOString() : String(req.lastUpdated),
             })),
-          },
-        });
-        return mockEncrypt(stringifiedData);
+            lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
+        };
+        return JSON.stringify({ ...data, state: serializedState });
       },
-      deserialize: (encryptedStr) => {
-        let strToParse = encryptedStr;
-        try {
-          strToParse = mockDecrypt(encryptedStr);
-        } catch (e) {
-          console.warn("Decryption failed for requisition-storage, attempting to parse as unencrypted:", e);
-        }
-        const data = JSON.parse(strToParse);
+      deserialize: (str) => {
+        const data = JSON.parse(str);
         const state = data.state || {};
         return {
           ...data,
           state: {
             ...state,
-            requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: Requisition & { dateRequested: string | Date, dateApproved?: string | Date, dateIssued?: string | Date, lastUpdated: string | Date }) => ({
+            requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: any) => ({
               ...req,
               dateRequested: new Date(req.dateRequested),
               dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
               dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
               lastUpdated: new Date(req.lastUpdated),
             })) : initialMockRequisitions,
+            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },
         };
       },
