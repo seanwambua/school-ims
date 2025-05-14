@@ -35,9 +35,9 @@ export const siteConfig = {
         icon: ShoppingCart,
     },
     {
-      title: 'Teaching', // New "Teaching" page
-      href: '/teaching',
-      icon: Users, // Using Users icon, ensure it's imported
+      title: 'Staff', // Changed from "Teaching"
+      href: '/staff', // Changed href
+      icon: Users, 
     },
     {
       title: 'Reports',
@@ -47,7 +47,7 @@ export const siteConfig = {
   ] satisfies NavItem[],
   userNav: [ 
     { title: "Audit Log", href: "/audit-log", icon: History },
-    { title: "Settings", href: "/settings", icon: Settings },  // Changed icon to general Settings
+    { title: "Settings", href: "/settings", icon: Settings },
     { title: "Toggle Encryption", action: "encryption_toggle", icon: Shield }, 
     { title: "Logout", action: "logout", icon: LogOut }, 
   ],
@@ -66,3 +66,4 @@ export interface NavItem {
   subItems?: NavItem[];
   action?: 'logout' | 'sync' | 'encryption_toggle' | string; 
 }
+
