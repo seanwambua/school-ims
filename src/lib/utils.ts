@@ -39,12 +39,52 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
   }
 }
 
+// --- Mock Encryption/Decryption for LocalStorage ---
+// IMPORTANT DISCLAIMER:
+// The following functions provide a very basic "obfuscation" and are NOT
+// cryptographically secure. They are intended for demonstration purposes only
+// to illustrate where encryption/decryption logic would be placed if
+// client-side encryption of localStorage data were a strict requirement.
+//
+// !!! DO NOT USE THIS FOR SENSITIVE DATA IN PRODUCTION !!!
+//
+// True client-side encryption with keys managed solely on the client has
+// inherent security limitations. For robust data protection and GDPR compliance
+// involving sensitive personal data, prioritize server-side encryption,
+// secure key management, and appropriate access controls. Consult with
+// security professionals for production systems.
 
-// Removed calculatePurchaseOrderTotal as unitPrice is no longer part of PurchaseOrderItem
-// export function calculatePurchaseOrderTotal(items: { quantity: number; unitPrice?: number }[]): number {
-//   return items.reduce((sum, item) => {
-//     const price = item.unitPrice ?? 0;
-//     const quantity = item.quantity ?? 0;
-//     return sum + (price * quantity);
-//   }, 0);
-// }
+const MOCK_ENCRYPTION_KEY = "SchoolFlowDemoKey"; // Example key - NOT FOR PRODUCTION
+
+export function mockEncrypt(text: string): string {
+  if (typeof window === 'undefined' || !text) return text; // Don't run on server or for empty strings
+  try {
+    let result = '';
+    for (let i = 0; i < text.length; i++) {
+      result += String.fromCharCode(text.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
+    }
+    return btoa(encodeURIComponent(result)); // URI encode before btoa to handle special characters
+  } catch (e) {
+    console.error("Mock encryption failed:", e);
+    return text; // Fallback: return original text
+  }
+}
+
+export function mockDecrypt(cipherText: string): string {
+  if (typeof window === 'undefined' || !cipherText) return cipherText; // Don't run on server or for empty strings
+  try {
+    const decodedB64 = atob(cipherText);
+    const uriDecoded = decodeURIComponent(decodedB64);
+    let result = '';
+    for (let i = 0; i < uriDecoded.length; i++) {
+      result += String.fromCharCode(uriDecoded.charCodeAt(i) ^ MOCK_ENCRYPTION_KEY.charCodeAt(i % MOCK_ENCRYPTION_KEY.length));
+    }
+    return result;
+  } catch (e) {
+    console.error("Mock decryption failed. This could be due to attempting to decrypt unencrypted legacy data or a true error:", e);
+    // Attempt to return original text if it looks like it wasn't encrypted, or if there's an error
+    // This is a basic fallback for potential unencrypted legacy data.
+    // A more robust solution would involve versioning or migration.
+    return cipherText; 
+  }
+}

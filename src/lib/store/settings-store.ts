@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
-import { generateId } from '@/lib/utils';
+import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
 import type { StaffFormValues, GradeFormValues } from '@/lib/schemas';
 
 const initialCategories: string[] = [];
@@ -267,9 +267,9 @@ export const useSettingsStore = create(
           categories: settings.categories.sort(),
           units: settings.units.sort(),
           suppliers: settings.suppliers.sort(),
-          staffMembers: settings.staffMembers.sort((a,b) => a.name.localeCompare(b.name)),
-          grades: settings.grades.sort((a,b) => a.name.localeCompare(b.name)),
-          lastUpdated: settings.lastUpdated 
+          staffMembers: settings.staffMembers.map(s => ({...s, lastUpdated: new Date(s.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)),
+          grades: settings.grades.map(g => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)),
+          lastUpdated: settings.lastUpdated ? new Date(settings.lastUpdated) : new Date()
         }),
       };
     },
@@ -277,7 +277,7 @@ export const useSettingsStore = create(
       name: 'settings-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        return JSON.stringify({
+        const stringifiedData = JSON.stringify({
           ...data,
           state: {
             ...data.state,
@@ -292,9 +292,16 @@ export const useSettingsStore = create(
             lastUpdated: data.state.lastUpdated instanceof Date ? data.state.lastUpdated.toISOString() : data.state.lastUpdated,
           },
         });
+        return mockEncrypt(stringifiedData);
       },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
+      deserialize: (encryptedStr) => {
+        let strToParse = encryptedStr;
+        try {
+          strToParse = mockDecrypt(encryptedStr);
+        } catch (e) {
+            console.warn("Decryption failed for settings-storage, attempting to parse as unencrypted:", e);
+        }
+        const data = JSON.parse(strToParse);
         const state = data.state || {}; 
         return {
           ...data,

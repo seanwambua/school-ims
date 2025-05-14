@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
-import { generateId } from '@/lib/utils';
+import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
@@ -14,11 +14,11 @@ interface InventoryState {
   error: string | null;
 
   fetchItems: () => Promise<void>;
-  addItem: (itemData: ItemFormValues) => Promise<Item | null>;
-  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated' | 'userId'>>) => Promise<boolean>;
-  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => Promise<boolean>;
-  deleteItem: (itemId: string) => Promise<boolean>;
-  deleteMultipleItems: (itemIds: string[]) => Promise<boolean>;
+  addItem: (itemData: ItemFormValues) => Item; // No longer async, as it's local
+  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => boolean; // No longer async
+  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => boolean; // No longer async
+  deleteItem: (itemId: string) => boolean; // No longer async
+  deleteMultipleItems: (itemIds: string[]) => boolean; // No longer async
   
   addLocation: (locationData: LocationFormValues) => StorageLocation | null;
   updateLocation: (locationId: string, locationData: Partial<Omit<LocationFormValues, 'id'>>) => void;
@@ -54,43 +54,41 @@ export const useInventoryStore = create(
         set({ isLoading: false, items: get().items.sort((a, b) => a.name.localeCompare(b.name)) }); 
       },
 
-      addItem: async (itemData) => {
-        set({ isLoading: true });
+      addItem: (itemData) => {
+        // set({ isLoading: true }); // isLoading might not be relevant for purely local ops
         const newItem: Item = {
           ...itemData,
           id: generateId('item'),
           lastUpdated: new Date(),
-          // userId: clerkUserId, // Would be set if Clerk was integrated here
         };
         set((state) => ({
           items: [newItem, ...state.items].sort((a,b) => a.name.localeCompare(b.name)),
-          isLoading: false,
+          // isLoading: false,
           error: null,
         }));
         return newItem;
       },
 
-      updateItem: async (itemId, itemData) => {
-        set({ isLoading: true });
+      updateItem: (itemId, itemData) => {
+        // set({ isLoading: true });
         let success = false;
         set(state => {
           const itemExists = state.items.some(item => item.id === itemId);
           if (!itemExists) {
             console.error(`Item with ID ${itemId} not found for update.`);
-            return { isLoading: false, error: `Item with ID ${itemId} not found.` };
+            return { /* isLoading: false, */ error: `Item with ID ${itemId} not found.` };
           }
           const updatedItems = state.items.map(item => 
             item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item
           ).sort((a,b) => a.name.localeCompare(b.name));
           success = true;
-          return { items: updatedItems, isLoading: false, error: null };
+          return { items: updatedItems, /* isLoading: false, */ error: null };
         });
         return success;
       },
 
-      batchUpdateItems: async (itemIds, updates) => {
-        set({ isLoading: true });
-        let allSuccessful = true;
+      batchUpdateItems: (itemIds, updates) => {
+        // set({ isLoading: true });
         set(state => {
           const updatedItems = state.items.map(item => {
             if (itemIds.includes(item.id)) {
@@ -98,31 +96,29 @@ export const useInventoryStore = create(
             }
             return item;
           }).sort((a,b) => a.name.localeCompare(b.name));
-          return { items: updatedItems, isLoading: false, error: null };
+          return { items: updatedItems, /* isLoading: false, */ error: null };
         });
-        // Since this is local only, we assume success if items are found and updated.
-        // A more robust check might involve verifying each item ID exists.
-        return allSuccessful;
+        return true; // Assumed successful for local-only operation
       },
 
-      deleteItem: async (itemId) => {
-        set({isLoading: true });
+      deleteItem: (itemId) => {
+        // set({isLoading: true });
         let success = false;
         set(state => {
           const initialLength = state.items.length;
           const updatedItems = state.items.filter(item => item.id !== itemId);
           success = updatedItems.length < initialLength;
           if (!success) console.warn(`Item with ID ${itemId} not found for deletion.`);
-          return { items: updatedItems, isLoading: false, error: success ? null : `Item with ID ${itemId} not found.` };
+          return { items: updatedItems, /*isLoading: false, */ error: success ? null : `Item with ID ${itemId} not found.` };
         });
         return success;
       },
 
-      deleteMultipleItems: async (itemIds) => {
-        set({ isLoading: true });
+      deleteMultipleItems: (itemIds) => {
+        // set({ isLoading: true });
         set(state => ({
           items: state.items.filter(item => !itemIds.includes(item.id)),
-          isLoading: false,
+          // isLoading: false,
           error: null,
         }));
         return true; // Assumed successful for local-only operation
@@ -182,7 +178,7 @@ export const useInventoryStore = create(
       name: 'inventory-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        return JSON.stringify({
+        const stringifiedData = JSON.stringify({
           ...data,
           state: {
             ...data.state,
@@ -196,9 +192,16 @@ export const useInventoryStore = create(
             })),
           },
         });
+        return mockEncrypt(stringifiedData);
       },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
+      deserialize: (encryptedStr) => {
+        let strToParse = encryptedStr;
+        try {
+          strToParse = mockDecrypt(encryptedStr);
+        } catch (e) {
+          console.warn("Decryption failed for inventory-storage, attempting to parse as unencrypted:", e);
+        }
+        const data = JSON.parse(strToParse);
         const state = data.state || {};
         return {
           ...data,

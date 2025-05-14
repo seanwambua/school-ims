@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
-import { generateId } from '@/lib/utils'; 
+import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils'; 
 
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
 
@@ -153,13 +153,13 @@ export const usePurchaseOrderStore = create(
         return get().purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
       },
       // For sync
-      setPurchaseOrders: (purchaseOrders) => set({ purchaseOrders: purchaseOrders.sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) }),
+      setPurchaseOrders: (purchaseOrders) => set({ purchaseOrders: purchaseOrders.map(po => ({ ...po, dateGenerated: new Date(po.dateGenerated), lastUpdated: new Date(po.lastUpdated), dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined, dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined, dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined, dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined })).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()) }),
     }),
     {
       name: 'po-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        return JSON.stringify({
+        const stringifiedData = JSON.stringify({
           ...data,
           state: {
             ...data.state,
@@ -174,9 +174,16 @@ export const usePurchaseOrderStore = create(
             })),
           },
         });
+        return mockEncrypt(stringifiedData);
       },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
+      deserialize: (encryptedStr) => {
+        let strToParse = encryptedStr;
+        try {
+          strToParse = mockDecrypt(encryptedStr);
+        } catch (e) {
+          console.warn("Decryption failed for po-storage, attempting to parse as unencrypted:", e);
+        }
+        const data = JSON.parse(strToParse);
         const state = data.state || {};
         return {
           ...data,
@@ -197,4 +204,3 @@ export const usePurchaseOrderStore = create(
     }
   )
 );
-

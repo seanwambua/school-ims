@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Fulfillment, FulfillmentType } from '@/lib/types';
-import { generateId } from '@/lib/utils';
+import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
 
 const initialMockFulfillments: Fulfillment[] = [];
 
@@ -11,6 +11,7 @@ interface FulfillmentState {
   addFulfillment: (fulfillmentData: Omit<Fulfillment, 'id' | 'dateIssued' | 'lastUpdated'>, dateIssued?: Date) => Fulfillment;
   deleteFulfillment: (fulfillmentId: string) => void; 
   deleteMultipleFulfillments: (fulfillmentIds: string[]) => void;
+  getFulfillmentsByRequisitionId: (requisitionId: string) => Fulfillment[]; // Added
   getFulfillmentsByPeriod: (startDate: Date, endDate: Date, type?: FulfillmentType) => Fulfillment[];
   countFulfillmentsToday: (type?: FulfillmentType) => number;
   // For sync
@@ -44,6 +45,9 @@ export const useFulfillmentStore = create(
           fulfillments: state.fulfillments.filter((fulfillment) => !fulfillmentIds.includes(fulfillment.id)),
         }));
       },
+      getFulfillmentsByRequisitionId: (requisitionId: string) => {
+        return get().fulfillments.filter(f => f.requisitionId === requisitionId);
+      },
       getFulfillmentsByPeriod: (startDate, endDate, type) => {
         return get().fulfillments.filter(fulfillment => {
           const fulfillmentDate = new Date(fulfillment.dateIssued);
@@ -59,13 +63,13 @@ export const useFulfillmentStore = create(
         return get().getFulfillmentsByPeriod(today, tomorrow, type).length;
       },
       // For sync
-      setFulfillments: (fulfillments) => set({ fulfillments: fulfillments.sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()) }),
+      setFulfillments: (fulfillments) => set({ fulfillments: fulfillments.map(f => ({...f, dateIssued: new Date(f.dateIssued), lastUpdated: new Date(f.lastUpdated) })).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()) }),
     }),
     {
       name: 'fulfillment-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        return JSON.stringify({
+        const stringifiedData = JSON.stringify({
           ...data,
           state: {
             ...data.state,
@@ -76,9 +80,16 @@ export const useFulfillmentStore = create(
             })),
           },
         });
+        return mockEncrypt(stringifiedData);
       },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
+      deserialize: (encryptedStr) => {
+        let strToParse = encryptedStr;
+        try {
+          strToParse = mockDecrypt(encryptedStr);
+        } catch(e) {
+          console.warn("Decryption failed for fulfillment-storage, attempting to parse as unencrypted:", e);
+        }
+        const data = JSON.parse(strToParse);
         const state = data.state || {}; 
         return {
           ...data,
@@ -95,4 +106,3 @@ export const useFulfillmentStore = create(
     }
   )
 );
-

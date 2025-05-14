@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
-import { generateId } from '@/lib/utils';
+import { generateId, mockEncrypt, mockDecrypt } from '@/lib/utils';
 import { useInventoryStore } from './inventory-store'; 
 
 const initialMockRequisitions: Requisition[] = [];
@@ -191,13 +191,13 @@ export const useRequisitionStore = create(
         return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
       },
       // For sync
-      setRequisitions: (requisitions) => set({ requisitions: requisitions.sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }),
+      setRequisitions: (requisitions) => set({ requisitions: requisitions.map(r => ({...r, dateRequested: new Date(r.dateRequested), lastUpdated: new Date(r.lastUpdated), dateApproved: r.dateApproved ? new Date(r.dateApproved) : undefined, dateIssued: r.dateIssued ? new Date(r.dateIssued): undefined })).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()) }),
     }),
     {
       name: 'requisition-storage',
       storage: createJSONStorage(() => localStorage),
       serialize: (data) => {
-        return JSON.stringify({
+        const stringifiedData = JSON.stringify({
           ...data,
           state: {
             ...data.state,
@@ -210,9 +210,16 @@ export const useRequisitionStore = create(
             })),
           },
         });
+        return mockEncrypt(stringifiedData);
       },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
+      deserialize: (encryptedStr) => {
+        let strToParse = encryptedStr;
+        try {
+          strToParse = mockDecrypt(encryptedStr);
+        } catch (e) {
+          console.warn("Decryption failed for requisition-storage, attempting to parse as unencrypted:", e);
+        }
+        const data = JSON.parse(strToParse);
         const state = data.state || {};
         return {
           ...data,
@@ -231,4 +238,3 @@ export const useRequisitionStore = create(
     }
   )
 );
-
