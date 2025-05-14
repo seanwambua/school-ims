@@ -21,7 +21,7 @@ import * as Papa from 'papaparse';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger';
+// import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertCircle, CheckCircle, HelpCircle, Upload } from 'lucide-react';
@@ -48,7 +48,7 @@ const MAPPABLE_APP_FIELDS_REQUISITION: Array<{ key: keyof RequisitionImportRowVa
     { key: 'requesterNameOrId', label: 'Requester Name or ID', required: true, description: "Name or ID of the staff/grade requesting items." },
     { key: 'itemNameOrId', label: 'Item Name or ID', required: true, description: "Name or ID of the item requested. If name is new, item will be treated as new request." },
     { key: 'itemDescription', label: 'Item Description', required: false, description: "Optional. Used if item is new." },
-    { key: 'itemUnit', label: 'Item Unit', required: false, description: "Optional. Used if item is new." },
+    { key: 'itemUnit', label: 'Item Unit', required: false, description: "Optional. Used if item is new. Will attempt to add if new unit for new item." },
     { key: 'quantityRequested', label: 'Quantity Requested', required: true, description: "Number of items requested (must be a positive whole number)." },
     { key: 'reason', label: 'Reason for Request', required: false, description: "Optional reason for the requisition." },
     { key: 'dateRequested', label: 'Date Requested (YYYY-MM-DD)', required: false, description: "Optional. Defaults to today if blank or invalid." },
@@ -80,10 +80,10 @@ const DEFAULT_REQUISITION_HEADER_MAPPING: Record<string, keyof RequisitionImport
 
 export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDialogProps) {
   const { toast } = useToast();
-  const currentUser = useCurrentUserIdentity();
+  // const currentUser = useCurrentUserIdentity(); // Audit logging disabled
   const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
   const { addRequisition } = useRequisitionStore();
-  const { staffMembers, grades } = useSettingsStore();
+  const { staffMembers, grades, units, addUnit } = useSettingsStore();
 
   const [file, setFile] = React.useState<File | null>(null);
   const [fileName, setFileName] = React.useState<string | null>(null);
@@ -139,17 +139,17 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
         
         const data = result.data;
         const headersFromFile = result.meta.fields || [];
-        if (headersFromFile.filter(h => h.trim() !== "").length === 0 && data.length > 0) {
+        if (headersFromFile.filter(h => h && h.trim() !== "").length === 0 && data.length > 0) {
             throw new Error("Uploaded CSV file appears to be missing a header row or all headers are empty.");
         }
 
         setRawParsedRows(data);
-        setFileHeaders(headersFromFile.filter(h => h.trim() !== ""));
+        setFileHeaders(headersFromFile.filter(h => h && h.trim() !== ""));
         
         const newMappings = { ...initialUserColumnMappings };
         MAPPABLE_APP_FIELDS_REQUISITION.forEach(appField => {
             const foundHeader = headersFromFile.find(hFileHeader => 
-                hFileHeader.trim() !== "" && 
+                hFileHeader && hFileHeader.trim() !== "" && 
                 (DEFAULT_REQUISITION_HEADER_MAPPING[hFileHeader.trim()] === appField.key || 
                 hFileHeader.trim().toLowerCase() === appField.label.toLowerCase() || 
                 hFileHeader.trim().toLowerCase() === appField.key.toLowerCase())
@@ -160,7 +160,7 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
         setIsMappingStep(true);
       } catch (error) {
         toast({ title: "Error Parsing File", description: (error as Error).message, variant: "destructive" });
-        logAuditEvent({action: 'CREATE_REQUISITION_FAILURE', details: `Error parsing requisition CSV ${selectedFile.name}: ${(error as Error).message}`, status: 'failure', userContext: currentUser});
+        // logAuditEvent({action: 'CREATE_REQUISITION_FAILURE', details: `Error parsing requisition CSV ${selectedFile.name}: ${(error as Error).message}`, status: 'failure', userContext: currentUser}); // Audit logging disabled
       } finally {
         setIsLoading(false);
       }
@@ -187,13 +187,13 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
         const mappedRow: ParsedRequisitionItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex };
         MAPPABLE_APP_FIELDS_REQUISITION.forEach(appField => {
             const fileHeader = userColumnMappings[appField.key];
-            let value: any = (fileHeader && Object.prototype.hasOwnProperty.call(row, fileHeader)) ? row[fileHeader] : undefined;
+            let value: any = (fileHeader && row && typeof row === 'object' && Object.prototype.hasOwnProperty.call(row, fileHeader)) ? row[fileHeader] : undefined;
             
             if (appField.key === 'quantityRequested') {
                 const numValue = Number(value);
                 if (isNaN(numValue) || numValue <= 0) {
                     mappedRow._importErrors?.push(`${appField.label} ('${value}') must be a positive number.`);
-                    value = 0;
+                    value = 0; // Set to 0 to avoid NaN issues, row will be marked as error
                 } else value = Math.floor(numValue);
             } else if (appField.key === 'dateRequested') {
                 if (value && String(value).trim()) {
@@ -223,8 +223,15 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
         if (itemRef) {
             inventoryItem = getInventoryItemById(itemRef) || inventoryItems.find(i => i.name.toLowerCase() === itemRef.toLowerCase());
         }
-        if (inventoryItem) mappedRow._resolvedItemId = inventoryItem.id;
-        // If not found, it's treated as a new item request, so no error here.
+        if (inventoryItem) {
+            mappedRow._resolvedItemId = inventoryItem.id;
+            // If item exists in inventory, ensure its name, desc, unit are used unless overridden by import for new items
+            if (!mappedRow.itemNameOrId) mappedRow.itemNameOrId = inventoryItem.name; // Should be set by mapping but safety
+            if (!mappedRow.itemDescription) mappedRow.itemDescription = inventoryItem.description || "";
+            if (!mappedRow.itemUnit) mappedRow.itemUnit = inventoryItem.unit || "";
+        } else if (!itemRef || String(itemRef).trim() === "") {
+             mappedRow._importErrors?.push(`Item Name/ID is required.`);
+        }
         
         // Resolve Requester
         const requesterType = mappedRow.requesterType;
@@ -234,8 +241,11 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
             if (requesterType === 'Staff') requester = staffMembers.find(s => s.id === requesterRef || s.name.toLowerCase() === requesterRef.toLowerCase());
             else if (requesterType === 'Grade') requester = grades.find(g => g.id === requesterRef || g.name.toLowerCase() === requesterRef.toLowerCase());
         }
-        if (!requester && requesterType && requesterRef && (requesterType === 'Staff' || requesterType === 'Grade')) mappedRow._importErrors?.push(`${requesterType} "${requesterRef}" not found.`);
-        else if (requester) mappedRow._resolvedRequesterId = requester.id;
+        if (!requester && requesterType && requesterRef && (requesterType === 'Staff' || requesterType === 'Grade')) {
+            mappedRow._importErrors?.push(`${requesterType} "${requesterRef}" not found. Requisitions cannot be created for non-existent requesters.`);
+        } else if (requester) {
+            mappedRow._resolvedRequesterId = requester.id;
+        }
 
         return mappedRow;
     });
@@ -248,9 +258,10 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
   const handleImportConfirm = () => {
     if (previewData.length === 0) { toast({ title: "No Data to Import", variant: "destructive" }); return; }
     setIsLoading(true);
-    let successCount = 0, errorCount = 0;
+    let requisitionsCreatedCount = 0;
+    let itemsInRequisitionsCount = 0;
+    let errorRowCount = 0;
     
-    // Group by requester to create one requisition per unique requester
     const requisitionsByRequester: Record<string, {
         requestedBy: { id: string; name: string; type: 'Staff' | 'Grade' };
         items: RequisitionItem[];
@@ -259,45 +270,72 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
     }> = {};
 
     previewData.forEach(itemData => {
-        if (itemData._importErrors && itemData._importErrors.length > 0) { errorCount++; return; }
-        if (!itemData._resolvedRequesterId || !itemData.requesterType || !itemData.itemNameOrId || !itemData.quantityRequested) { errorCount++; return; }
+        if (itemData._importErrors && itemData._importErrors.length > 0) { errorRowCount++; return; }
+        if (!itemData._resolvedRequesterId || !itemData.requesterType || !itemData.itemNameOrId || !itemData.quantityRequested) {
+            // This case should ideally be caught by _importErrors but as a fallback:
+            // console.warn("Skipping row due to missing critical data (requester, item name, or quantity):", itemData);
+            errorRowCount++;
+            return;
+        }
         
-        const requester = itemData.requesterType === 'Staff' ? staffMembers.find(s=>s.id === itemData._resolvedRequesterId) : grades.find(g=>g.id === itemData._resolvedRequesterId);
-        if(!requester) { errorCount++; return; }
+        const requester = itemData.requesterType === 'Staff' 
+            ? staffMembers.find(s=>s.id === itemData._resolvedRequesterId) 
+            : grades.find(g=>g.id === itemData._resolvedRequesterId);
+        
+        if(!requester) { 
+            // console.warn("Requester not resolved for row:", itemData);
+            errorRowCount++; 
+            return; 
+        }
 
         const requesterKey = `${itemData.requesterType}-${itemData._resolvedRequesterId}`;
         if (!requisitionsByRequester[requesterKey]) {
             requisitionsByRequester[requesterKey] = {
                 requestedBy: { id: requester.id, name: requester.name, type: itemData.requesterType as 'Staff' | 'Grade' },
                 items: [],
-                reason: itemData.reason || "Imported Requisition", // Use first row's reason or default
-                dateRequested: itemData.dateRequested ? new Date(itemData.dateRequested) : new Date(), // Use first row's date or default
+                reason: itemData.reason || "Imported Requisition", 
+                dateRequested: itemData.dateRequested ? new Date(itemData.dateRequested) : new Date(),
             };
         }
+        
+        // Handle new units for new items
+        if (!itemData._resolvedItemId && itemData.itemUnit) { // New item, and unit specified
+            const unitExists = units.some(u => u.toLowerCase() === itemData.itemUnit!.toLowerCase());
+            if (!unitExists) {
+                const unitAddResult = addUnit(itemData.itemUnit!);
+                if (!unitAddResult.success && !(unitAddResult.message && unitAddResult.message.toLowerCase().includes("already exist")) ) {
+                    toast({ title: "Unit Creation Issue", description: `Could not add new unit "${itemData.itemUnit}" from import: ${unitAddResult.message}`, variant: "destructive"});
+                    // Potentially mark row as error or skip this item if unit is critical
+                }
+            }
+        }
+        
         requisitionsByRequester[requesterKey].items.push({
-            itemId: itemData._resolvedItemId,
-            itemName: itemData.itemNameOrId, // Store will resolve to actual name if itemId exists
+            itemId: itemData._resolvedItemId, // Will be undefined for new items
+            itemName: itemData.itemNameOrId, 
             itemDescription: itemData.itemDescription,
             itemUnit: itemData.itemUnit,
             quantityRequested: itemData.quantityRequested,
         });
+        itemsInRequisitionsCount++;
     });
     
     Object.values(requisitionsByRequester).forEach(reqData => {
         try {
-            const newReq = addRequisition(reqData); // addRequisition handles item consolidation
-            logAuditEvent({action:'CREATE_REQUISITION', details:`Imported requisition ${newReq.requisitionNumber} for ${reqData.requestedBy.name}`, status: 'success', userContext: currentUser, targetId: newReq.id});
-            successCount++;
+            const newReq = addRequisition(reqData); 
+            // logAuditEvent({action:'CREATE_REQUISITION', details:`Imported requisition ${newReq.requisitionNumber} for ${reqData.requestedBy.name} with ${reqData.items.length} item types.`, status: 'success', userContext: currentUser, targetId: newReq.id}); // Audit logging disabled
+            requisitionsCreatedCount++;
         } catch(e: any) {
-            errorCount++;
-            logAuditEvent({action:'CREATE_REQUISITION_FAILURE', details:`Failed to import requisition for ${reqData.requestedBy.name}: ${e.message}`, status: 'failure', userContext: currentUser});
+            errorRowCount++; // Increment error count if addRequisition throws (e.g. no valid items after consolidation)
+            // logAuditEvent({action:'CREATE_REQUISITION_FAILURE', details:`Failed to import requisition for ${reqData.requestedBy.name}: ${e.message}`, status: 'failure', userContext: currentUser}); // Audit logging disabled
+            toast({title: "Requisition Creation Error", description: `Failed to create requisition for ${reqData.requestedBy.name}: ${e.message}`, variant: "destructive"});
         }
     });
 
     setIsLoading(false);
-    if (successCount > 0) toast({ title: "Import Processed", description: `${successCount} requisition(s) created/updated successfully.` });
-    if (errorCount > 0) toast({ title: "Import Errors", description: `${errorCount} record(s)/requisition(s) had errors and were not imported.`, variant: "destructive", duration: 7000 });
-    if (successCount > 0 && errorCount === 0) onCloseDialog();
+    if (requisitionsCreatedCount > 0) toast({ title: "Import Processed", description: `${requisitionsCreatedCount} requisition(s) created successfully, containing a total of ${itemsInRequisitionsCount} item line(s).` });
+    if (errorRowCount > 0) toast({ title: "Import Errors", description: `${errorRowCount} record(s)/requisition(s) had errors and were not imported.`, variant: "destructive", duration: 7000 });
+    if (requisitionsCreatedCount > 0 && errorRowCount === 0) onCloseDialog();
   };
 
   const allRequiredFieldsMapped = React.useMemo(() => 
@@ -431,3 +469,4 @@ export function RequisitionImportDialog({ isOpen, onClose }: RequisitionImportDi
     </Dialog>
   );
 }
+

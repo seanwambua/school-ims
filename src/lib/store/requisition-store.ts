@@ -1,3 +1,4 @@
+
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
@@ -201,8 +202,8 @@ export const useRequisitionStore = create(
       setRequisitions: (requisitions) => set({ 
           requisitions: requisitions.map(r => ({
               ...r, 
-              dateRequested: new Date(r.dateRequested), 
-              lastUpdated: new Date(r.lastUpdated), 
+              dateRequested: r.dateRequested ? new Date(r.dateRequested) : new Date(), 
+              lastUpdated: r.lastUpdated ? new Date(r.lastUpdated) : new Date(), 
               dateApproved: r.dateApproved ? new Date(r.dateApproved) : undefined, 
               dateIssued: r.dateIssued ? new Date(r.dateIssued): undefined 
           })).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
@@ -236,10 +237,10 @@ export const useRequisitionStore = create(
             ...state,
             requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: any) => ({
               ...req,
-              dateRequested: new Date(req.dateRequested),
+              dateRequested: req.dateRequested ? new Date(req.dateRequested) : new Date(0),
               dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
               dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
-              lastUpdated: new Date(req.lastUpdated),
+              lastUpdated: req.lastUpdated ? new Date(req.lastUpdated) : new Date(0),
             })) : initialMockRequisitions,
             lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },
@@ -248,3 +249,4 @@ export const useRequisitionStore = create(
     }
   )
 );
+

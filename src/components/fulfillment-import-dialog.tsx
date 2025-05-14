@@ -26,7 +26,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertCircle, CheckCircle, HelpCircle, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { Fulfillment, Item, StaffMember, Grade, Requisition } from '@/lib/types';
+import type { Fulfillment, Item, StaffMember, Grade, Requisition, FulfillmentItem } from '@/lib/types';
 
 
 interface FulfillmentImportDialogProps {
@@ -82,7 +82,7 @@ const DEFAULT_FULFILLMENT_HEADER_MAPPING: Record<string, keyof FulfillmentImport
 export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDialogProps) {
   const { toast } = useToast();
   const { items: inventoryItems, getItemById: getInventoryItemById, updateItem: updateInventoryItem } = useInventoryStore();
-  const { addFulfillment } = useFulfillmentStore();
+  const { addFulfillment, getFulfillmentsByRequisitionId } = useFulfillmentStore();
   const { staffMembers, grades } = useSettingsStore();
   const { getRequisitionById, updateRequisitionStatus, requisitions } = useRequisitionStore();
 
@@ -140,17 +140,17 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         
         const data = result.data;
         const headersFromFile = result.meta.fields || [];
-        if (headersFromFile.filter(h => h.trim() !== "").length === 0 && data.length > 0) {
+        if (headersFromFile.filter(h => h && h.trim() !== "").length === 0 && data.length > 0) {
             throw new Error("Uploaded CSV file appears to be missing a header row or all headers are empty.");
         }
 
         setRawParsedRows(data);
-        setFileHeaders(headersFromFile.filter(h => h.trim() !== ""));
+        setFileHeaders(headersFromFile.filter(h => h && h.trim() !== ""));
         
         const newMappings = { ...initialUserColumnMappings };
         MAPPABLE_APP_FIELDS_FULFILLMENT.forEach(appField => {
             const foundHeader = headersFromFile.find(hFileHeader => 
-                hFileHeader.trim() !== "" && 
+                hFileHeader && hFileHeader.trim() !== "" && 
                 (DEFAULT_FULFILLMENT_HEADER_MAPPING[hFileHeader.trim()] === appField.key || 
                 hFileHeader.trim().toLowerCase() === appField.label.toLowerCase() || 
                 hFileHeader.trim().toLowerCase() === appField.key.toLowerCase())
@@ -188,7 +188,7 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         const mappedRow: ParsedFulfillmentItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex };
         MAPPABLE_APP_FIELDS_FULFILLMENT.forEach(appField => {
             const fileHeader = userColumnMappings[appField.key];
-            let value: any = (fileHeader && Object.prototype.hasOwnProperty.call(row, fileHeader)) ? row[fileHeader] : undefined;
+            let value: any = (fileHeader && row && typeof row === 'object' && Object.prototype.hasOwnProperty.call(row, fileHeader)) ? row[fileHeader] : undefined;
             
             if (appField.key === 'quantityIssued') {
                 const numValue = Number(value);
@@ -264,8 +264,9 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     if (previewData.length === 0) { toast({ title: "No Data to Import", variant: "destructive" }); return; }
     setIsLoading(true);
     let successCount = 0, errorCount = 0;
-    const fulfillmentsToAdd: Omit<Fulfillment, 'id' | 'dateIssued' | 'lastUpdated'> & { dateIssuedValue?: Date }[] = [];
-    const inventoryUpdates: {itemId: string, newQuantity: number}[] = [];
+    const fulfillmentsToAdd: Array<Omit<Fulfillment, 'id' | 'dateIssued' | 'lastUpdated'> & { dateIssuedValue?: Date }> = [];
+    // Store inventory updates temporarily to apply them after all fulfillments are potentially processed
+    const inventoryUpdatesToApply: Map<string, number> = new Map(); // itemId -> quantityToDecrement
 
     previewData.forEach(itemData => {
         if (itemData._importErrors && itemData._importErrors.length > 0) { errorCount++; return; }
@@ -277,8 +278,9 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
         const recipient = itemData.recipientType === 'Staff' ? staffMembers.find(s=>s.id === itemData._resolvedRecipientId) : grades.find(g=>g.id === itemData._resolvedRecipientId);
         if(!recipient) { errorCount++; return; }
 
+        // Stage the fulfillment and inventory update
         fulfillmentsToAdd.push({
-            items: [{ itemId: itemData._resolvedItemId, itemName: inventoryItem.name, quantityIssued: itemData.quantityIssued }], // Ensure items is an array
+            items: [{ itemId: itemData._resolvedItemId, itemName: inventoryItem.name, quantityIssued: itemData.quantityIssued }],
             issuedTo: { id: recipient.id, name: recipient.name, type: itemData.recipientType as 'Staff' | 'Grade' },
             issuedBy: "Imported Data",
             type: itemData._resolvedRequisitionId ? 'Requisition' : 'Impromptu',
@@ -286,17 +288,59 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
             notes: itemData.notes,
             dateIssuedValue: itemData.dateIssued ? new Date(itemData.dateIssued) : new Date(),
         });
-        inventoryUpdates.push({itemId: itemData._resolvedItemId, newQuantity: inventoryItem.quantity - itemData.quantityIssued });
-        successCount++;
+        
+        const currentDecrement = inventoryUpdatesToApply.get(itemData._resolvedItemId) || 0;
+        inventoryUpdatesToApply.set(itemData._resolvedItemId, currentDecrement + itemData.quantityIssued);
+        
+        successCount++; // Count as success for now, actual store update will happen below
     });
     
-    // Batch apply changes
-    fulfillmentsToAdd.forEach(f => {
-        const {dateIssuedValue, ...restOfFulfillment} = f;
-        const newFulfillment = addFulfillment(restOfFulfillment, dateIssuedValue); // Pass date
-        // logAuditEvent('CREATE_FULFILLMENT', `Imported fulfillment for item ${f.itemName}. ID: ${newFulfillment.id}`, 'success'); // Audit logging disabled
+    // Apply changes to store
+    fulfillmentsToAdd.forEach(fData => {
+        const {dateIssuedValue, ...restOfFulfillment} = fData;
+        try {
+            addFulfillment(restOfFulfillment, dateIssuedValue);
+            // Update requisition status if this fulfillment is linked
+            if (restOfFulfillment.requisitionId) {
+                const requisition = getRequisitionById(restOfFulfillment.requisitionId);
+                if (requisition) {
+                    const allFulfillmentsForThisReq = getFulfillmentsByRequisitionId(restOfFulfillment.requisitionId);
+                    let allItemsInReqFullyFulfilled = true;
+                    let atLeastOneItemInReqHasSomeFulfillment = false;
+
+                    for (const reqItem of requisition.items) {
+                        const totalIssuedForThisReqItem = allFulfillmentsForThisReq
+                            .flatMap(ful => Array.isArray(ful.items) ? ful.items : [])
+                            .filter(fi => (reqItem.itemId && fi.itemId === reqItem.itemId) || (!reqItem.itemId && fi.itemName === reqItem.itemName))
+                            .reduce((sum, fi) => sum + fi.quantityIssued, 0);
+                        
+                        if (totalIssuedForThisReqItem < reqItem.quantityRequested) {
+                            allItemsInReqFullyFulfilled = false;
+                        }
+                        if (totalIssuedForThisReqItem > 0) {
+                            atLeastOneItemInReqHasSomeFulfillment = true;
+                        }
+                    }
+                    if (allItemsInReqFullyFulfilled) {
+                        if (requisition.status !== 'Issued') updateRequisitionStatus(restOfFulfillment.requisitionId, 'Issued');
+                    } else if (atLeastOneItemInReqHasSomeFulfillment) {
+                        if (requisition.status !== 'Partially Issued') updateRequisitionStatus(restOfFulfillment.requisitionId, 'Partially Issued');
+                    }
+                }
+            }
+        } catch(e){
+            // This specific fulfillment failed, reduce success count if needed, or handle differently
+            console.error("Error adding fulfillment during import:", e);
+            successCount--; errorCount++; 
+        }
     });
-    inventoryUpdates.forEach(upd => updateInventoryItem(upd.itemId, { quantity: upd.newQuantity }));
+
+    inventoryUpdatesToApply.forEach((quantityToDecrement, itemId) => {
+        const stockItem = getInventoryItemById(itemId);
+        if (stockItem) {
+            updateInventoryItem(itemId, { quantity: stockItem.quantity - quantityToDecrement });
+        }
+    });
 
     setIsLoading(false);
     if (successCount > 0) toast({ title: "Import Processed", description: `${successCount} fulfillment record(s) imported successfully.` });
@@ -438,5 +482,4 @@ export function FulfillmentImportDialog({ isOpen, onClose }: FulfillmentImportDi
     </Dialog>
   );
 }
-
 

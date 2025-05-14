@@ -170,8 +170,8 @@ export const useInventoryStore = create(
       getLocationById: (locationId: string) => get().locations.find(loc => loc.id === locationId),
       getLowStockItems: () => get().items.filter(item => item.quantity <= (item.reorderPoint || 0)),
       
-      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: new Date(i.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
-      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: new Date(l.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: i.lastUpdated ? new Date(i.lastUpdated) : new Date() })).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: l.lastUpdated ? new Date(l.lastUpdated) : new Date()})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
     }),
     {
       name: 'inventory-storage',
@@ -201,11 +201,11 @@ export const useInventoryStore = create(
             ...state,
             items: Array.isArray(state.items) ? state.items.map((item: any) => ({
               ...item,
-              lastUpdated: new Date(item.lastUpdated),
+              lastUpdated: item.lastUpdated ? new Date(item.lastUpdated) : new Date(0),
             })) : initialMockItems,
             locations: Array.isArray(state.locations) ? state.locations.map((loc: any) => ({
               ...loc,
-              lastUpdated: new Date(loc.lastUpdated),
+              lastUpdated: loc.lastUpdated ? new Date(loc.lastUpdated) : new Date(0),
             })) : initialMockLocations,
             lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },
@@ -214,3 +214,4 @@ export const useInventoryStore = create(
     }
   )
 );
+

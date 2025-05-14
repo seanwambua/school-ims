@@ -266,9 +266,9 @@ export const useSettingsStore = create(
           categories: settings.categories.sort(),
           units: settings.units.sort(),
           suppliers: settings.suppliers.sort(),
-          staffMembers: settings.staffMembers.map(s => ({...s, lastUpdated: new Date(s.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)),
-          grades: settings.grades.map(g => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a,b) => a.name.localeCompare(b.name)),
-          lastUpdated: new Date(settings.lastUpdated),
+          staffMembers: settings.staffMembers.map(s => ({...s, lastUpdated: s.lastUpdated ? new Date(s.lastUpdated) : new Date()})).sort((a,b) => a.name.localeCompare(b.name)),
+          grades: settings.grades.map(g => ({...g, lastUpdated: g.lastUpdated ? new Date(g.lastUpdated) : new Date()})).sort((a,b) => a.name.localeCompare(b.name)),
+          lastUpdated: settings.lastUpdated ? new Date(settings.lastUpdated) : new Date(),
         }),
       };
     },
@@ -301,8 +301,8 @@ export const useSettingsStore = create(
             categories: Array.isArray(state.categories) ? state.categories.filter((c: unknown): c is string => typeof c === 'string' && c.trim() !== "").sort() : initialCategories,
             units: Array.isArray(state.units) ? state.units.filter((u: unknown): u is string => typeof u === 'string' && u.trim() !== "").sort() : initialUnits,
             suppliers: Array.isArray(state.suppliers) ? state.suppliers.filter((s: unknown): s is string => typeof s === 'string' && s.trim() !== "").sort() : initialSuppliers,
-            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.map((s: any) => ({...s, lastUpdated: new Date(s.lastUpdated) })).sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
-            grades: Array.isArray(state.grades) ? state.grades.map((g: any) => ({...g, lastUpdated: new Date(g.lastUpdated)})).sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
+            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.map((s: any) => ({...s, lastUpdated: s.lastUpdated ? new Date(s.lastUpdated) : new Date(0) })).sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
+            grades: Array.isArray(state.grades) ? state.grades.map((g: any) => ({...g, lastUpdated: g.lastUpdated ? new Date(g.lastUpdated) : new Date(0)})).sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
             lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0), 
           },
         };
@@ -310,3 +310,4 @@ export const useSettingsStore = create(
     }
   )
 );
+

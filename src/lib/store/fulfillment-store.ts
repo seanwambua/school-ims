@@ -73,8 +73,8 @@ export const useFulfillmentStore = create(
           fulfillments: fulfillments.map(f => ({
               ...f, 
               items: Array.isArray(f.items) ? f.items.map(item => ({...item })) : [], // Ensure items are correctly mapped
-              dateIssued: new Date(f.dateIssued), 
-              lastUpdated: new Date(f.lastUpdated) 
+              dateIssued: f.dateIssued ? new Date(f.dateIssued) : new Date(), 
+              lastUpdated: f.lastUpdated ? new Date(f.lastUpdated) : new Date()
           })).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
           lastUpdated: new Date()
       }),
@@ -106,8 +106,8 @@ export const useFulfillmentStore = create(
             fulfillments: Array.isArray(state.fulfillments) ? state.fulfillments.map((fulfillment: any) => ({
               ...fulfillment,
               items: Array.isArray(fulfillment.items) ? fulfillment.items.map((item: any) => ({...item})) : [], // Deserialize items
-              dateIssued: new Date(fulfillment.dateIssued),
-              lastUpdated: new Date(fulfillment.lastUpdated),
+              dateIssued: fulfillment.dateIssued ? new Date(fulfillment.dateIssued) : new Date(0),
+              lastUpdated: fulfillment.lastUpdated ? new Date(fulfillment.lastUpdated) : new Date(0),
             })) : initialMockFulfillments,
             lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },

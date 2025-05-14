@@ -118,6 +118,9 @@ export const usePurchaseOrderStore = create(
                  if (targetStatus === 'Ordered' && po.status === 'Approved' && !updatedPo.dateOrdered) {
                     updatedPo.dateOrdered = new Date();
                 }
+                 if (targetStatus === 'Received' && po.status === 'Ordered' && !updatedPo.dateReceived) {
+                    updatedPo.dateReceived = new Date();
+                }
                 if (targetStatus === 'Cancelled' && !updatedPo.dateCancelled) {
                     updatedPo.dateCancelled = new Date();
                 }
@@ -165,8 +168,8 @@ export const usePurchaseOrderStore = create(
       setPurchaseOrders: (purchaseOrders) => set({ 
           purchaseOrders: purchaseOrders.map(po => ({ 
               ...po, 
-              dateGenerated: new Date(po.dateGenerated), 
-              lastUpdated: new Date(po.lastUpdated), 
+              dateGenerated: po.dateGenerated ? new Date(po.dateGenerated) : new Date(), 
+              lastUpdated: po.lastUpdated ? new Date(po.lastUpdated) : new Date(), 
               dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined, 
               dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined, 
               dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined, 
@@ -204,12 +207,12 @@ export const usePurchaseOrderStore = create(
             ...state,
             purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: any) => ({
               ...po,
-              dateGenerated: new Date(po.dateGenerated),
+              dateGenerated: po.dateGenerated ? new Date(po.dateGenerated) : new Date(0),
               dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined,
               dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined,
               dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined,
               dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined,
-              lastUpdated: new Date(po.lastUpdated),
+              lastUpdated: po.lastUpdated ? new Date(po.lastUpdated) : new Date(0),
             })) : initialMockPurchaseOrders,
             lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
           },
@@ -218,3 +221,4 @@ export const usePurchaseOrderStore = create(
     }
   )
 );
+
