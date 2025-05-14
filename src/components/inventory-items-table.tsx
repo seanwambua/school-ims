@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -21,7 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import type { Item } from "@/lib/types";
-import { useInventoryStore, useUIDialogStore } from '@/lib/store';
+import { useInventoryStore } from '@/lib/store';
 import { useToast } from '@/hooks/use-toast';
 import {
     AlertDialog,
@@ -36,20 +35,27 @@ import {
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
-// import { logAuditEvent } from '@/lib/audit-logger'; // Audit logging disabled
 
+const ITEMS_PER_PAGE_SKELETON = 5; // Default number of skeleton rows
 
 interface InventoryItemsTableProps {
   items: Item[]; 
+  isLoading?: boolean;
   selectedItems: string[];
   onSelectedItemsChange: (selectedIds: string[]) => void;
   startIndex?: number; 
-  onEditItem: (itemId: string) => void; // Callback to open edit dialog
+  onEditItem: (itemId: string) => void;
 }
 
-export default function InventoryItemsTable({ items, selectedItems, onSelectedItemsChange, startIndex = 0, onEditItem }: InventoryItemsTableProps) {
+export default function InventoryItemsTable({ 
+  items, 
+  isLoading, 
+  selectedItems, 
+  onSelectedItemsChange, 
+  startIndex = 0, 
+  onEditItem 
+}: InventoryItemsTableProps) {
   const { deleteItem, getItemById } = useInventoryStore();
-  // const { openEditItemDialog } = useUIDialogStore(); // UI store logic handled by parent page
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
 
@@ -65,7 +71,6 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
   const handleDeleteConfirmation = (itemId: string) => {
     const item = getItemById(itemId);
     if (item) {
-        // logAuditEvent('DELETE_ITEM_INITIATED', `User initiated delete for item "${item.name}" (ID: ${itemId})`, 'pending', undefined, itemId); // Audit logging disabled
         setItemToDeleteId(itemId);
         setIsDeleteItemAlertDialogOpen(true);
     }
@@ -75,7 +80,6 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
     if (itemAboutToBeDeleted) {
       const oldItemValue = { ...itemAboutToBeDeleted };
       deleteItem(itemAboutToBeDeleted.id);
-      // logAuditEvent('DELETE_ITEM', `Deleted item "${oldItemValue.name}" (ID: ${oldItemValue.id})`, 'success', undefined, oldItemValue.id, oldItemValue); // Audit logging disabled
       toast({
         title: "Item Deleted",
         description: `"${oldItemValue.name}" has been removed from inventory.`,
@@ -88,8 +92,8 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
     }
   };
 
-
   const handleSelectAll = (checked: boolean | 'indeterminate') => {
+    if (!isClient) return;
     if (checked === true) {
       onSelectedItemsChange(items.map(item => item.id));
     } else {
@@ -98,23 +102,20 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
   };
 
   const handleSelectSingle = (itemId: string, checked: boolean) => {
+    if (!isClient) return;
     if (checked) {
       onSelectedItemsChange([...selectedItems, itemId]);
     } else {
       onSelectedItemsChange(selectedItems.filter(id => id !== itemId));
     }
   };
-
-  const isSelectAllIndeterminate = selectedItems.length > 0 && selectedItems.length < items.length;
-  const isSelectAllChecked = items.length > 0 && selectedItems.length === items.length;
-
+  
   let selectAllCheckedState: boolean | 'indeterminate' = false;
-  if (isClient){
-    if (isSelectAllIndeterminate) {
-        selectAllCheckedState = 'indeterminate';
-    } else if (isSelectAllChecked) {
-        selectAllCheckedState = true;
-    }
+  if (isClient && items.length > 0) {
+    const isIndeterminate = selectedItems.length > 0 && selectedItems.length < items.length;
+    const isChecked = selectedItems.length === items.length;
+    if (isIndeterminate) selectAllCheckedState = 'indeterminate';
+    else if (isChecked) selectAllCheckedState = true;
   }
 
 
@@ -124,7 +125,7 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead padding="checkbox" className="w-[40px]"><Checkbox checked={selectAllCheckedState} onCheckedChange={(checked) => handleSelectAll(Boolean(checked))} aria-label="Select all items on this page" disabled={!isClient || items.length === 0}/></TableHead>
+                <TableHead padding="checkbox" className="w-[40px]"><Checkbox checked={selectAllCheckedState} onCheckedChange={handleSelectAll} aria-label="Select all items on this page" disabled={!isClient || items.length === 0 || isLoading}/></TableHead>
                 <TableHead className="w-[50px]">No.</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden md:table-cell">Description</TableHead>
@@ -140,18 +141,39 @@ export default function InventoryItemsTable({ items, selectedItems, onSelectedIt
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!isClient && items.length === 0 ? ( 
-                Array(5).fill(null).map((_, index) => (
-                  <TableRow key={`skeleton-item-${index}`}><TableCell padding="checkbox"><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-40 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell><TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell className="hidden xl:table-cell"><Skeleton className="h-5 w-12 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
+              {isLoading || !isClient ? ( 
+                Array(ITEMS_PER_PAGE_SKELETON).fill(null).map((_, index) => (
+                  <TableRow key={`skeleton-item-table-${index}`}><TableCell padding="checkbox"><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-40 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell className="text-right md:text-left"><Skeleton className="h-5 w-12 rounded" /></TableCell><TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell className="hidden xl:table-cell"><Skeleton className="h-5 w-12 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
                 ))
-              ) : isClient && items.length > 0 ? (
-                items.map((item, index) => (
-                  <TableRow key={item.id} data-state={selectedItems.includes(item.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedItems.includes(item.id)} onCheckedChange={(checked) => handleSelectSingle(item.id, Boolean(checked))} aria-label={`Select item ${item.name}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{item.name}</TableCell><TableCell className="hidden md:table-cell truncate max-w-xs">{item.description || '-'}</TableCell><TableCell className="hidden md:table-cell">{item.category}</TableCell><TableCell className="text-right md:text-left">{item.quantity}</TableCell><TableCell className="hidden sm:table-cell">{item.unit}</TableCell><TableCell className="hidden lg:table-cell">{item.supplier ?? 'N/A'}</TableCell><TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell><TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell><TableCell className="hidden lg:table-cell"><ClientOnlyDate date={item.lastUpdated} /></TableCell><TableCell><div className="flex items-center">{item.quantity <= item.reorderPoint ? (<Badge variant="destructive" className="whitespace-nowrap">Low Stock</Badge>) : (<Badge variant="success" className="whitespace-nowrap">In Stock</Badge>)}</div></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for {item.name}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => onEditItem(item.id)}><FileEdit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem><DropdownMenuItem onSelect={() => handleDeleteConfirmation(item.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow>
-                ))
+              ) : items.length === 0 ? (
+                <TableRow><TableCell colSpan={13} className="h-24 text-center">No inventory items found matching your criteria.</TableCell></TableRow>
               ) : (
-                 isClient && items.length === 0 && ( 
-                    <TableRow><TableCell colSpan={13} className="h-24 text-center">No inventory items found matching your criteria.</TableCell></TableRow>
-                 )
+                items.map((item, index) => (
+                  <TableRow key={item.id} data-state={isClient && selectedItems.includes(item.id) ? "selected" : undefined}>
+                    <TableCell padding="checkbox"><Checkbox checked={isClient ? selectedItems.includes(item.id) : false} onCheckedChange={(checked) => handleSelectSingle(item.id, Boolean(checked))} aria-label={`Select item ${item.name}`} disabled={!isClient}/></TableCell>
+                    <TableCell>{startIndex + index + 1}</TableCell>
+                    <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="hidden md:table-cell truncate max-w-xs">{item.description || '-'}</TableCell>
+                    <TableCell className="hidden md:table-cell">{item.category}</TableCell>
+                    <TableCell className="text-right md:text-left">{item.quantity}</TableCell>
+                    <TableCell className="hidden sm:table-cell">{item.unit}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{item.supplier ?? 'N/A'}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell>
+                    <TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell>
+                    <TableCell className="hidden lg:table-cell"><ClientOnlyDate date={item.lastUpdated} /></TableCell>
+                    <TableCell><div className="flex items-center">{item.quantity <= item.reorderPoint ? (<Badge variant="destructive" className="whitespace-nowrap">Low Stock</Badge>) : (<Badge variant="success" className="whitespace-nowrap">In Stock</Badge>)}</div></TableCell>
+                    <TableCell className="text-right">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for {item.name}</span></Button></DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                <DropdownMenuItem onClick={() => onEditItem(item.id)}><FileEdit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => handleDeleteConfirmation(item.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
               )}
             </TableBody>
           </Table>

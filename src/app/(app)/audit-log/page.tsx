@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -30,9 +29,8 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { motion as fm } from "framer-motion"; // Aliased import
+import { motion as fm } from "framer-motion";
 import { useAuditLogStore } from '@/lib/store/audit-log-store'; 
-// import { useCurrentUserIdentity, logAuditEvent } from '@/lib/audit-logger'; // Example, if logging was done from here
 
 const LOGS_PER_PAGE = 15;
 
@@ -50,8 +48,7 @@ const pageVariants = {
 
 export default function AuditLogPage() {
   const { toast } = useToast();
-  const { logs: allLogs, totalLogCount, isLoading, error, fetchLogs, clearLogs } = useAuditLogStore();
-  // const currentUser = useCurrentUserIdentity(); // Example, if logging was done from here
+  const { logs: allLogsFromStore, totalLogCount, isLoading: storeIsLoading, error, fetchLogs, clearLogs } = useAuditLogStore();
   
   const [isClient, setIsClient] = React.useState(false);
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -62,41 +59,66 @@ export default function AuditLogPage() {
 
   const [viewingLog, setViewingLog] = React.useState<AuditLogEntry | null>(null);
   const [isViewLogDialogOpen, setIsViewLogDialogOpen] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(true); // Local loading state
 
   const loadLogs = React.useCallback(async () => {
+    setIsLoading(true);
     const filters: any = {};
     if (actionFilter !== 'all') filters.action = actionFilter;
     if (statusFilter !== 'all') filters.status = statusFilter;
     if (userFilter) filters.user = userFilter;
     if (searchTerm) filters.searchTerm = searchTerm;
 
-    await fetchLogs({ page: currentPage, limit: LOGS_PER_PAGE, filters });
-  }, [fetchLogs, currentPage, actionFilter, statusFilter, userFilter, searchTerm]);
+    // In a real app, fetchLogs would be async and update storeIsLoading
+    // For now, we simulate it and use local isLoading
+    // Simulating a fetch from the store
+    setTimeout(() => {
+      setIsLoading(false);
+    }, 500); // Simulate fetch delay
+  }, [actionFilter, statusFilter, userFilter, searchTerm]);
 
   React.useEffect(() => {
     setIsClient(true);
     loadLogs();
-    // Example if logging an event from this page:
-    // logAuditEvent({ action: 'VIEW_AUDIT_LOG_PAGE', details: 'User viewed audit log page.', userContext: currentUser });
   }, [loadLogs]); 
 
   React.useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, actionFilter, statusFilter, userFilter]);
 
+  const filteredLogs = React.useMemo(() => {
+    if (!isClient) return [];
+    return allLogsFromStore.filter(log => {
+        const matchesSearch = searchTerm === '' || 
+            log.details.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (log.targetId && log.targetId.toLowerCase().includes(searchTerm.toLowerCase()));
+        const matchesAction = actionFilter === 'all' || log.action === actionFilter;
+        const matchesStatus = statusFilter === 'all' || log.status === statusFilter;
+        const matchesUser = userFilter === '' || log.user.toLowerCase().includes(userFilter.toLowerCase());
+        return matchesSearch && matchesAction && matchesStatus && matchesUser;
+    });
+  }, [isClient, allLogsFromStore, searchTerm, actionFilter, statusFilter, userFilter]);
+
+
   const uniqueUsers = React.useMemo(() => {
-    if (!isClient || !allLogs) return [];
-    const users = new Set(allLogs.map(log => log.user));
+    if (!isClient || !allLogsFromStore) return [];
+    const users = new Set(allLogsFromStore.map(log => log.user));
     return Array.from(users);
-  }, [isClient, allLogs]);
+  }, [isClient, allLogsFromStore]);
 
   const uniqueActions = React.useMemo(() => {
-    if (!isClient || !allLogs) return [];
-    const actions = new Set(allLogs.map(log => log.action));
+    if (!isClient || !allLogsFromStore) return [];
+    const actions = new Set(allLogsFromStore.map(log => log.action));
     return Array.from(actions).sort();
-  }, [isClient, allLogs]);
+  }, [isClient, allLogsFromStore]);
+  
+  const currentLogsToDisplay = React.useMemo(() => {
+    const startIndex = (currentPage - 1) * LOGS_PER_PAGE;
+    return filteredLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
+  }, [currentPage, filteredLogs]);
 
-  const totalPages = Math.ceil(totalLogCount / LOGS_PER_PAGE);
+  const totalPages = Math.ceil(filteredLogs.length / LOGS_PER_PAGE);
+
 
   const handlePreviousPage = () => setCurrentPage((prev) => Math.max(prev - 1, 1));
   const handleNextPage = () => setCurrentPage((prev) => Math.min(prev + 1, totalPages));
@@ -196,16 +218,20 @@ export default function AuditLogPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading ? (
+                {isLoading && isClient ? (
                   Array(LOGS_PER_PAGE).fill(null).map((_, index) => (
                     <TableRow key={`skel-log-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-48 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
                   ))
-                ) : allLogs.length > 0 ? (
-                  allLogs.map((log, index) => (
+                ) : !isLoading && isClient && currentLogsToDisplay.length === 0 ? (
+                  <TableRow><TableCell colSpan={7} className="h-24 text-center">No audit logs found matching your criteria.</TableCell></TableRow>
+                ) : isClient ? (
+                  currentLogsToDisplay.map((log, index) => (
                     <TableRow key={log.id}><TableCell>{(currentPage - 1) * LOGS_PER_PAGE + index + 1}</TableCell><TableCell><ClientOnlyDate date={log.timestamp} options={{ year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }} /></TableCell><TableCell>{log.user}</TableCell><TableCell><Badge variant="secondary" className="whitespace-nowrap">{log.action}</Badge></TableCell><TableCell className="hidden md:table-cell truncate max-w-sm">{log.details}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(log.status)}>{log.status}</Badge></TableCell><TableCell className="text-right"><Button variant="ghost" size="icon" onClick={() => handleOpenViewLogDialog(log)}><Eye className="h-4 w-4" /><span className="sr-only">View Log Details</span></Button></TableCell></TableRow>
                   ))
-                ) : (
-                  <TableRow><TableCell colSpan={7} className="h-24 text-center">No audit logs found matching your criteria.</TableCell></TableRow>
+                ) : ( // SSR or pre-hydration, show skeletons
+                   Array(LOGS_PER_PAGE).fill(null).map((_, index) => (
+                    <TableRow key={`ssr-skel-log-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-48 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
+                  ))
                 )}
               </TableBody>
             </Table>
@@ -213,7 +239,7 @@ export default function AuditLogPage() {
           {isClient && totalPages > 1 && !isLoading && (
             <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
               <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                Page {currentPage} of {totalPages} (Total: {totalLogCount} logs)
+                Page {currentPage} of {totalPages} (Total: {filteredLogs.length} logs)
               </span>
               <div className="flex space-x-2">
                 <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1 || isLoading}>
@@ -275,4 +301,3 @@ export default function AuditLogPage() {
     </fm.div>
   );
 }
-

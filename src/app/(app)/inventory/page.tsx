@@ -1,4 +1,3 @@
-
 'use client';
 
 import * as React from 'react';
@@ -6,14 +5,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock } from "lucide-react";
+import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
-    DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -59,7 +57,6 @@ import { useToast } from "@/hooks/use-toast";
 import type { Item, StorageLocation, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
-// import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logger disabled
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV, downloadTextFile, mockEncrypt } from '@/lib/utils';
@@ -86,7 +83,6 @@ const pageVariants = {
 
 export default function InventoryPage() {
   const { toast } = useToast();
-  // const currentUser = useCurrentUserIdentity(); // Audit logger disabled
   const {
     items, locations,
     addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems,
@@ -116,7 +112,6 @@ export default function InventoryPage() {
   React.useEffect(() => {
     setIsClient(true);
     fetchItems();
-    // logAuditEvent({action: 'VIEW_INVENTORY_PAGE', details: 'User viewed inventory page.', status: 'info', userContext: currentUser}); // Audit logger disabled
   }, [fetchItems]);
 
   const addItemForm = useForm<ItemFormValues>({
@@ -189,7 +184,6 @@ export default function InventoryPage() {
 
   const handleAddItemSubmit = (values: ItemFormValues) => {
     const newItem = addItemToStore(values);
-    // logAuditEvent({action: 'ADD_ITEM', details: `Added item "${newItem.name}"`, status: 'success', userContext: currentUser, targetId: newItem.id, newState: values}); // Audit logger disabled
     toast({
       title: "Item Added",
       description: `Successfully added "${newItem.name}" to inventory.`,
@@ -203,34 +197,28 @@ export default function InventoryPage() {
       uiStore.openEditItemDialog(itemId);
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Attempted to edit non-existent item ID: ${itemId}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
     }
   };
 
   const handleEditItemSubmit = (values: ItemFormValues) => {
     if (!uiStore.editingItemId) {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, editingItemId not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
       return;
     }
     const itemToEditOriginal = getItemById(uiStore.editingItemId);
     if (!itemToEditOriginal) {
       toast({ title: "Error", description: "Cannot update item, original item data missing.", variant: "destructive" });
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item, original item data missing for ID ${uiStore.editingItemId}. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
       return;
     }
 
-    const oldValues = { ...itemToEditOriginal };
     const success = updateItemInStore(uiStore.editingItemId, values);
     if (success) {
-      // logAuditEvent({action: 'UPDATE_ITEM', details: `Updated item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values}); // Audit logger disabled
       toast({
         title: "Item Updated",
         description: `Successfully updated "${values.name}".`,
       });
       uiStore.closeEditItemDialog();
     } else {
-      // logAuditEvent({action: 'UPDATE_ITEM_FAILURE', details: `Failed to update item "${values.name}" (ID: ${uiStore.editingItemId})`, status: 'failure', userContext: currentUser, targetId: uiStore.editingItemId, previousState: oldValues, newState: values}); // Audit logger disabled
       toast({
         title: "Error Updating Item",
         description: inventoryError || "Failed to update item. Please try again.",
@@ -259,13 +247,11 @@ export default function InventoryPage() {
 
     const success = batchUpdateItems(selectedItemIds, updatesToApply);
     if (success) {
-      // logAuditEvent({action: 'BATCH_UPDATE_ITEMS', details: `Batch updated ${selectedItemIds.length} items. Updates: ${JSON.stringify(updatesToApply)}`, status: 'success', userContext: currentUser, targetId: selectedItemIds.join(', '), newState: updatesToApply}); // Audit logger disabled
       toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
       uiStore.closeBatchEditItemDialog();
       batchEditItemForm.reset();
       setSelectedItemIds([]);
     } else {
-      // logAuditEvent({action: 'BATCH_UPDATE_ITEMS_FAILURE', details: `Failed to batch update items.`, status: 'failure', userContext: currentUser, targetId: selectedItemIds.join(','), newState: updatesToApply}); // Audit logger disabled
       toast({ title: "Batch Update Error", description: inventoryError || "An error occurred during batch update.", variant: "destructive" });
     }
   };
@@ -278,11 +264,9 @@ export default function InventoryPage() {
   const handleAddLocationSubmit = (values: LocationFormValues) => {
     const newLocation = addLocationToStore(values);
     if (newLocation) {
-      // logAuditEvent({action: 'ADD_LOCATION', details: `Added location "${values.name}"`, status: 'success', userContext: currentUser, targetId: newLocation.id, newState: values}); // Audit logger disabled
       toast({ title: "Location Added", description: `"${values.name}" has been added.` });
       uiStore.closeAddLocationDialog();
     } else {
-      // logAuditEvent({action: 'ADD_LOCATION_FAILURE', details: `Failed to add location "${values.name}" (duplicate or invalid).`, status: 'failure', userContext: currentUser, newState: values}); // Audit logger disabled
       toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
     }
   };
@@ -296,7 +280,6 @@ export default function InventoryPage() {
     if (locationAboutToBeDeleted) {
       const itemsInLocation = items.filter(item => item.location === locationAboutToBeDeleted.name);
       if (itemsInLocation.length > 0) {
-          // logAuditEvent({action: 'DELETE_LOCATION_FAILURE', details: `Attempted to delete location "${locationAboutToBeDeleted.name}" which still has ${itemsInLocation.length} items assigned.`, status: 'failure', userContext: currentUser, targetId: locationAboutToBeDeleted.id}); // Audit logger disabled
           toast({
               title: "Cannot Delete Location",
               description: `Location "${locationAboutToBeDeleted.name}" cannot be deleted because it has ${itemsInLocation.length} item(s) assigned to it. Please reassign items first.`,
@@ -307,10 +290,8 @@ export default function InventoryPage() {
           setLocationToDeleteId(null);
           return;
       }
-      const oldLocationValue = { ...locationAboutToBeDeleted };
       deleteLocationFromStore(locationAboutToBeDeleted.id);
-      // logAuditEvent({action: 'DELETE_LOCATION', details: `Deleted location "${oldLocationValue.name}"`, status: 'success', userContext: currentUser, targetId: oldLocationValue.id, previousState: oldLocationValue}); // Audit logger disabled
-      toast({ title: "Location Deleted", description: `"${oldLocationValue.name}" has been removed.` });
+      toast({ title: "Location Deleted", description: `"${locationAboutToBeDeleted.name}" has been removed.` });
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
     }
@@ -322,18 +303,14 @@ export default function InventoryPage() {
         uiStore.openEditLocationDialog(locationId);
      } else {
         toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
-        // logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Attempted to edit non-existent location ID: ${locationId}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
      }
   };
 
   const handleEditLocationSubmit = (values: LocationFormValues) => {
     if (!locationToEdit || !uiStore.editingLocationId) {
-        // logAuditEvent({action: 'UPDATE_LOCATION_FAILURE', details: `Failed to update location, locationToEdit not found. Form values: ${JSON.stringify(values)}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
         return;
     }
-    const oldValues = { ...locationToEdit };
     updateLocationInStore(uiStore.editingLocationId, values);
-    // logAuditEvent({action: 'UPDATE_LOCATION', details: `Updated location "${values.name}" (ID: ${uiStore.editingLocationId})`, status: 'success', userContext: currentUser, targetId: uiStore.editingLocationId, previousState: oldValues, newState: values}); // Audit logger disabled
     toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
     uiStore.closeEditLocationDialog();
   };
@@ -370,10 +347,8 @@ export default function InventoryPage() {
   }
 
   const executeBatchDeleteItem = () => {
-    const itemsToDeleteDetails = selectedItemIds.map(id => getItemById(id)).filter(Boolean) as Item[];
     const success = deleteMultipleItems(selectedItemIds);
     if(success) {
-      // logAuditEvent({action: 'BATCH_DELETE_ITEMS', details: `Deleted ${selectedItemIds.length} items. IDs: ${selectedItemIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: itemsToDeleteDetails.map(i => ({id: i.id, name: i.name }))}); // Audit logger disabled
       toast({
         title: `${selectedItemIds.length} Item(s) Deleted`,
         description: "Selected items have been removed from inventory.",
@@ -381,7 +356,6 @@ export default function InventoryPage() {
       setIsBatchDeleteItemDialogOpen(false);
       setSelectedItemIds([]);
     } else {
-       // logAuditEvent({action: 'BATCH_DELETE_ITEMS_FAILURE', details: `Failed to batch delete items. IDs: ${selectedItemIds.join(', ')}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
        toast({ title: "Batch Delete Error", description: inventoryError || "An error occurred during batch delete.", variant: "destructive" });
     }
   };
@@ -392,7 +366,6 @@ export default function InventoryPage() {
 
     if (locationsWithItems.length > 0) {
         const locationNames = locationsWithItems.map(l => l.name).join(', ');
-        // logAuditEvent({action: 'BATCH_DELETE_LOCATIONS_FAILURE', details: `Attempted to batch delete locations with items: ${locationNames}`, status: 'failure', userContext: currentUser}); // Audit logger disabled
         toast({
             title: "Cannot Delete Locations",
             description: `The following locations cannot be deleted as they still have items assigned: ${locationNames}. Please reassign items first.`,
@@ -402,9 +375,7 @@ export default function InventoryPage() {
         setIsBatchDeleteLocationDialogOpen(false);
         return;
     }
-    const oldLocationValues = locationsToDeleteDetails.map(loc => ({ ...loc }));
     deleteMultipleLocations(selectedLocationIds);
-    // logAuditEvent({action: 'BATCH_DELETE_LOCATIONS', details: `Deleted ${selectedLocationIds.length} locations. IDs: ${selectedLocationIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: oldLocationValues}); // Audit logger disabled
     toast({
       title: `${selectedLocationIds.length} Location(s) Deleted`,
       description: "Selected locations have been removed.",
@@ -452,7 +423,6 @@ export default function InventoryPage() {
     const filename = `inventory_decrypted_${dateString}_${timeString}.csv`;
 
     exportDataToCSV(dataToExport, filename);
-    // logAuditEvent({action: 'EXPORT_INVENTORY_CSV', details: `Exported ${items.length} items to CSV. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logger disabled
     toast({ title: "Decrypted Inventory Exported", description: "Inventory data has been exported to CSV."});
   };
 
@@ -491,12 +461,26 @@ export default function InventoryPage() {
     }
   }
 
-  if (isLoadingInventory && !isClient) {
+  if (isLoadingInventory && !isClient) { // Initial server render loading state
     return (
-      <div className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full">
-        <Skeleton className="h-10 w-1/3 rounded-md" />
-        <Skeleton className="h-12 w-full rounded-md" />
-        <Skeleton className="h-96 w-full rounded-md" />
+      <div className="flex flex-col gap-6 md:gap-8 w-full">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <Skeleton className="h-10 w-1/3 rounded-md" />
+            <Skeleton className="h-10 w-24 rounded-md" />
+        </div>
+        <Card>
+            <CardHeader><Skeleton className="h-6 w-1/4 rounded-md" /><Skeleton className="h-4 w-1/2 mt-2 rounded-md" /></CardHeader>
+            <CardContent>
+                <Skeleton className="h-10 w-full mb-6 rounded-md" /> {/* Search/buttons area */}
+                <Skeleton className="h-96 w-full rounded-md" /> {/* Table area */}
+            </CardContent>
+        </Card>
+         <Card>
+            <CardHeader><Skeleton className="h-6 w-1/4 rounded-md" /><Skeleton className="h-4 w-1/2 mt-2 rounded-md" /></CardHeader>
+            <CardContent>
+                <Skeleton className="h-48 w-full rounded-md" /> {/* Locations Table area */}
+            </CardContent>
+        </Card>
       </div>
     );
   }
@@ -504,7 +488,7 @@ export default function InventoryPage() {
 
   return (
     <fm.div
-      className="flex flex-col gap-6 md:gap-8 text-pretty text-center w-full"
+      className="flex flex-col gap-6 md:gap-8 w-full"
       variants={pageVariants}
       initial="hidden"
       animate="visible"
@@ -532,10 +516,11 @@ export default function InventoryPage() {
                   value={searchTerm}
                   onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                   className="pl-10 w-full"
+                  disabled={isLoadingInventory && isClient}
                 />
               </div>
               <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
-                  {selectedItemIds.length > 0 && (
+                  {selectedItemIds.length > 0 && isClient && (
                     <>
                       <Button variant="outline" onClick={uiStore.openBatchEditItemDialog} className="w-full xs:w-auto">
                         <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
@@ -570,47 +555,45 @@ export default function InventoryPage() {
             {inventoryError && <p className="text-destructive text-center mb-4">Error: {inventoryError}</p>}
             <InventoryItemsTable
               items={currentDisplayItems}
+              isLoading={isLoadingInventory && isClient}
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
               startIndex={startIndex}
               onEditItem={handleOpenEditItemDialogInternal}
             />
-            {isClient ? (
-                totalItemPages > 1 && !isLoadingInventory && (
-                    <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
-                        <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                            Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
-                        </span>
-                        <div className="flex space-x-2">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handlePreviousPage}
-                                disabled={currentPage === 1}
-                            >
-                                <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleNextPage}
-                                disabled={currentPage === totalItemPages}
-                            >
-                                <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
-                            </Button>
-                        </div>
+            {isClient && totalItemPages > 1 && !isLoadingInventory && (
+                <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+                    <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
+                        Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
+                    </span>
+                    <div className="flex space-x-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handlePreviousPage}
+                            disabled={currentPage === 1 || (isLoadingInventory && isClient)}
+                        >
+                            <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleNextPage}
+                            disabled={currentPage === totalItemPages || (isLoadingInventory && isClient)}
+                        >
+                            <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
+                        </Button>
                     </div>
-                )
-            ) : (
-                filteredAndSortedItems.length > 0 && totalItemPages > 1 && (
-                    <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
-                        <Skeleton className="h-5 w-20 rounded-md" />
-                        <div className="flex space-x-2">
-                            <Skeleton className="h-9 w-[90px] rounded-md" />
-                            <Skeleton className="h-9 w-[70px] rounded-md" />
-                        </div>
+                </div>
+            )}
+             {!isClient && filteredAndSortedItems.length > 0 && totalItemPages > 1 && ( // SSR Pagination Skeleton
+                <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
+                    <Skeleton className="h-5 w-20 rounded-md" />
+                    <div className="flex space-x-2">
+                        <Skeleton className="h-9 w-[90px] rounded-md" />
+                        <Skeleton className="h-9 w-[70px] rounded-md" />
                     </div>
-                )
+                </div>
             )}
         </CardContent>
       </Card>
@@ -622,7 +605,7 @@ export default function InventoryPage() {
                     <CardDescription>Manage where your inventory items are stored.</CardDescription>
                  </div>
                  <div className="flex gap-2 w-full sm:w-auto pt-2 sm:pt-0">
-                    {selectedLocationIds.length > 0 && (
+                    {selectedLocationIds.length > 0 && isClient && (
                         <Button variant="destructive" size="sm" onClick={() => setIsBatchDeleteLocationDialogOpen(true)} className="w-full sm:w-auto">
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
                         </Button>
@@ -638,10 +621,10 @@ export default function InventoryPage() {
                          <TableRow>
                             <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
                                 <Checkbox
-                                    checked={isClient ? selectAllLocationsCheckedState : false}
-                                    onCheckedChange={(checked) => handleSelectAllLocations(Boolean(checked))}
+                                    checked={selectAllLocationsCheckedState}
+                                    onCheckedChange={handleSelectAllLocations}
                                     aria-label="Select all locations"
-                                    disabled={!isClient || locations.length === 0}
+                                    disabled={!isClient || locations.length === 0 || (isLoadingInventory && isClient)}
                                 />
                             </TableHead>
                             <TableHead className="w-[50px]">No.</TableHead>
@@ -651,7 +634,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {!isClient && locations.length === 0 && items.length > 0 ? (
+                         {isLoadingInventory && isClient ? (
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
@@ -661,15 +644,15 @@ export default function InventoryPage() {
                                 <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
                               </TableRow>
                             ))
-
                          ) : isClient && locations.length > 0 ? (
                             locations.map((location, index) => (
-                                <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : ""}>
+                                <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : undefined}>
                                     <TableCell padding="checkbox">
                                       <Checkbox
                                         checked={selectedLocationIds.includes(location.id)}
                                         onCheckedChange={(checked) => handleSelectLocation(location.id, Boolean(checked))}
                                         aria-label={`Select location ${location.name}`}
+                                        disabled={!isClient}
                                       />
                                     </TableCell>
                                     <TableCell>{index + 1}</TableCell>
@@ -704,7 +687,7 @@ export default function InventoryPage() {
                          ) : (
                             <TableRow>
                                  <TableCell colSpan={5} className="h-24 text-center">
-                                    No storage locations defined. Add one to get started.
+                                    {isClient ? "No storage locations defined. Add one to get started." : "Loading locations..."}
                                  </TableCell>
                             </TableRow>
                          )}
@@ -732,8 +715,8 @@ export default function InventoryPage() {
               />
               <DialogFooter className="pt-6">
                 <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                <Button type="submit" disabled={addItemForm.formState.isSubmitting || isLoadingInventory}>
-                  {addItemForm.formState.isSubmitting || isLoadingInventory ? "Adding..." : "Add Item"}
+                <Button type="submit" disabled={addItemForm.formState.isSubmitting || (isLoadingInventory && isClient)}>
+                  {addItemForm.formState.isSubmitting || (isLoadingInventory && isClient) ? "Adding..." : "Add Item"}
                 </Button>
               </DialogFooter>
             </form>
@@ -763,8 +746,8 @@ export default function InventoryPage() {
                               <DialogClose asChild>
                                   <Button type="button" variant="outline">Cancel</Button>
                               </DialogClose>
-                              <Button type="submit" disabled={editItemForm.formState.isSubmitting || isLoadingInventory}>
-                                  {editItemForm.formState.isSubmitting || isLoadingInventory ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                              <Button type="submit" disabled={editItemForm.formState.isSubmitting || (isLoadingInventory && isClient)}>
+                                  {editItemForm.formState.isSubmitting || (isLoadingInventory && isClient) ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
                               </Button>
                           </DialogFooter>
                       </form>
@@ -803,7 +786,7 @@ export default function InventoryPage() {
                         <FormControl className="sm:col-span-3">
                           <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
                         </FormControl>
-                        <FormMessage className="sm:col-span-4 sm:text-right" />
+                        <FormMessage className="sm:col-span-3 sm:col-start-2" />
                       </FormItem>
                     )}
                   />
@@ -816,7 +799,7 @@ export default function InventoryPage() {
                         <FormControl className="sm:col-span-3">
                           <Input placeholder="Optional details" {...field} />
                         </FormControl>
-                        <FormMessage className="sm:col-span-4 sm:text-right" />
+                         <FormMessage className="sm:col-span-3 sm:col-start-2" />
                       </FormItem>
                     )}
                   />
@@ -853,7 +836,7 @@ export default function InventoryPage() {
                           <FormControl className="sm:col-span-3">
                               <Input {...field} />
                           </FormControl>
-                          <FormMessage className="sm:col-span-4 sm:text-right" />
+                           <FormMessage className="sm:col-span-3 sm:col-start-2" />
                           </FormItem>
                       )}
                       />
@@ -866,7 +849,7 @@ export default function InventoryPage() {
                           <FormControl className="sm:col-span-3">
                               <Input {...field} />
                           </FormControl>
-                          <FormMessage className="sm:col-span-4 sm:text-right" />
+                           <FormMessage className="sm:col-span-3 sm:col-start-2" />
                           </FormItem>
                       )}
                       />
@@ -916,8 +899,8 @@ export default function InventoryPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
-                  {isLoadingInventory ? "Deleting..." : "Delete Items"}
+              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory && isClient}>
+                  {(isLoadingInventory && isClient) ? "Deleting..." : "Delete Items"}
               </AlertDialogAction>
               </AlertDialogFooter>
           </AlertDialogContent>
@@ -943,10 +926,9 @@ export default function InventoryPage() {
 
       <InventoryImportDialog
           isOpen={uiStore.isInventoryImportDialogOpen}
-          onClose={() => { uiStore.closeInventoryImportDialog(); /* Consider resetting import dialog state here if needed */ }}
+          onClose={() => { uiStore.closeInventoryImportDialog(); }}
       />
 
     </fm.div>
   );
 }
-
