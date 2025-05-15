@@ -4,6 +4,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
+import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
 
@@ -37,6 +38,8 @@ interface InventoryState {
 
 const initialMockItems: Item[] = [];
 const initialMockLocations: StorageLocation[] = [];
+
+const inventoryDateFields = ['lastUpdated'];
 
 export const useInventoryStore = create(
   persist<InventoryState>(
@@ -175,43 +178,48 @@ export const useInventoryStore = create(
     }),
     {
       name: 'inventory-storage',
-      storage: createJSONStorage(() => localStorage),
-      serialize: (data) => {
-        const { items, locations, lastUpdated, ...restOfState } = data.state;
-        const serializedState = {
-          ...restOfState,
-          items: items.map(item => ({
-            ...item,
-            lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : String(item.lastUpdated),
-          })),
-          locations: locations.map(loc => ({
-            ...loc,
-            lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : String(loc.lastUpdated),
-          })),
-          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
-        };
-        return JSON.stringify({ ...data, state: serializedState });
-      },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
-        const state = data.state || {};
-        return {
-          ...data,
-          state: {
-            ...state,
-            items: Array.isArray(state.items) ? state.items.map((item: any) => ({
-              ...item,
-              lastUpdated: item.lastUpdated ? new Date(item.lastUpdated) : new Date(0),
-            })) : initialMockItems,
-            locations: Array.isArray(state.locations) ? state.locations.map((loc: any) => ({
-              ...loc,
-              lastUpdated: loc.lastUpdated ? new Date(loc.lastUpdated) : new Date(0),
-            })) : initialMockLocations,
-            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
-          },
-        };
-      },
+      storage: createJSONStorage(() => encryptedLocalStorage, {
+        replacer: (key, value) => {
+          if (inventoryDateFields.includes(key) && value instanceof Date) {
+            return value.toISOString();
+          }
+          return value;
+        },
+        reviver: (key, value) => {
+          if (inventoryDateFields.includes(key) && typeof value === 'string') {
+            const d = new Date(value);
+            if (!isNaN(d.getTime())) return d;
+          }
+          if (key === 'items' && Array.isArray(value)) {
+            return value.map((item: any) => {
+              const revivedItem = { ...item };
+              if (item.lastUpdated && typeof item.lastUpdated === 'string') {
+                const d = new Date(item.lastUpdated);
+                if (!isNaN(d.getTime())) revivedItem.lastUpdated = d;
+                else revivedItem.lastUpdated = new Date(0); 
+              } else if (!item.lastUpdated) {
+                revivedItem.lastUpdated = new Date(0);
+              }
+              return revivedItem;
+            });
+          }
+          if (key === 'locations' && Array.isArray(value)) {
+            return value.map((loc: any) => {
+              const revivedLoc = { ...loc };
+              if (loc.lastUpdated && typeof loc.lastUpdated === 'string') {
+                 const d = new Date(loc.lastUpdated);
+                if (!isNaN(d.getTime())) revivedLoc.lastUpdated = d;
+                else revivedLoc.lastUpdated = new Date(0);
+              } else if (!loc.lastUpdated) {
+                 revivedLoc.lastUpdated = new Date(0);
+              }
+              return revivedLoc;
+            });
+          }
+          return value;
+        },
+      }),
+      version: 1, // Example version
     }
   )
 );
-

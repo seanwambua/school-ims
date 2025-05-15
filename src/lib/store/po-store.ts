@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
 import { generateId } from '@/lib/utils'; 
+import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
 
@@ -19,6 +20,9 @@ interface PurchaseOrderState {
   getPendingPurchaseOrdersCount: () => number;
   setPurchaseOrders: (purchaseOrders: PurchaseOrder[]) => void;
 }
+
+const poDateFields = ['lastUpdated', 'dateGenerated', 'dateApproved', 'dateOrdered', 'dateReceived', 'dateCancelled'];
+
 
 export const usePurchaseOrderStore = create(
   persist<PurchaseOrderState>(
@@ -180,45 +184,53 @@ export const usePurchaseOrderStore = create(
     }),
     {
       name: 'po-storage',
-      storage: createJSONStorage(() => localStorage),
-      serialize: (data) => {
-        const { purchaseOrders, lastUpdated, ...restOfState } = data.state;
-        const serializedState = {
-          ...restOfState,
-          purchaseOrders: purchaseOrders.map(po => ({
-            ...po,
-            dateGenerated: po.dateGenerated instanceof Date ? po.dateGenerated.toISOString() : String(po.dateGenerated),
-            dateApproved: po.dateApproved instanceof Date ? po.dateApproved.toISOString() : po.dateApproved,
-            dateOrdered: po.dateOrdered instanceof Date ? po.dateOrdered.toISOString() : po.dateOrdered,
-            dateReceived: po.dateReceived instanceof Date ? po.dateReceived.toISOString() : po.dateReceived,
-            dateCancelled: po.dateCancelled instanceof Date ? po.dateCancelled.toISOString() : po.dateCancelled,
-            lastUpdated: po.lastUpdated instanceof Date ? po.lastUpdated.toISOString() : String(po.lastUpdated),
-          })),
-          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
-        };
-        return JSON.stringify({ ...data, state: serializedState });
-      },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
-        const state = data.state || {};
-        return {
-          ...data,
-          state: {
-            ...state,
-            purchaseOrders: Array.isArray(state.purchaseOrders) ? state.purchaseOrders.map((po: any) => ({
-              ...po,
-              dateGenerated: po.dateGenerated ? new Date(po.dateGenerated) : new Date(0),
-              dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined,
-              dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined,
-              dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined,
-              dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined,
-              lastUpdated: po.lastUpdated ? new Date(po.lastUpdated) : new Date(0),
-            })) : initialMockPurchaseOrders,
-            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
-          },
-        };
-      },
+      storage: createJSONStorage(() => encryptedLocalStorage, {
+        replacer: (key, value) => {
+          if (poDateFields.includes(key) && value instanceof Date) {
+            return value.toISOString();
+          }
+           if (key === 'purchaseOrders' && Array.isArray(value)) {
+            return value.map(po => {
+              const serializedPO = { ...po };
+              poDateFields.forEach(dateKey => {
+                if (po[dateKey] instanceof Date) {
+                  serializedPO[dateKey] = po[dateKey].toISOString();
+                }
+              });
+              return serializedPO;
+            });
+          }
+          return value;
+        },
+        reviver: (key, value) => {
+          if (poDateFields.includes(key) && typeof value === 'string') {
+            const d = new Date(value);
+            // Ensure optional dates are not set to epoch if they were undefined/null from older states
+            if (!isNaN(d.getTime())) return d;
+            if (value === null || value === undefined) return undefined; 
+          }
+          if (key === 'purchaseOrders' && Array.isArray(value)) {
+            return value.map((po: any) => {
+              const revivedPO = { ...po };
+              poDateFields.forEach(dateKey => {
+                if (po[dateKey] && typeof po[dateKey] === 'string') {
+                   const d = new Date(po[dateKey]);
+                   if (!isNaN(d.getTime())) revivedPO[dateKey] = d;
+                   else if (po[dateKey] === null || po[dateKey] === undefined) revivedPO[dateKey] = undefined;
+                   else revivedPO[dateKey] = new Date(0);
+                } else if (!po[dateKey] && (dateKey !== 'dateGenerated' && dateKey !== 'lastUpdated') ) { // these two are required
+                    revivedPO[dateKey] = undefined;
+                } else if (!po[dateKey]) {
+                    revivedPO[dateKey] = new Date(0);
+                }
+              });
+              return revivedPO;
+            });
+          }
+          return value;
+        },
+      }),
+      version: 1,
     }
   )
 );
-

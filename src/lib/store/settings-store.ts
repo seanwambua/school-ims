@@ -1,15 +1,16 @@
+
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 import type { StaffFormValues, GradeFormValues } from '@/lib/schemas';
+import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const initialCategories: string[] = [];
 const initialUnits: string[] = [];
 const initialStaff: StaffMember[] = [];
 const initialGrades: Grade[] = [];
 const initialSuppliers: string[] = [];
-
 
 interface SettingsState {
   categories: string[];
@@ -27,7 +28,7 @@ interface SettingsState {
   updateUnit: (oldUnit: string, newUnit: string) => { success: boolean, message?: string };
   deleteUnit: (unit: string) => void;
 
-  addStaffMember: (staffData: Partial<Omit<StaffFormValues, 'id'>> & Pick<StaffFormValues, 'name'>) => { success: boolean, message?: string, data?: StaffMember }; // Allow partial for role etc.
+  addStaffMember: (staffData: Partial<Omit<StaffFormValues, 'id'>> & Pick<StaffFormValues, 'name'>) => { success: boolean, message?: string, data?: StaffMember };
   updateStaffMember: (staffId: string, staffData: Omit<StaffFormValues, 'id'>) => { success: boolean, message?: string, data?: StaffMember };
   deleteStaffMember: (staffId: string) => void;
   deleteMultipleStaffMembers: (staffIds: string[]) => void;
@@ -101,6 +102,8 @@ const createNamedItemOperations = (
   };
 };
 
+const settingsDateFields = ['lastUpdated'];
+
 
 export const useSettingsStore = create(
   persist<SettingsState>(
@@ -131,8 +134,8 @@ export const useSettingsStore = create(
 
         addStaffMember: (staffData) => {
           const trimmedName = staffData.name.trim();
-          const trimmedRole = (staffData.role || 'Staff').trim(); // Default to 'Staff' if role not provided
-          if (!trimmedName) { // Role is now optional for adding, but name is not
+          const trimmedRole = (staffData.role || 'Staff').trim(); 
+          if (!trimmedName) { 
             return { success: false, message: "Staff name cannot be empty." };
           }
           if (get().staffMembers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase())) {
@@ -273,40 +276,61 @@ export const useSettingsStore = create(
     },
     {
       name: 'settings-storage',
-      storage: createJSONStorage(() => localStorage),
-      serialize: (data) => {
-        const { staffMembers, grades, lastUpdated, ...restOfState } = data.state;
-        const serializedState = {
-          ...restOfState,
-          staffMembers: staffMembers.map(staff => ({
-            ...staff,
-            lastUpdated: staff.lastUpdated instanceof Date ? staff.lastUpdated.toISOString() : String(staff.lastUpdated),
-          })),
-          grades: grades.map(grade => ({
-            ...grade,
-            lastUpdated: grade.lastUpdated instanceof Date ? grade.lastUpdated.toISOString() : String(grade.lastUpdated),
-          })),
-          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
-        };
-        return JSON.stringify({ ...data, state: serializedState });
-      },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
-        const state = data.state || {};
-        return {
-          ...data,
-          state: {
-            ...state,
-            categories: Array.isArray(state.categories) ? state.categories.filter((c: unknown): c is string => typeof c === 'string' && c.trim() !== "").sort() : initialCategories,
-            units: Array.isArray(state.units) ? state.units.filter((u: unknown): u is string => typeof u === 'string' && u.trim() !== "").sort() : initialUnits,
-            suppliers: Array.isArray(state.suppliers) ? state.suppliers.filter((s: unknown): s is string => typeof s === 'string' && s.trim() !== "").sort() : initialSuppliers,
-            staffMembers: Array.isArray(state.staffMembers) ? state.staffMembers.map((s: any) => ({...s, lastUpdated: s.lastUpdated ? new Date(s.lastUpdated) : new Date(0) })).sort((a: StaffMember, b: StaffMember) => a.name.localeCompare(b.name)) : initialStaff,
-            grades: Array.isArray(state.grades) ? state.grades.map((g: any) => ({...g, lastUpdated: g.lastUpdated ? new Date(g.lastUpdated) : new Date(0)})).sort((a: Grade, b: Grade) => a.name.localeCompare(b.name)) : initialGrades,
-            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0), 
-          },
-        };
-      },
+      storage: createJSONStorage(() => encryptedLocalStorage, {
+        replacer: (key, value) => {
+          if (settingsDateFields.includes(key) && value instanceof Date) {
+            return value.toISOString();
+          }
+          // For arrays of objects, handle their date fields
+          if (key === 'staffMembers' && Array.isArray(value)) {
+            return value.map(member => ({
+              ...member,
+              lastUpdated: member.lastUpdated instanceof Date ? member.lastUpdated.toISOString() : member.lastUpdated,
+            }));
+          }
+          if (key === 'grades' && Array.isArray(value)) {
+            return value.map(grade => ({
+              ...grade,
+              lastUpdated: grade.lastUpdated instanceof Date ? grade.lastUpdated.toISOString() : grade.lastUpdated,
+            }));
+          }
+          return value;
+        },
+        reviver: (key, value) => {
+          if (settingsDateFields.includes(key) && typeof value === 'string') {
+            const d = new Date(value);
+            if (!isNaN(d.getTime())) return d;
+          }
+           if (key === 'staffMembers' && Array.isArray(value)) {
+            return value.map((member: any) => {
+              const revivedMember = { ...member };
+              if (member.lastUpdated && typeof member.lastUpdated === 'string') {
+                 const d = new Date(member.lastUpdated);
+                if (!isNaN(d.getTime())) revivedMember.lastUpdated = d;
+                else revivedMember.lastUpdated = new Date(0);
+              } else if (!member.lastUpdated){
+                 revivedMember.lastUpdated = new Date(0);
+              }
+              return revivedMember;
+            });
+          }
+          if (key === 'grades' && Array.isArray(value)) {
+            return value.map((grade: any) => {
+               const revivedGrade = { ...grade };
+              if (grade.lastUpdated && typeof grade.lastUpdated === 'string') {
+                const d = new Date(grade.lastUpdated);
+                if (!isNaN(d.getTime())) revivedGrade.lastUpdated = d;
+                else revivedGrade.lastUpdated = new Date(0);
+              } else if (!grade.lastUpdated) {
+                revivedGrade.lastUpdated = new Date(0);
+              }
+              return revivedGrade;
+            });
+          }
+          return value;
+        },
+      }),
+      version: 1,
     }
   )
 );
-

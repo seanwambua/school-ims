@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Fulfillment, FulfillmentType, FulfillmentItem } from '@/lib/types';
 import { generateId } from '@/lib/utils';
+import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const initialMockFulfillments: Fulfillment[] = [];
 
@@ -18,6 +19,8 @@ interface FulfillmentState {
   setFulfillments: (fulfillments: Fulfillment[]) => void;
 }
 
+const fulfillmentDateFields = ['lastUpdated', 'dateIssued'];
+
 export const useFulfillmentStore = create(
   persist<FulfillmentState>(
     (set, get) => ({
@@ -28,7 +31,7 @@ export const useFulfillmentStore = create(
         const newFulfillment: Fulfillment = {
           ...fulfillmentData,
           id: generateId('fulfill'),
-          items: Array.isArray(fulfillmentData.items) ? fulfillmentData.items.map(item => ({ ...item })) : [], // Ensure items array is correctly structured
+          items: Array.isArray(fulfillmentData.items) ? fulfillmentData.items.map(item => ({ ...item })) : [], 
           dateIssued: dateIssued || new Date(),
           lastUpdated: new Date(),
         };
@@ -72,7 +75,7 @@ export const useFulfillmentStore = create(
       setFulfillments: (fulfillments) => set({ 
           fulfillments: fulfillments.map(f => ({
               ...f, 
-              items: Array.isArray(f.items) ? f.items.map(item => ({...item })) : [], // Ensure items are correctly mapped
+              items: Array.isArray(f.items) ? f.items.map(item => ({...item })) : [], 
               dateIssued: f.dateIssued ? new Date(f.dateIssued) : new Date(), 
               lastUpdated: f.lastUpdated ? new Date(f.lastUpdated) : new Date()
           })).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
@@ -81,39 +84,48 @@ export const useFulfillmentStore = create(
     }),
     {
       name: 'fulfillment-storage',
-      storage: createJSONStorage(() => localStorage),
-      serialize: (data) => {
-        const { fulfillments, lastUpdated, ...restOfState } = data.state;
-        const serializedState = {
-          ...restOfState,
-          fulfillments: fulfillments.map(fulfillment => ({
-            ...fulfillment,
-            items: Array.isArray(fulfillment.items) ? fulfillment.items.map(item => ({...item })) : [], // Serialize items
-            dateIssued: fulfillment.dateIssued instanceof Date ? fulfillment.dateIssued.toISOString() : String(fulfillment.dateIssued),
-            lastUpdated: fulfillment.lastUpdated instanceof Date ? fulfillment.lastUpdated.toISOString() : String(fulfillment.lastUpdated),
-          })),
-          lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
-        };
-        return JSON.stringify({ ...data, state: serializedState });
-      },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
-        const state = data.state || {};
-        return {
-          ...data,
-          state: {
-            ...state,
-            fulfillments: Array.isArray(state.fulfillments) ? state.fulfillments.map((fulfillment: any) => ({
-              ...fulfillment,
-              items: Array.isArray(fulfillment.items) ? fulfillment.items.map((item: any) => ({...item})) : [], // Deserialize items
-              dateIssued: fulfillment.dateIssued ? new Date(fulfillment.dateIssued) : new Date(0),
-              lastUpdated: fulfillment.lastUpdated ? new Date(fulfillment.lastUpdated) : new Date(0),
-            })) : initialMockFulfillments,
-            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
-          },
-        };
-      },
+      storage: createJSONStorage(() => encryptedLocalStorage, {
+        replacer: (key, value) => {
+          if (fulfillmentDateFields.includes(key) && value instanceof Date) {
+            return value.toISOString();
+          }
+          if (key === 'fulfillments' && Array.isArray(value)) {
+            return value.map(f => {
+              const serializedF = { ...f };
+              fulfillmentDateFields.forEach(dateKey => {
+                 if (f[dateKey] instanceof Date) {
+                  serializedF[dateKey] = f[dateKey].toISOString();
+                }
+              });
+              return serializedF;
+            });
+          }
+          return value;
+        },
+        reviver: (key, value) => {
+          if (fulfillmentDateFields.includes(key) && typeof value === 'string') {
+            const d = new Date(value);
+            if (!isNaN(d.getTime())) return d;
+          }
+          if (key === 'fulfillments' && Array.isArray(value)) {
+            return value.map((f: any) => {
+              const revivedF = { ...f };
+              fulfillmentDateFields.forEach(dateKey => {
+                if (f[dateKey] && typeof f[dateKey] === 'string') {
+                  const d = new Date(f[dateKey]);
+                  if (!isNaN(d.getTime())) revivedF[dateKey] = d;
+                  else revivedF[dateKey] = new Date(0);
+                } else if (!f[dateKey]) {
+                  revivedF[dateKey] = new Date(0);
+                }
+              });
+              return revivedF;
+            });
+          }
+          return value;
+        },
+      }),
+      version: 1,
     }
   )
 );
-

@@ -4,6 +4,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 import { useInventoryStore } from './inventory-store'; 
+import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const initialMockRequisitions: Requisition[] = [];
 
@@ -12,7 +13,7 @@ interface RequisitionState {
   lastUpdated: Date;
   addRequisition: (requisitionData: Omit<Requisition, 'id' | 'requisitionNumber' | 'dateRequested' | 'status' | 'isAmended' | 'lastUpdated'>) => Requisition;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminId?: string) => void;
-  batchUpdateRequisitionStatus: (requisitionIds: string[], status: RequisitionStatus, adminId?: string) => number; // New
+  batchUpdateRequisitionStatus: (requisitionIds: string[], status: RequisitionStatus, adminId?: string) => number; 
   updateRequisition: (updatedRequisitionData: Omit<Requisition, 'totalAmount' | 'dateRequested' | 'requisitionNumber' | 'isAmended' | 'lastUpdated'> & { id: string }) => void; 
   deleteRequisition: (requisitionId: string) => void;
   deleteMultipleRequisitions: (requisitionIds: string[]) => void; 
@@ -87,6 +88,7 @@ const consolidateRequisitionItems = (items: RequisitionItem[]): RequisitionItem[
   return Array.from(itemMap.values());
 };
 
+const requisitionDateFields = ['lastUpdated', 'dateRequested', 'dateApproved', 'dateIssued'];
 
 export const useRequisitionStore = create(
   persist<RequisitionState>(
@@ -180,11 +182,11 @@ export const useRequisitionStore = create(
       batchUpdateRequisitionStatus: (requisitionIds, status, adminId) => {
         let updatedCount = 0;
         const validTransitions: Record<RequisitionStatus, RequisitionStatus[]> = {
-            Pending: ['Approved', 'Rejected', 'Issued', 'Partially Issued'], // Can also be directly fulfilled
-            Approved: ['Issued', 'Partially Issued', 'Rejected'], // Can be fulfilled or rejected
-            Rejected: ['Pending'], // Can be moved back to pending for re-evaluation/edit
-            Issued: [], // Terminal status
-            'Partially Issued': ['Issued', 'Rejected'], // Can be fully issued or remaining rejected
+            Pending: ['Approved', 'Rejected', 'Issued', 'Partially Issued'],
+            Approved: ['Issued', 'Partially Issued', 'Rejected'], 
+            Rejected: ['Pending'], 
+            Issued: [], 
+            'Partially Issued': ['Issued', 'Rejected'], 
         };
 
         set((state) => {
@@ -259,42 +261,52 @@ export const useRequisitionStore = create(
     }),
     {
       name: 'requisition-storage',
-      storage: createJSONStorage(() => localStorage),
-      serialize: (data) => {
-        const { requisitions, lastUpdated, ...restOfState } = data.state;
-        const serializedState = {
-            ...restOfState,
-            requisitions: requisitions.map(req => ({
-              ...req,
-              dateRequested: req.dateRequested instanceof Date ? req.dateRequested.toISOString() : String(req.dateRequested),
-              dateApproved: req.dateApproved instanceof Date ? req.dateApproved.toISOString() : req.dateApproved,
-              dateIssued: req.dateIssued instanceof Date ? req.dateIssued.toISOString() : req.dateIssued,
-              lastUpdated: req.lastUpdated instanceof Date ? req.lastUpdated.toISOString() : String(req.lastUpdated),
-            })),
-            lastUpdated: lastUpdated instanceof Date ? lastUpdated.toISOString() : String(lastUpdated),
-        };
-        return JSON.stringify({ ...data, state: serializedState });
-      },
-      deserialize: (str) => {
-        const data = JSON.parse(str);
-        const state = data.state || {};
-        return {
-          ...data,
-          state: {
-            ...state,
-            requisitions: Array.isArray(state.requisitions) ? state.requisitions.map((req: any) => ({
-              ...req,
-              dateRequested: req.dateRequested ? new Date(req.dateRequested) : new Date(0),
-              dateApproved: req.dateApproved ? new Date(req.dateApproved) : undefined,
-              dateIssued: req.dateIssued ? new Date(req.dateIssued) : undefined,
-              lastUpdated: req.lastUpdated ? new Date(req.lastUpdated) : new Date(0),
-            })) : initialMockRequisitions,
-            lastUpdated: state.lastUpdated ? new Date(state.lastUpdated) : new Date(0),
-          },
-        };
-      },
+      storage: createJSONStorage(() => encryptedLocalStorage, {
+        replacer: (key, value) => {
+          if (requisitionDateFields.includes(key) && value instanceof Date) {
+            return value.toISOString();
+          }
+          if (key === 'requisitions' && Array.isArray(value)) {
+            return value.map(req => {
+              const serializedReq = { ...req };
+              requisitionDateFields.forEach(dateKey => {
+                if (req[dateKey] instanceof Date) {
+                  serializedReq[dateKey] = req[dateKey].toISOString();
+                }
+              });
+              return serializedReq;
+            });
+          }
+          return value;
+        },
+        reviver: (key, value) => {
+          if (requisitionDateFields.includes(key) && typeof value === 'string') {
+            const d = new Date(value);
+            if (!isNaN(d.getTime())) return d;
+          }
+          if (key === 'requisitions' && Array.isArray(value)) {
+            return value.map((req: any) => {
+              const revivedReq = { ...req };
+              requisitionDateFields.forEach(dateKey => {
+                 if (req[dateKey] && typeof req[dateKey] === 'string') {
+                    const d = new Date(req[dateKey]);
+                    // Ensure optional dates are not set to epoch if they were undefined/null
+                    if (!isNaN(d.getTime())) revivedReq[dateKey] = d;
+                    else if (req[dateKey] === null || req[dateKey] === undefined) revivedReq[dateKey] = undefined;
+                    else revivedReq[dateKey] = new Date(0); // Fallback for unparseable but present strings
+                } else if (!req[dateKey] && (dateKey === 'dateApproved' || dateKey === 'dateIssued')) {
+                     revivedReq[dateKey] = undefined; // Explicitly set optional dates to undefined
+                } else if (!req[dateKey]) {
+                    revivedReq[dateKey] = new Date(0); // Fallback for required dates
+                }
+              });
+              return revivedReq;
+            });
+          }
+          return value;
+        },
+      }),
+      version: 1,
     }
   )
 );
-
-
