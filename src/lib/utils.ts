@@ -3,7 +3,7 @@ import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as Papa from 'papaparse';
 import { format, isValid, parseISO } from "date-fns";
-import { getEncryptionStatus, ENCRYPTION_PREFIX } from './localStorageEncryptionService';
+import { ENCRYPTION_PREFIX } from './localStorageEncryptionService'; // ENCRYPTION_PREFIX is already exported
 
 
 export function cn(...inputs: ClassValue[]) {
@@ -23,11 +23,9 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
   }
 
   if (data.length === 0) {
-    // console.warn("No data provided for CSV export (empty array)."); // Allow exporting empty file if headers are desired
-    // return;
+    // Allow exporting empty file if headers are desired
   }
 
-  // Ensure all items are objects, or handle primitives gracefully by wrapping them
   const processedData = data.map(item => (typeof item === 'object' && item !== null) ? item : { value: item });
 
 
@@ -74,28 +72,18 @@ export function downloadTextFile(content: string, filename: string, contentType:
 }
 
 
-// --- Mock Encryption/Decryption for LocalStorage ---
-// IMPORTANT DISCLAIMER:
-// These functions provide basic obfuscation and are NOT cryptographically secure.
-// They are intended for demonstration purposes only.
-// !!! DO NOT USE THIS FOR SENSITIVE DATA IN PRODUCTION !!!
-// For robust data protection, prioritize server-side encryption and secure key management.
-
 const MOCK_ENCRYPTION_KEY = "SchoolFlowDemoKey"; 
 
-// Helper to convert a string to a Uint8Array (UTF-8 encoded)
 function stringToUint8Array(str: string): Uint8Array {
   const encoder = new TextEncoder();
   return encoder.encode(str);
 }
 
-// Helper to convert a Uint8Array (UTF-8 encoded) to a string
 function uint8ArrayToString(arr: Uint8Array): string {
   const decoder = new TextDecoder();
   return decoder.decode(arr);
 }
 
-// Helper to convert Uint8Array to a "binary string" suitable for btoa
 function uint8ArrayToBinaryString(arr: Uint8Array): string {
   let binary = '';
   arr.forEach((byte) => {
@@ -104,7 +92,6 @@ function uint8ArrayToBinaryString(arr: Uint8Array): string {
   return binary;
 }
 
-// Helper to convert a "binary string" (from atob) back to Uint8Array
 function binaryStringToUint8Array(binaryStr: string): Uint8Array {
   const len = binaryStr.length;
   const bytes = new Uint8Array(len);
@@ -118,7 +105,7 @@ function binaryStringToUint8Array(binaryStr: string): Uint8Array {
 export function mockEncrypt(text: string): string {
   if (typeof window === 'undefined' || !text) return text;
   try {
-    const textBytes = stringToUint8Array(text); // Handles UTF-8
+    const textBytes = stringToUint8Array(text); 
     const keyBytes = stringToUint8Array(MOCK_ENCRYPTION_KEY);
     const xorResultBytes = new Uint8Array(textBytes.length);
 
@@ -134,7 +121,7 @@ export function mockEncrypt(text: string): string {
   }
 }
 
-export function mockDecrypt(cipherTextBase64: string): string {
+export function mockDecrypt(cipherTextBase64: string): string | null {
   if (typeof window === 'undefined' || !cipherTextBase64) return cipherTextBase64;
   try {
     const binaryString = atob(cipherTextBase64);
@@ -147,9 +134,10 @@ export function mockDecrypt(cipherTextBase64: string): string {
       originalTextBytes[i] = xorResultBytes[i] ^ keyBytes[i % keyBytes.length];
     }
     
-    return uint8ArrayToString(originalTextBytes); // Decodes from UTF-8
+    return uint8ArrayToString(originalTextBytes); 
   } catch (e) {
-    return cipherTextBase64; 
+    console.error("Mock decryption failed for input:", cipherTextBase64, e);
+    return null; 
   }
 }
 
@@ -168,40 +156,37 @@ export const safeFormatDate = (dateInput: Date | string | undefined, dateFormat:
   return isValid(dateObj) ? format(dateObj, dateFormat) : '';
 };
 
-// Helper function to get display value (decrypt if needed)
 export function getDisplayValue(value: string | undefined | null): string {
     if (typeof value !== 'string' || !value) {
-        return value || '';
+        return ''; // Default to empty string for falsy inputs (null, undefined, empty string)
     }
-    const encryptionStatus = getEncryptionStatus();
-    if (encryptionStatus === 'encrypted' && value.startsWith(ENCRYPTION_PREFIX)) {
-        try {
-            return mockDecrypt(value.substring(ENCRYPTION_PREFIX.length));
-        } catch (e) {
-            console.warn("Failed to decrypt value for display:", value, e);
-            return value; // Or return a placeholder like "[Encrypted Data]"
+    if (value.startsWith(ENCRYPTION_PREFIX)) {
+        const encryptedPart = value.substring(ENCRYPTION_PREFIX.length);
+        const decrypted = mockDecrypt(encryptedPart);
+        if (decrypted === null) {
+            // Decryption failed
+            console.warn(`Failed to decrypt value: ${value}. Displaying placeholder.`);
+            return "[Decryption Error]"; 
         }
+        return decrypted;
     }
-    return value;
+    return value; // Not prefixed, return as is
 }
 
-// Helper function to prepare value for storage (encrypt if needed)
 export function prepareValueForStorage(plainValue: string | undefined | null): string | undefined {
-    if (plainValue === undefined || plainValue === null || plainValue === '') return undefined; // Keep empty or undefined as is
-    const valueStr = String(plainValue);
-    const encryptionStatus = getEncryptionStatus();
-    if (encryptionStatus === 'encrypted') {
-        // Avoid double encryption
-        if (valueStr.startsWith(ENCRYPTION_PREFIX)) return valueStr;
+    if (plainValue === undefined || plainValue === null || String(plainValue).trim() === '') return undefined;
+    const valueStr = String(plainValue).trim();
+    if (typeof window !== 'undefined' && window.localStorage.getItem('localStorageEncryptionStatus') === 'encrypted') {
+        if (valueStr.startsWith(ENCRYPTION_PREFIX)) return valueStr; // Avoid double encryption
         return ENCRYPTION_PREFIX + mockEncrypt(valueStr);
     }
     return valueStr;
 }
 
-// Helper for optional fields that could be string or undefined
 export function prepareOptionalValueForStorage(plainValue: string | undefined | null): string | undefined {
     if (plainValue === undefined || plainValue === null || String(plainValue).trim() === '') {
         return undefined;
     }
     return prepareValueForStorage(String(plainValue));
 }
+
