@@ -38,12 +38,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Skeleton } from '@/components/ui/skeleton';
-// import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { motion as fm } from "framer-motion"; 
 import { StaffManagementSection } from '@/components/management/StaffManagementSection';
 import { GradesManagementSection } from '@/components/management/GradesManagementSection';
-import { getDisplayValue } from '@/lib/utils';
+import { getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
+import Image from "next/image";
 
 
 type SettingType = 'category' | 'unit' | 'supplier';
@@ -53,24 +53,22 @@ interface EditableNameListProps {
   title: string;
   description: string;
   itemType: SettingType;
-  items: string[]; // These should be pre-processed with getDisplayValue before passing
+  items: string[]; 
   onAdd: (name: string, type: SettingType) => { success: boolean, message?: string };
   onUpdate: (oldName: string, newName: string, type: SettingType) => { success: boolean, message?: string };
   onDelete: (name: string, type: SettingType) => void;
   isLoading: boolean;
-  // currentUserContext: ReturnType<typeof useCurrentUserIdentity>; // Audit logging disabled
 }
 
 const EditableNameList: React.FC<EditableNameListProps> = ({
   title,
   description,
   itemType,
-  items, // Expecting already display-ready items
+  items, 
   onAdd,
   onUpdate,
   onDelete,
   isLoading,
-  // currentUserContext, // Audit logging disabled
 }) => {
   const { toast } = useToast();
   const {
@@ -95,7 +93,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   React.useEffect(() => {
     if (activeDialogType === itemType) {
       if (dialogMode === 'edit' && currentEditingName) {
-        form.reset({ name: currentEditingName }); // currentEditingName is already display value
+        form.reset({ name: currentEditingName }); 
       } else if (dialogMode === 'add') {
         form.reset({ name: "" });
       }
@@ -106,7 +104,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     setActiveDialogType(itemType); 
     if (name) {
       setDialogMode('edit');
-      openEditDialog(name); // name is already display value
+      openEditDialog(name); 
     } else {
       setDialogMode('add');
       form.reset({ name: "" }); 
@@ -123,15 +121,13 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 
   const handleSubmit = (values: SimpleNameFormValues) => {
     let result: { success: boolean, message?: string } | undefined;
-    const trimmedName = values.name.trim(); // This is plain text from form
+    const trimmedName = values.name.trim(); 
+    const valueToStore = prepareValueForStorage(trimmedName)!;
+
     if (dialogMode === 'edit' && currentEditingName) {
-      // currentEditingName is the old display value. onUpdate will handle preparing it for storage.
-      result = onUpdate(currentEditingName, trimmedName, itemType);
-      // logAuditEvent({action: `UPDATE_${itemType.toUpperCase()}` as any, details: `Updated ${itemType} from "${currentEditingName}" to "${trimmedName}"`, status: result?.success ? 'success' : 'failure', userContext: currentUserContext, previousState: {name: currentEditingName}, newState: {name: trimmedName}}); // Audit logging disabled
+      result = onUpdate(currentEditingName, valueToStore, itemType);
     } else if (dialogMode === 'add') {
-      // trimmedName is plain text. onAdd will handle preparing for storage.
-      result = onAdd(trimmedName, itemType);
-      // logAuditEvent({action: `ADD_${itemType.toUpperCase()}` as any, details: `Added ${itemType} "${trimmedName}"`, status: result?.success ? 'success' : 'failure', userContext: currentUserContext, newState: {name: trimmedName}}); // Audit logging disabled
+      result = onAdd(valueToStore, itemType);
     }
 
     if (result?.success) {
@@ -144,7 +140,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   };
 
   const openDeleteConfirmation = (name: string) => {
-    setNameToDelete(name); // name is display value
+    setNameToDelete(name); 
     setAlertOpen(true);
   };
 
@@ -155,9 +151,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 
   const executeDelete = () => {
     if (nameToDelete) {
-      // nameToDelete is display value. onDelete will handle finding the raw value if needed.
-      onDelete(nameToDelete, itemType);
-      // logAuditEvent({action: `DELETE_${itemType.toUpperCase()}` as any, details: `Deleted ${itemType} "${nameToDelete}"`, status: 'success', userContext: currentUserContext, previousState: {name: nameToDelete}}); // Audit logging disabled
+      onDelete(nameToDelete, itemType); 
       toast({ title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} Deleted`, description: `"${nameToDelete}" removed.`, variant: "destructive" });
     }
     closeDeleteConfirmation();
@@ -184,7 +178,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
               Array(3).fill(null).map((_, index) => (
                 <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><Skeleton className="h-5 w-2/3 rounded-md" /><div className="space-x-1"><Skeleton className="h-8 w-8 rounded-md" /><Skeleton className="h-8 w-8 rounded-md" /></div></div>
               ))
-            ) : displayItems.length > 0 ? displayItems.map((item) => ( // Use displayItems
+            ) : displayItems.length > 0 ? displayItems.map((item) => ( 
               <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span><div className="space-x-1 shrink-0"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${item}`}><Trash2 className="h-4 w-4" /></Button></div></div>
             )) : <p className="text-sm text-muted-foreground text-center py-4">No {itemType}s defined. Add one to get started.</p>}
           </div>
@@ -273,16 +267,13 @@ export default function SettingsPage() {
     units: storeUnits, addUnit, updateUnit, deleteUnit,
     suppliers: storeSuppliers, addSupplier, updateSupplier, deleteSupplier,
   } = useSettingsStore();
-  // const currentUser = useCurrentUserIdentity(); // Audit logging disabled
 
   const [isClient, setIsClient] = React.useState(false);
 
   React.useEffect(() => {
     setIsClient(true);
-    // logAuditEvent({action: 'VIEW_SETTINGS_PAGE', details: 'User viewed general settings page.', userContext: currentUser}); // Audit logging disabled
-  }, []); // Audit logging disabled
+  }, []);
 
-  // Prepare display-ready arrays
   const displayCategories = React.useMemo(() => isClient ? storeCategories.map(cat => getDisplayValue(cat)) : [], [isClient, storeCategories]);
   const displayUnits = React.useMemo(() => isClient ? storeUnits.map(unit => getDisplayValue(unit)) : [], [isClient, storeUnits]);
   const displaySuppliers = React.useMemo(() => isClient ? storeSuppliers.map(sup => getDisplayValue(sup)) : [], [isClient, storeSuppliers]);
@@ -306,7 +297,9 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Card>
               <CardHeader><CardTitle>Manage Staff Members</CardTitle><CardDescription>Add, edit, or remove staff members.</CardDescription></CardHeader>
-              <CardContent className="flex justify-center items-center py-6"><Users className="h-16 w-16 text-muted-foreground" /></CardContent>
+              <CardContent className="flex justify-center items-center py-6 relative aspect-video">
+                <Image src="https://placehold.co/300x200.png" alt="Staff management illustration" layout="fill" objectFit="cover" className="rounded-md opacity-70" data-ai-hint="team collaboration meeting" />
+              </CardContent>
               <CardFooter>
                 <Popover>
                   <PopoverTrigger asChild>
@@ -321,7 +314,9 @@ export default function SettingsPage() {
 
           <Card>
               <CardHeader><CardTitle>Manage Grades/Classes</CardTitle><CardDescription>Add, edit, or remove grades or classes.</CardDescription></CardHeader>
-              <CardContent className="flex justify-center items-center py-6"><BookOpen className="h-16 w-16 text-muted-foreground" /></CardContent>
+              <CardContent className="flex justify-center items-center py-6 relative aspect-video">
+                 <Image src="https://placehold.co/300x200.png" alt="Grades management illustration" layout="fill" objectFit="cover" className="rounded-md opacity-70" data-ai-hint="classroom students education" />
+              </CardContent>
               <CardFooter>
                 <Popover>
                   <PopoverTrigger asChild>
@@ -341,11 +336,10 @@ export default function SettingsPage() {
           description="Manage categories for inventory items."
           itemType="category"
           items={displayCategories}
-          onAdd={(name, type) => commonActions[type].add(name)} // Name is plain text
-          onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)} // Names are plain text
-          onDelete={(name, type) => commonActions[type].delete(name)} // Name is plain text
+          onAdd={(name, type) => commonActions[type].add(name)} 
+          onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)} 
+          onDelete={(name, type) => commonActions[type].delete(name)} 
           isLoading={!isClient}
-          // currentUserContext={currentUser} // Audit logging disabled
         />
 
         <EditableNameList
@@ -357,7 +351,6 @@ export default function SettingsPage() {
           onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
           onDelete={(name, type) => commonActions[type].delete(name)}
           isLoading={!isClient}
-          // currentUserContext={currentUser} // Audit logging disabled
         />
 
         <EditableNameList
@@ -369,10 +362,8 @@ export default function SettingsPage() {
           onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
           onDelete={(name, type) => commonActions[type].delete(name)}
           isLoading={!isClient}
-          // currentUserContext={currentUser} // Audit logging disabled
         />
       </div>
     </fm.div>
   );
 }
-

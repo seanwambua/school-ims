@@ -65,6 +65,7 @@ import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dial
 import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
 import { getEncryptionStatus, ENCRYPTION_PREFIX } from '@/lib/localStorageEncryptionService';
 import { motion as fm } from "framer-motion";
+import Image from "next/image";
 
 
 const ITEMS_PER_PAGE = 10;
@@ -159,9 +160,9 @@ export default function InventoryPage() {
           name: getDisplayValue(currentItem.name),
           description: getDisplayValue(currentItem.description),
           category: getDisplayValue(currentItem.category),
-          quantity: currentItem.quantity, // quantity is not encrypted
+          quantity: currentItem.quantity, 
           unit: getDisplayValue(currentItem.unit),
-          reorderPoint: currentItem.reorderPoint || 0, // reorderPoint is not encrypted
+          reorderPoint: currentItem.reorderPoint || 0, 
           location: getDisplayValue(currentItem.location),
           supplier: getDisplayValue(currentItem.supplier),
         });
@@ -189,14 +190,14 @@ export default function InventoryPage() {
   const handleAddItemSubmit = (values: ItemFormValues) => {
     const dataToStore: ItemFormValues = {
         ...values,
-        name: prepareValueForStorage(values.name)!, // Name is required
+        name: prepareValueForStorage(values.name)!, 
         description: prepareOptionalValueForStorage(values.description),
-        category: prepareValueForStorage(values.category)!, // Category is required
-        unit: prepareValueForStorage(values.unit)!, // Unit is required
+        category: prepareValueForStorage(values.category)!, 
+        unit: prepareValueForStorage(values.unit)!, 
         location: prepareOptionalValueForStorage(values.location),
         supplier: prepareOptionalValueForStorage(values.supplier),
     };
-    const newItem = addItemToStore(dataToStore);
+    addItemToStore(dataToStore); // Store should handle if it's new or update
     toast({
       title: "Item Added",
       description: `Successfully added "${values.name}" to inventory.`,
@@ -218,11 +219,7 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
     }
-    const itemToEditOriginal = getItemById(uiStore.editingItemId);
-    if (!itemToEditOriginal) {
-      toast({ title: "Error", description: "Cannot update item, original item data missing.", variant: "destructive" });
-      return;
-    }
+    
     const dataToStore: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>> = {
         ...values,
         name: prepareValueForStorage(values.name)!,
@@ -373,14 +370,14 @@ export default function InventoryPage() {
     if (searchTerm) {
       const lowerSearchTerm = searchTerm.toLowerCase();
       filtered = itemsForDisplay.filter(item =>
-        item.name.toLowerCase().includes(lowerSearchTerm) ||
-        (item.description && item.description.toLowerCase().includes(lowerSearchTerm)) ||
-        item.category.toLowerCase().includes(lowerSearchTerm) ||
-        (item.location && item.location.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.supplier && item.supplier.toLowerCase().includes(lowerSearchTerm))
+        getDisplayValue(item.name).toLowerCase().includes(lowerSearchTerm) ||
+        (getDisplayValue(item.description) && getDisplayValue(item.description).toLowerCase().includes(lowerSearchTerm)) ||
+        getDisplayValue(item.category).toLowerCase().includes(lowerSearchTerm) ||
+        (getDisplayValue(item.location) && getDisplayValue(item.location).toLowerCase().includes(lowerSearchTerm)) ||
+        (getDisplayValue(item.supplier) && getDisplayValue(item.supplier).toLowerCase().includes(lowerSearchTerm))
       );
     }
-    return filtered.sort((a, b) => a.name.localeCompare(b.name));
+    return filtered.sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
   }, [itemsForDisplay, searchTerm]);
 
 
@@ -414,7 +411,7 @@ export default function InventoryPage() {
 
   const handleBatchDeleteLocation = () => {
      const locationsToDeleteDetails = selectedLocationIds.map(id => getLocationById(id)).filter(Boolean) as StorageLocation[];
-     const locationsWithItems = locationsToDeleteDetails.filter(loc => itemsForDisplay.some(item => item.location === getDisplayValue(loc.name)));
+     const locationsWithItems = locationsToDeleteDetails.filter(loc => itemsForDisplay.some(item => getDisplayValue(item.location) === getDisplayValue(loc.name)));
 
     if (locationsWithItems.length > 0) {
         const locationNames = locationsWithItems.map(l => getDisplayValue(l.name)).join(', ');
@@ -458,14 +455,14 @@ export default function InventoryPage() {
       return;
     }
     const dataToExport = itemsForDisplay.map(item => ({
-      Name: item.name, // Already decrypted for display
-      Category: item.category,
+      Name: getDisplayValue(item.name),
+      Category: getDisplayValue(item.category),
       Quantity: item.quantity,
-      Unit: item.unit,
+      Unit: getDisplayValue(item.unit),
       'Reorder Point': item.reorderPoint,
-      Location: item.location || '',
-      Supplier: item.supplier || '',
-      Description: item.description || '',
+      Location: getDisplayValue(item.location) || '',
+      Supplier: getDisplayValue(item.supplier) || '',
+      Description: getDisplayValue(item.description) || '',
       'Last Updated': safeFormatDate(item.lastUpdated),
     }));
 
@@ -479,26 +476,18 @@ export default function InventoryPage() {
   };
 
   const handleExportEncryptedInventoryJSON = () => {
-    // Export storeItems which are in storage format (potentially encrypted)
     if (storeItems.length === 0) {
       toast({ title: "No Data", description: "There is no inventory data to encrypt and export.", variant: "destructive" });
       return;
     }
     try {
-      // Serialize the raw storeItems (which are already in correct storage format)
       const dataToExport = storeItems.map(item => ({
         ...item,
-        lastUpdated: item.lastUpdated.toISOString(), // Ensure date is stringified
+        lastUpdated: item.lastUpdated.toISOString(), 
       }));
       const jsonString = JSON.stringify(dataToExport, null, 2);
       
-      // No need to call mockEncrypt here if data is already encrypted in store
-      // But if the goal is to ensure it's *additionally* encrypted for export, then:
-      // const finalStringToExport = getEncryptionStatus() === 'encrypted' ? jsonString : mockEncrypt(jsonString);
-      // For now, let's assume we export the store's current state.
-      // If local storage is encrypted, this will be encrypted. If not, it will be plain.
-      // To *force* encryption for export regardless of current local storage state:
-      const stringToExport = mockEncrypt(jsonString); // Force encryption for export
+      const stringToExport = mockEncrypt(jsonString); 
 
       const now = new Date();
       const dateString = now.toISOString().split('T')[0];
@@ -534,7 +523,10 @@ export default function InventoryPage() {
             <Skeleton className="h-10 w-24 rounded-md" />
         </div>
         <Card>
-            <CardHeader><Skeleton className="h-6 w-1/4 rounded-md" /><Skeleton className="h-4 w-1/2 mt-2 rounded-md" /></CardHeader>
+            <CardHeader className="relative">
+              <Skeleton className="h-6 w-1/4 rounded-md" />
+              <Skeleton className="h-4 w-1/2 mt-2 rounded-md" />
+            </CardHeader>
             <CardContent>
                 <Skeleton className="h-10 w-full mb-6 rounded-md" /> 
                 <Skeleton className="h-96 w-full rounded-md" /> 
@@ -568,7 +560,17 @@ export default function InventoryPage() {
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="relative">
+            <div className="absolute top-4 right-4 h-32 w-48 rounded-md overflow-hidden opacity-20 dark:opacity-10">
+                 <Image 
+                    src="https://placehold.co/300x200.png" 
+                    alt="Abstract inventory background" 
+                    layout="fill" 
+                    objectFit="cover" 
+                    data-ai-hint="inventory items warehouse"
+                    className="pointer-events-none"
+                 />
+            </div>
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>Overview of all items currently in your inventory.</CardDescription>
         </CardHeader>
@@ -651,7 +653,7 @@ export default function InventoryPage() {
                     </div>
                 </div>
             )}
-             {!isClient && filteredAndSortedItems.length === 0 && storeItems.length > 0 && totalItemPages > 1 && ( // SSR Pagination Skeleton
+             {!isClient && filteredAndSortedItems.length === 0 && storeItems.length > 0 && totalItemPages > 1 && ( 
                 <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                     <Skeleton className="h-5 w-20 rounded-md" />
                     <div className="flex space-x-2">
@@ -716,19 +718,19 @@ export default function InventoryPage() {
                                       <Checkbox
                                         checked={selectedLocationIds.includes(location.id)}
                                         onCheckedChange={(checked) => handleSelectLocation(location.id, Boolean(checked))}
-                                        aria-label={`Select location ${location.name}`}
+                                        aria-label={`Select location ${getDisplayValue(location.name)}`}
                                         disabled={!isClient}
                                       />
                                     </TableCell>
                                     <TableCell>{index + 1}</TableCell>
-                                    <TableCell className="font-medium">{location.name}</TableCell>
-                                    <TableCell className="hidden sm:table-cell">{location.description ?? '-'}</TableCell>
+                                    <TableCell className="font-medium">{getDisplayValue(location.name)}</TableCell>
+                                    <TableCell className="hidden sm:table-cell">{getDisplayValue(location.description) ?? '-'}</TableCell>
                                     <TableCell className="text-right">
                                          <DropdownMenu>
                                              <DropdownMenuTrigger asChild>
                                                 <Button aria-haspopup="true" size="icon" variant="ghost">
                                                  <MoreHorizontal className="h-4 w-4" />
-                                                 <span className="sr-only">Toggle location menu for {location.name}</span>
+                                                 <span className="sr-only">Toggle location menu for {getDisplayValue(location.name)}</span>
                                                 </Button>
                                              </DropdownMenuTrigger>
                                              <DropdownMenuContent align="end">
@@ -771,8 +773,8 @@ export default function InventoryPage() {
             <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
               <ItemForm
                 form={addItemForm}
-                categories={categories}
-                units={units}
+                categories={categories.map(getDisplayValue)}
+                units={units.map(getDisplayValue)}
                 locations={locationsForDisplay}
                 addCategory={addCategory}
                 addUnit={addUnit}
@@ -793,7 +795,7 @@ export default function InventoryPage() {
       <Dialog open={uiStore.isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditItemDialog(); editItemForm.reset(defaultItemFormValues); }}}>
           <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
-                  <DialogTitle>Edit "{editItemForm.getValues().name || 'Item'}"</DialogTitle>
+                  <DialogTitle>Edit "{getDisplayValue(editItemForm.getValues().name) || 'Item'}"</DialogTitle>
                   <DialogDescription>Modify the details for this inventory item.</DialogDescription>
               </DialogHeader>
               {uiStore.editingItemId && getItemById(uiStore.editingItemId) ? (
@@ -801,8 +803,8 @@ export default function InventoryPage() {
                       <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
                           <ItemForm
                               form={editItemForm}
-                              categories={categories}
-                              units={units}
+                              categories={categories.map(getDisplayValue)}
+                              units={units.map(getDisplayValue)}
                               locations={locationsForDisplay}
                               addCategory={addCategory}
                               addUnit={addUnit}
