@@ -1,9 +1,9 @@
 
-
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as Papa from 'papaparse';
 import { format, isValid, parseISO } from "date-fns";
+import { getEncryptionStatus, ENCRYPTION_PREFIX } from './localStorageEncryptionService';
 
 
 export function cn(...inputs: ClassValue[]) {
@@ -23,17 +23,16 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
   }
 
   if (data.length === 0) {
-    console.warn("No data provided for CSV export (empty array).");
-    return;
+    // console.warn("No data provided for CSV export (empty array)."); // Allow exporting empty file if headers are desired
+    // return;
   }
 
-  if (!data.every(item => typeof item === 'object' && item !== null)) {
-    console.error("Data provided to exportDataToCSV contains non-object/non-array elements. Data Sample:", data.slice(0, 5));
-    return;
-  }
+  // Ensure all items are objects, or handle primitives gracefully by wrapping them
+  const processedData = data.map(item => (typeof item === 'object' && item !== null) ? item : { value: item });
+
 
   try {
-    const csv = Papa.unparse(data);
+    const csv = Papa.unparse(processedData);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     if (link.download !== undefined) { 
@@ -49,7 +48,7 @@ export function exportDataToCSV(data: Record<string, any>[], filename: string): 
       console.error("Browser does not support automatic CSV download.");
     }
   } catch (error) {
-    console.error("Error generating CSV with Papa.unparse:", error, "Input data sample (first 2 rows):", JSON.stringify(data.slice(0,2)));
+    console.error("Error generating CSV with Papa.unparse:", error, "Input data sample (first 2 rows):", JSON.stringify(processedData.slice(0,2)));
   }
 }
 
@@ -150,9 +149,6 @@ export function mockDecrypt(cipherTextBase64: string): string {
     
     return uint8ArrayToString(originalTextBytes); // Decodes from UTF-8
   } catch (e) {
-    // This can happen if cipherTextBase64 is not valid Base64, 
-    // or if the resulting bytes are not valid UTF-8 (less likely with TextDecoder).
-    // console.warn("Mock decryption process failed, returning original input.", e);
     return cipherTextBase64; 
   }
 }
@@ -161,9 +157,8 @@ export const safeFormatDate = (dateInput: Date | string | undefined, dateFormat:
   if (!dateInput) return '';
   let dateObj: Date;
   if (typeof dateInput === 'string') {
-    // Attempt to parse common date string formats, including ISO
-    dateObj = parseISO(dateInput); // date-fns parseISO is robust
-    if (!isValid(dateObj)) { // If parseISO fails, try new Date() as a fallback
+    dateObj = parseISO(dateInput); 
+    if (!isValid(dateObj)) { 
       dateObj = new Date(dateInput);
     }
   } else {
@@ -173,3 +168,40 @@ export const safeFormatDate = (dateInput: Date | string | undefined, dateFormat:
   return isValid(dateObj) ? format(dateObj, dateFormat) : '';
 };
 
+// Helper function to get display value (decrypt if needed)
+export function getDisplayValue(value: string | undefined | null): string {
+    if (typeof value !== 'string' || !value) {
+        return value || '';
+    }
+    const encryptionStatus = getEncryptionStatus();
+    if (encryptionStatus === 'encrypted' && value.startsWith(ENCRYPTION_PREFIX)) {
+        try {
+            return mockDecrypt(value.substring(ENCRYPTION_PREFIX.length));
+        } catch (e) {
+            console.warn("Failed to decrypt value for display:", value, e);
+            return value; // Or return a placeholder like "[Encrypted Data]"
+        }
+    }
+    return value;
+}
+
+// Helper function to prepare value for storage (encrypt if needed)
+export function prepareValueForStorage(plainValue: string | undefined | null): string | undefined {
+    if (plainValue === undefined || plainValue === null || plainValue === '') return undefined; // Keep empty or undefined as is
+    const valueStr = String(plainValue);
+    const encryptionStatus = getEncryptionStatus();
+    if (encryptionStatus === 'encrypted') {
+        // Avoid double encryption
+        if (valueStr.startsWith(ENCRYPTION_PREFIX)) return valueStr;
+        return ENCRYPTION_PREFIX + mockEncrypt(valueStr);
+    }
+    return valueStr;
+}
+
+// Helper for optional fields that could be string or undefined
+export function prepareOptionalValueForStorage(plainValue: string | undefined | null): string | undefined {
+    if (plainValue === undefined || plainValue === null || String(plainValue).trim() === '') {
+        return undefined;
+    }
+    return prepareValueForStorage(String(plainValue));
+}

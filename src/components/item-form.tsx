@@ -40,32 +40,37 @@ import type { StorageLocation } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useInventoryStore, useSettingsStore } from '@/lib/store'; 
+import { getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
 
 interface ItemFormProps {
   form: UseFormReturn<ItemFormValues>;
-  categories: string[];
-  units: string[];
-  locations: StorageLocation[];
+  categories: string[]; // these are display-ready (decrypted)
+  units: string[]; // display-ready
+  locations: StorageLocation[]; // display-ready (name, description fields)
   isEditing?: boolean;
   addCategory: (category: string) => { success: boolean, message?: string };
   addUnit: (unit: string) => { success: boolean, message?: string };
+  addSupplier: (supplier: string) => { success: boolean, message?: string }; // Added supplier
 }
 
 export function ItemForm({ 
   form, 
-  categories: initialCategories, // Renamed to avoid conflict with store categories
-  units: initialUnits, 
-  locations: initialLocations, 
+  categories: propCategories, 
+  units: propUnits, 
+  locations: propLocations, 
   isEditing = false, 
-  addCategory: addCategoryProp, // Renamed for clarity
-  addUnit: addUnitProp      // Renamed for clarity
+  addCategory: addCategoryProp, 
+  addUnit: addUnitProp,
+  addSupplier: addSupplierProp, // Added supplier
 }: ItemFormProps) {
   const { toast } = useToast();
   const { addLocation: addLocationToStore } = useInventoryStore(); 
-  // Get dynamic lists from the store for Select options
-  const storeCategories = useSettingsStore(state => state.categories);
-  const storeUnits = useSettingsStore(state => state.units);
-  const storeLocations = useInventoryStore(state => state.locations);
+  
+  // Use decrypted values from settings store for select options
+  const storeCategories = useSettingsStore(state => state.categories.map(getDisplayValue));
+  const storeUnits = useSettingsStore(state => state.units.map(getDisplayValue));
+  const storeSuppliers = useSettingsStore(state => state.suppliers.map(getDisplayValue)); // Get suppliers
+  const storeLocations = useInventoryStore(state => state.locations.map(loc => ({...loc, name: getDisplayValue(loc.name), description: getDisplayValue(loc.description) })));
 
 
   const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
@@ -77,6 +82,9 @@ export function ItemForm({
   const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
 
   const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
+  const [isAddSupplierDialogOpen, setIsAddSupplierDialogOpen] = React.useState(false); // For supplier
+  const [newSupplierName, setNewSupplierName] = React.useState(''); // For supplier
+  const [supplierErrorMessage, setSupplierErrorMessage] = React.useState(''); // For supplier
   
   const newLocationForm = useReactHookForm<LocationFormValues>({
     resolver: zodResolver(locationFormSchema),
@@ -89,9 +97,9 @@ export function ItemForm({
       setCategoryErrorMessage("Category name cannot be empty.");
       return;
     }
-    const result = addCategoryProp(newCategoryName.trim());
+    const result = addCategoryProp(newCategoryName.trim()); // This will save it encrypted if needed
     if (result.success) {
-      form.setValue('category', newCategoryName.trim());
+      form.setValue('category', newCategoryName.trim()); // Form value is plain text
       toast({ title: "Category Added", description: `"${newCategoryName.trim()}" has been added.` });
       setIsAddCategoryDialogOpen(false);
       setNewCategoryName('');
@@ -120,10 +128,14 @@ export function ItemForm({
 
   const handleAddNewLocationSubmit = (values: LocationFormValues) => {
     try {
-      const newLocation = addLocationToStore({ name: values.name, description: values.description });
+      // Location name and description for the store should be prepared for storage (encrypted if needed)
+      const newLocation = addLocationToStore({ 
+          name: prepareValueForStorage(values.name)!, 
+          description: prepareOptionalValueForStorage(values.description) 
+      });
       if (newLocation) {
-        form.setValue('location', newLocation.name); 
-        toast({ title: "Location Added", description: `"${newLocation.name}" has been added.` });
+        form.setValue('location', values.name); // Set plain text name in the form
+        toast({ title: "Location Added", description: `"${values.name}" has been added.` });
         setIsAddLocationDialogOpen(false);
         newLocationForm.reset({ name: "", description: "" });
       } else {
@@ -131,6 +143,23 @@ export function ItemForm({
       }
     } catch (error: any) {
       toast({ title: "Error Adding Location", description: error.message || "An unexpected error occurred.", variant: "destructive"});
+    }
+  };
+
+  const handleAddNewSupplier = () => {
+    if (!newSupplierName.trim()) {
+      setSupplierErrorMessage("Supplier name cannot be empty.");
+      return;
+    }
+    const result = addSupplierProp(newSupplierName.trim());
+    if (result.success) {
+      form.setValue('supplier', newSupplierName.trim());
+      toast({ title: "Supplier Added", description: `"${newSupplierName.trim()}" has been added.` });
+      setIsAddSupplierDialogOpen(false);
+      setNewSupplierName('');
+      setSupplierErrorMessage('');
+    } else {
+      setSupplierErrorMessage(result.message || 'Failed to add supplier.');
     }
   };
 
@@ -176,10 +205,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {storeCategories.filter(cat => typeof cat === 'string' && cat.trim() !== "").map((cat) => (
+                  {storeCategories.map((cat) => (
                     <SelectItem key={cat} value={cat}>{cat}</SelectItem>
                   ))}
-                   {storeCategories.filter(cat => typeof cat === 'string' && cat.trim() !== "").length === 0 && (
+                   {storeCategories.length === 0 && (
                      <SelectItem value="NO_CATEGORIES_PLACEHOLDER_ITEM_FORM" disabled>No categories available</SelectItem>
                    )}
                 </SelectGroup>
@@ -234,10 +263,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                  <SelectGroup>
-                  {storeUnits.filter(unit => typeof unit === 'string' && unit.trim() !== "").map((unit) => (
+                  {storeUnits.map((unit) => (
                     <SelectItem key={unit} value={unit}>{unit}</SelectItem>
                   ))}
-                  {storeUnits.filter(unit => typeof unit === 'string' && unit.trim() !== "").length === 0 && (
+                  {storeUnits.length === 0 && (
                      <SelectItem value="NO_UNITS_PLACEHOLDER_ITEM_FORM" disabled>No units available</SelectItem>
                    )}
                 </SelectGroup>
@@ -294,10 +323,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {storeLocations.filter(loc => loc && typeof loc.name === 'string' && loc.name.trim() !== "").map((loc) => (
+                  {storeLocations.map((loc) => (
                     <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
                   ))}
-                   {storeLocations.filter(loc => loc && typeof loc.name === 'string' && loc.name.trim() !== "").length === 0 && (
+                   {storeLocations.length === 0 && (
                      <SelectItem value="NO_LOCATIONS_PLACEHOLDER_ITEM_FORM" disabled>No locations available</SelectItem>
                    )}
                 </SelectGroup>
@@ -320,7 +349,15 @@ export function ItemForm({
           <FormItem>
             <FormLabel>Supplier</FormLabel>
              <Select 
-              onValueChange={(value) => field.onChange(value)} 
+              onValueChange={(value) => {
+                if (value === "__ADD_NEW_SUPPLIER__") {
+                  setNewSupplierName('');
+                  setSupplierErrorMessage('');
+                  setIsAddSupplierDialogOpen(true);
+                } else {
+                  field.onChange(value);
+                }
+              }} 
               value={field.value ?? ''}
             >
               <FormControl>
@@ -330,12 +367,17 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {useSettingsStore.getState().suppliers.filter(s => typeof s === 'string' && s.trim() !== "").map((supplier) => (
+                  {storeSuppliers.map((supplier) => (
                     <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
                   ))}
-                   {useSettingsStore.getState().suppliers.length === 0 && (
+                   {storeSuppliers.length === 0 && (
                      <SelectItem value="NO_SUPPLIERS_PLACEHOLDER_ITEM_FORM" disabled>No suppliers available</SelectItem>
                    )}
+                </SelectGroup>
+                <SelectGroup>
+                    <SelectItem value="__ADD_NEW_SUPPLIER__" className="font-semibold text-primary">
+                        + Add New Supplier
+                    </SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
@@ -363,7 +405,6 @@ export function ItemForm({
         )}
       />
 
-      {/* Dialog for Adding New Category */}
       <Dialog open={isAddCategoryDialogOpen} onOpenChange={setIsAddCategoryDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
@@ -388,7 +429,6 @@ export function ItemForm({
           </DialogContent>
       </Dialog>
 
-      {/* Dialog for Adding New Unit */}
       <Dialog open={isAddUnitDialogOpen} onOpenChange={setIsAddUnitDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
@@ -413,7 +453,30 @@ export function ItemForm({
           </DialogContent>
       </Dialog>
 
-      {/* Dialog for Adding New Location */}
+      <Dialog open={isAddSupplierDialogOpen} onOpenChange={setIsAddSupplierDialogOpen}>
+          <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                  <DialogTitle>Add New Supplier</DialogTitle>
+                  <DialogDescription>Enter the name for the new supplier.</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                  <Input 
+                    id="new-supplier-name" 
+                    value={newSupplierName} 
+                    onChange={(e) => {setNewSupplierName(e.target.value); setSupplierErrorMessage('');}} 
+                    placeholder="e.g., School Supplies Inc." 
+                  />
+                   {supplierErrorMessage && <p className="text-sm text-destructive">{supplierErrorMessage}</p>}
+              </div>
+              <DialogFooter>
+                  <DialogClose asChild>
+                    <Button type="button" variant="outline" onClick={() => {setIsAddSupplierDialogOpen(false); setSupplierErrorMessage(''); setNewSupplierName('');}}>Cancel</Button>
+                  </DialogClose>
+                  <Button type="button" onClick={handleAddNewSupplier}>Add Supplier</Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
+
       <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
@@ -463,3 +526,4 @@ export function ItemForm({
     </div>
   );
 }
+

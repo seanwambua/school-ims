@@ -9,11 +9,11 @@ const ZUSTAND_STORE_KEYS = [
   'requisition-storage',
   'fulfillment-storage',
   'po-storage',
-  'audit-log-storage', // Ensure audit log is also covered if it gets persisted
+  // 'audit-log-storage', // Audit log store is not persisted by default
 ];
 
 const ENCRYPTION_STATUS_KEY = 'localStorageEncryptionStatus';
-const ENCRYPTION_PREFIX = 'enc::'; // Prefix for encrypted data
+export const ENCRYPTION_PREFIX = 'enc::'; // Prefix for encrypted data - EXPORTED
 
 export type EncryptionStatus = 'encrypted' | 'decrypted' | 'unknown';
 export type ProgressCallback = (progress: number) => void;
@@ -51,8 +51,6 @@ export function encryptAllStoreData(progressCallback?: ProgressCallback): { succ
             console.warn(errorMessage, `Data (first 100 chars): ${rawData.substring(0, 100)}`);
             errors.push(errorMessage);
           }
-        } else {
-          // console.warn(`Skipping encryption for key "${key}" as it appears to be already encrypted (has prefix).`);
         }
       }
       if (progressCallback) {
@@ -88,7 +86,6 @@ export function decryptAllStoreData(progressCallback?: ProgressCallback): { succ
         try {
             const encryptedPart = storedData.substring(ENCRYPTION_PREFIX.length);
             const decryptedData = mockDecrypt(encryptedPart);
-            // Attempt to parse to ensure it's valid JSON after decryption
             JSON.parse(decryptedData); 
             localStorage.setItem(key, decryptedData);
             decryptedSomething = true;
@@ -97,8 +94,6 @@ export function decryptAllStoreData(progressCallback?: ProgressCallback): { succ
             console.warn(errorMessage, `Data (first 100 chars): ${storedData.substring(0, 100)}`, decryptError);
             errors.push(errorMessage);
         }
-      } else if (storedData) {
-        // console.warn(`Skipping decryption for key "${key}" as it does not appear to be encrypted with our prefix.`);
       }
       if (progressCallback) {
         progressCallback(Math.round(((index + 1) / ZUSTAND_STORE_KEYS.length) * 100));
