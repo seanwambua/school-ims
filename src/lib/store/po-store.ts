@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
-import { generateId } from '@/lib/utils'; 
+import { generateId, getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils'; 
 import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const initialMockPurchaseOrders: PurchaseOrder[] = [];
@@ -33,10 +33,19 @@ export const usePurchaseOrderStore = create(
       addPurchaseOrder: (poData) => {
         const newPurchaseOrder: PurchaseOrder = {
           ...poData,
+          supplier: prepareOptionalValueForStorage(poData.supplier),
+          notes: prepareOptionalValueForStorage(poData.notes),
+          items: poData.items.map(item => ({
+            ...item,
+            itemName: prepareValueForStorage(item.itemName)!,
+            description: prepareOptionalValueForStorage(item.description),
+            unit: prepareOptionalValueForStorage(item.unit),
+          })),
           id: generateId('po'),
-          poNumber: `PO-${generateId('').split('-')[1]}`, 
+          poNumber: prepareValueForStorage(`PO-${generateId('').split('-')[1]}`)!, 
           dateGenerated: new Date(),
-          status: 'Draft',
+          status: prepareValueForStorage('Draft') as PurchaseOrderStatus,
+          createdBy: prepareValueForStorage(poData.createdBy)!,
           lastUpdated: new Date(),
         };
         set((state) => ({ 
@@ -52,8 +61,18 @@ export const usePurchaseOrderStore = create(
 
         const updatedPO: PurchaseOrder = {
             ...poToUpdate, 
-            ...updatedPOData, 
-            dateGenerated: new Date(updatedPOData.dateGenerated), 
+            // ...updatedPOData, // Selective update
+            supplier: prepareOptionalValueForStorage(updatedPOData.supplier),
+            notes: prepareOptionalValueForStorage(updatedPOData.notes),
+            items: updatedPOData.items.map(item => ({
+                ...item,
+                itemName: prepareValueForStorage(item.itemName)!,
+                description: prepareOptionalValueForStorage(item.description),
+                unit: prepareOptionalValueForStorage(item.unit),
+            })),
+            status: updatedPOData.status ? prepareValueForStorage(updatedPOData.status) as PurchaseOrderStatus : poToUpdate.status,
+            createdBy: updatedPOData.createdBy ? prepareValueForStorage(updatedPOData.createdBy)! : poToUpdate.createdBy,
+            dateGenerated: new Date(updatedPOData.dateGenerated), // Keep original if not changed?
             lastUpdated: new Date(),
         };
 
@@ -69,15 +88,15 @@ export const usePurchaseOrderStore = create(
         set((state) => ({
           purchaseOrders: state.purchaseOrders.map((po) => {
             if (po.id === poId) {
-              const updatedPo = { ...po, status, lastUpdated: new Date() };
+              const updatedPo = { ...po, status: prepareValueForStorage(status) as PurchaseOrderStatus, lastUpdated: new Date() };
               if (status === 'Approved' && !po.dateApproved) {
                 updatedPo.dateApproved = new Date();
-                if (adminId) updatedPo.approvedBy = adminId;
+                if (adminId) updatedPo.approvedBy = prepareValueForStorage(adminId);
               }
-              if (status === 'Ordered' && po.status === 'Approved' && !updatedPo.dateOrdered) {
+              if (status === 'Ordered' && getDisplayValue(po.status) === 'Approved' && !updatedPo.dateOrdered) {
                 updatedPo.dateOrdered = new Date();
               }
-              if (status === 'Received' && po.status === 'Ordered' && !updatedPo.dateReceived) {
+              if (status === 'Received' && getDisplayValue(po.status) === 'Ordered' && !updatedPo.dateReceived) {
                 updatedPo.dateReceived = new Date();
               }
               if (status === 'Cancelled' && !updatedPo.dateCancelled) {
@@ -112,17 +131,18 @@ export const usePurchaseOrderStore = create(
         set((state) => {
           const newPurchaseOrders = state.purchaseOrders.map((po) => {
             if (poIds.includes(po.id)) {
-              const allowedTargetStatuses = validTransitions[po.status] || [];
+              const currentStatus = getDisplayValue(po.status) as PurchaseOrderStatus; // Decrypt for logic
+              const allowedTargetStatuses = validTransitions[currentStatus] || [];
               if (allowedTargetStatuses.includes(targetStatus)) {
-                const updatedPo = { ...po, status: targetStatus, lastUpdated: new Date() };
+                const updatedPo = { ...po, status: prepareValueForStorage(targetStatus) as PurchaseOrderStatus, lastUpdated: new Date() };
                  if (targetStatus === 'Approved' && !po.dateApproved) {
                     updatedPo.dateApproved = new Date();
-                    if (adminId) updatedPo.approvedBy = adminId;
+                    if (adminId) updatedPo.approvedBy = prepareValueForStorage(adminId);
                 }
-                 if (targetStatus === 'Ordered' && po.status === 'Approved' && !updatedPo.dateOrdered) {
+                 if (targetStatus === 'Ordered' && currentStatus === 'Approved' && !updatedPo.dateOrdered) {
                     updatedPo.dateOrdered = new Date();
                 }
-                 if (targetStatus === 'Received' && po.status === 'Ordered' && !updatedPo.dateReceived) {
+                 if (targetStatus === 'Received' && currentStatus === 'Ordered' && !updatedPo.dateReceived) {
                     updatedPo.dateReceived = new Date();
                 }
                 if (targetStatus === 'Cancelled' && !updatedPo.dateCancelled) {
@@ -167,7 +187,10 @@ export const usePurchaseOrderStore = create(
         return get().purchaseOrders.find(po => po.id === poId);
       },
       getPendingPurchaseOrdersCount: () => {
-        return get().purchaseOrders.filter(po => po.status === 'Pending Approval' || po.status === 'Approved' || po.status === 'Ordered').length;
+        return get().purchaseOrders.filter(po => {
+            const status = getDisplayValue(po.status);
+            return status === 'Pending Approval' || status === 'Approved' || status === 'Ordered';
+        }).length;
       },
       setPurchaseOrders: (purchaseOrders) => set({ 
           purchaseOrders: purchaseOrders.map(po => ({ 
@@ -205,7 +228,6 @@ export const usePurchaseOrderStore = create(
         reviver: (key, value) => {
           if (poDateFields.includes(key) && typeof value === 'string') {
             const d = new Date(value);
-            // Ensure optional dates are not set to epoch if they were undefined/null from older states
             if (!isNaN(d.getTime())) return d;
             if (value === null || value === undefined) return undefined; 
           }
@@ -218,7 +240,7 @@ export const usePurchaseOrderStore = create(
                    if (!isNaN(d.getTime())) revivedPO[dateKey] = d;
                    else if (po[dateKey] === null || po[dateKey] === undefined) revivedPO[dateKey] = undefined;
                    else revivedPO[dateKey] = new Date(0);
-                } else if (!po[dateKey] && (dateKey !== 'dateGenerated' && dateKey !== 'lastUpdated') ) { // these two are required
+                } else if (!po[dateKey] && (dateKey !== 'dateGenerated' && dateKey !== 'lastUpdated') ) { 
                     revivedPO[dateKey] = undefined;
                 } else if (!po[dateKey]) {
                     revivedPO[dateKey] = new Date(0);
@@ -231,6 +253,11 @@ export const usePurchaseOrderStore = create(
         },
       }),
       version: 1,
+      migrate: (persistedState: unknown, version: number) => {
+        console.log(`Migrating po-storage from version ${version}`);
+        return persistedState as PurchaseOrderState;
+      },
     }
   )
 );
+

@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
-import { generateId } from '@/lib/utils';
+import { generateId, getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
 import { useInventoryStore } from './inventory-store'; 
 import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
@@ -26,60 +26,68 @@ const consolidateRequisitionItems = (items: RequisitionItem[]): RequisitionItem[
   const itemMap = new Map<string, RequisitionItem>();
 
   for (const item of items) {
+    // Use plain text for map key decision
+    const plainItemName = getDisplayValue(item.itemName);
     const key = item.itemId 
                 ? `id-${item.itemId}` 
-                : `name-${(item.itemName || '').toLowerCase().trim()}`;
+                : `name-${(plainItemName || '').toLowerCase().trim()}`;
 
-    if (!item.itemName && !item.itemId) continue; 
+    if (!plainItemName && !item.itemId) continue; 
 
     if (itemMap.has(key)) {
       const existingItem = itemMap.get(key)!;
       existingItem.quantityRequested += item.quantityRequested;
       
-      if (!existingItem.itemId && item.itemId) {
+      // Logic to preserve existing item details if possible, but update if new item has more specific info
+      if (!existingItem.itemId && item.itemId) { // If existing item in map was by name, and current item has ID
         existingItem.itemId = item.itemId;
         const invItem = useInventoryStore.getState().getItemById(item.itemId);
         if (invItem) {
-            existingItem.itemName = invItem.name; 
-            existingItem.itemDescription = item.itemDescription || invItem.description || existingItem.itemDescription;
-            existingItem.itemUnit = item.itemUnit || invItem.unit || existingItem.itemUnit;
+            existingItem.itemName = prepareValueForStorage(getDisplayValue(invItem.name))!; // Store in encrypted form
+            existingItem.itemDescription = prepareOptionalValueForStorage(item.itemDescription || getDisplayValue(invItem.description) || getDisplayValue(existingItem.itemDescription));
+            existingItem.itemUnit = prepareOptionalValueForStorage(item.itemUnit || getDisplayValue(invItem.unit) || getDisplayValue(existingItem.itemUnit));
         }
-      } else if (existingItem.itemId && item.itemId && existingItem.itemId === item.itemId) {
+      } else if (existingItem.itemId && item.itemId && existingItem.itemId === item.itemId) { // Both have same ID
         const invItem = useInventoryStore.getState().getItemById(item.itemId);
-         if (invItem) {
-            existingItem.itemName = invItem.name;
-            existingItem.itemDescription = item.itemDescription || invItem.description || existingItem.itemDescription;
-            existingItem.itemUnit = item.itemUnit || invItem.unit || existingItem.itemUnit;
+         if (invItem) { // Should always be true if itemId is valid
+            existingItem.itemName = prepareValueForStorage(getDisplayValue(invItem.name))!;
+            existingItem.itemDescription = prepareOptionalValueForStorage(item.itemDescription || getDisplayValue(invItem.description) || getDisplayValue(existingItem.itemDescription));
+            existingItem.itemUnit = prepareOptionalValueForStorage(item.itemUnit || getDisplayValue(invItem.unit) || getDisplayValue(existingItem.itemUnit));
         }
       }
+      // If existing is by ID, and current is by name (no ID), no change to existingItem's ID or name.
+      // Update description/unit if current item provides them and existing doesn't have them.
+      if (!existingItem.itemDescription && item.itemDescription) existingItem.itemDescription = prepareOptionalValueForStorage(item.itemDescription);
+      if (!existingItem.itemUnit && item.itemUnit) existingItem.itemUnit = prepareOptionalValueForStorage(item.itemUnit);
+
     } else {
-      if (!item.itemId && (!item.itemName || item.itemName.trim() === "")) {
+      if (!item.itemId && (!plainItemName || plainItemName.trim() === "")) {
         console.warn("Skipping item with empty name during consolidation.");
         continue;
       }
 
       let resolvedItemId = item.itemId;
-      let resolvedItemName = item.itemName;
+      let resolvedItemName = plainItemName; // Use plain for lookup
       let resolvedDescription = item.itemDescription;
       let resolvedUnit = item.itemUnit;
 
-      if (!resolvedItemId && item.itemName) {
+      if (!resolvedItemId && plainItemName) { // If no ID, try to find by name in inventory
         const invItemByName = useInventoryStore.getState().items.find(
-          inv => inv.name.toLowerCase() === item.itemName.toLowerCase().trim()
+          inv => getDisplayValue(inv.name).toLowerCase() === plainItemName.toLowerCase().trim()
         );
         if (invItemByName) {
           resolvedItemId = invItemByName.id;
-          resolvedItemName = invItemByName.name; 
-          resolvedDescription = item.itemDescription || invItemByName.description;
-          resolvedUnit = item.itemUnit || invItemByName.unit;
+          resolvedItemName = getDisplayValue(invItemByName.name); // Keep plain for now, will be prepared below
+          resolvedDescription = item.itemDescription || getDisplayValue(invItemByName.description);
+          resolvedUnit = item.itemUnit || getDisplayValue(invItemByName.unit);
         }
       }
       
       itemMap.set(key, {
-        itemId: resolvedItemId,
-        itemName: resolvedItemName,
-        itemDescription: resolvedDescription,
-        itemUnit: resolvedUnit,
+        itemId: resolvedItemId, // This might be undefined if new item
+        itemName: prepareValueForStorage(resolvedItemName)!, // Store encrypted
+        itemDescription: prepareOptionalValueForStorage(resolvedDescription),
+        itemUnit: prepareOptionalValueForStorage(resolvedUnit),
         quantityRequested: item.quantityRequested,
         quantityIssued: 0, 
       });
@@ -103,12 +111,17 @@ export const useRequisitionStore = create(
         }
 
         const newRequisition: Requisition = {
-          ...requisitionData,
           id: generateId('req'),
           requisitionNumber: `REQ-${generateId('').split('-')[1]}`, 
+          requestedBy: {
+            id: requisitionData.requestedBy.id,
+            name: prepareValueForStorage(requisitionData.requestedBy.name)!,
+            type: requisitionData.requestedBy.type,
+          },
           dateRequested: new Date(),
+          items: consolidatedItems, // Already prepared for storage
           status: 'Pending',
-          items: consolidatedItems,
+          reason: prepareOptionalValueForStorage(requisitionData.reason),
           isAmended: false,
           lastUpdated: new Date(), 
         };
@@ -125,14 +138,20 @@ export const useRequisitionStore = create(
             throw new Error("Updated requisition must contain at least one valid item after consolidation.");
         }
         
-        const wasApproved = reqToUpdate.status === 'Approved';
+        const wasApproved = getDisplayValue(reqToUpdate.status) === 'Approved';
 
         const updatedReq: Requisition = {
           ...reqToUpdate, 
-          ...updatedRequisitionData, 
-          items: consolidatedItems,
+          // ...updatedRequisitionData, // Spreading this will overwrite id, requisitionNumber, etc.
+          requestedBy: {
+            id: updatedRequisitionData.requestedBy.id,
+            name: prepareValueForStorage(updatedRequisitionData.requestedBy.name)!,
+            type: updatedRequisitionData.requestedBy.type,
+          },
+          items: consolidatedItems, // Already prepared for storage
+          reason: prepareOptionalValueForStorage(updatedRequisitionData.reason),
           status: 'Pending', 
-          dateRequested: new Date(reqToUpdate.dateRequested), 
+          // dateRequested: new Date(reqToUpdate.dateRequested), // Keep original request date
           dateApproved: undefined, 
           approvedBy: undefined,
           dateIssued: undefined,   
@@ -152,15 +171,15 @@ export const useRequisitionStore = create(
         set((state) => ({
           requisitions: state.requisitions.map((req) => {
             if (req.id === requisitionId) {
-              const updatedReq = { ...req, status, lastUpdated: new Date() };
+              const updatedReq = { ...req, status: prepareValueForStorage(status) as RequisitionStatus, lastUpdated: new Date() };
               if (status === 'Approved' && !req.dateApproved) {
                 updatedReq.dateApproved = new Date();
-                if (adminId) updatedReq.approvedBy = adminId;
+                if (adminId) updatedReq.approvedBy = prepareValueForStorage(adminId);
               }
               if ((status === 'Issued' || status === 'Partially Issued')) {
                 if(!updatedReq.dateApproved) { 
                     updatedReq.dateApproved = new Date();
-                    if(adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
+                    if(adminId && !updatedReq.approvedBy) updatedReq.approvedBy = prepareValueForStorage(adminId);
                 }
                 if (!req.dateIssued) { 
                     updatedReq.dateIssued = new Date();
@@ -192,17 +211,18 @@ export const useRequisitionStore = create(
         set((state) => {
             const newRequisitions = state.requisitions.map((req) => {
                 if (requisitionIds.includes(req.id)) {
-                    const allowedTargetStatuses = validTransitions[req.status] || [];
+                    const currentStatus = getDisplayValue(req.status) as RequisitionStatus;
+                    const allowedTargetStatuses = validTransitions[currentStatus] || [];
                     if (allowedTargetStatuses.includes(status)) {
-                        const updatedReq = { ...req, status, lastUpdated: new Date() };
+                        const updatedReq = { ...req, status: prepareValueForStorage(status) as RequisitionStatus, lastUpdated: new Date() };
                         if (status === 'Approved' && !req.dateApproved) {
                             updatedReq.dateApproved = new Date();
-                            if (adminId) updatedReq.approvedBy = adminId;
+                            if (adminId) updatedReq.approvedBy = prepareValueForStorage(adminId);
                         }
                         if ((status === 'Issued' || status === 'Partially Issued')) {
                             if (!updatedReq.dateApproved) {
                                 updatedReq.dateApproved = new Date();
-                                if (adminId && !updatedReq.approvedBy) updatedReq.approvedBy = adminId;
+                                if (adminId && !updatedReq.approvedBy) updatedReq.approvedBy = prepareValueForStorage(adminId);
                             }
                             if (!req.dateIssued) {
                                 updatedReq.dateIssued = new Date();
@@ -246,7 +266,7 @@ export const useRequisitionStore = create(
         return get().requisitions.find(req => req.id === requisitionId);
       },
       getPendingRequisitionsCount: () => {
-        return get().requisitions.filter(req => req.status === 'Pending' || req.status === 'Approved').length;
+        return get().requisitions.filter(req => getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Approved').length;
       },
       setRequisitions: (requisitions) => set({ 
           requisitions: requisitions.map(r => ({
@@ -290,14 +310,13 @@ export const useRequisitionStore = create(
               requisitionDateFields.forEach(dateKey => {
                  if (req[dateKey] && typeof req[dateKey] === 'string') {
                     const d = new Date(req[dateKey]);
-                    // Ensure optional dates are not set to epoch if they were undefined/null
                     if (!isNaN(d.getTime())) revivedReq[dateKey] = d;
                     else if (req[dateKey] === null || req[dateKey] === undefined) revivedReq[dateKey] = undefined;
-                    else revivedReq[dateKey] = new Date(0); // Fallback for unparseable but present strings
+                    else revivedReq[dateKey] = new Date(0); 
                 } else if (!req[dateKey] && (dateKey === 'dateApproved' || dateKey === 'dateIssued')) {
-                     revivedReq[dateKey] = undefined; // Explicitly set optional dates to undefined
+                     revivedReq[dateKey] = undefined; 
                 } else if (!req[dateKey]) {
-                    revivedReq[dateKey] = new Date(0); // Fallback for required dates
+                    revivedReq[dateKey] = new Date(0); 
                 }
               });
               return revivedReq;
@@ -307,6 +326,10 @@ export const useRequisitionStore = create(
         },
       }),
       version: 1,
+      migrate: (persistedState: unknown, version: number) => {
+        console.log(`Migrating requisition-storage from version ${version}`);
+        return persistedState as RequisitionState;
+      },
     }
   )
 );

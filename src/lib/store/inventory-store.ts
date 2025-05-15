@@ -5,6 +5,8 @@ import type { Item, StorageLocation } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
 import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+import { getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
+
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
 
@@ -55,17 +57,24 @@ export const useInventoryStore = create(
         set({ isLoading: true, error: null });
         // Simulate API call
         // For now, just use existing items and sort
-        set({ isLoading: false, items: get().items.sort((a, b) => a.name.localeCompare(b.name)), lastUpdated: new Date() }); 
+        set({ isLoading: false, items: get().items.sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date() }); 
       },
 
       addItem: (itemData) => {
         const newItem: Item = {
-          ...itemData,
           id: generateId('item'),
+          name: prepareValueForStorage(itemData.name)!,
+          description: prepareOptionalValueForStorage(itemData.description),
+          category: prepareValueForStorage(itemData.category)!,
+          quantity: itemData.quantity,
+          unit: prepareValueForStorage(itemData.unit)!,
+          reorderPoint: itemData.reorderPoint || 0,
+          location: prepareOptionalValueForStorage(itemData.location),
+          supplier: prepareOptionalValueForStorage(itemData.supplier),
           lastUpdated: new Date(),
         };
         set((state) => ({
-          items: [newItem, ...state.items].sort((a,b) => a.name.localeCompare(b.name)),
+          items: [newItem, ...state.items].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
           error: null,
           lastUpdated: new Date()
         }));
@@ -81,8 +90,18 @@ export const useInventoryStore = create(
             return { error: `Item with ID ${itemId} not found.`, lastUpdated: new Date() };
           }
           const updatedItems = state.items.map(item => 
-            item.id === itemId ? { ...item, ...itemData, lastUpdated: new Date() } : item
-          ).sort((a,b) => a.name.localeCompare(b.name));
+            item.id === itemId ? { 
+              ...item, 
+              ...itemData,
+              name: itemData.name ? prepareValueForStorage(itemData.name)! : item.name,
+              description: itemData.description !== undefined ? prepareOptionalValueForStorage(itemData.description) : item.description,
+              category: itemData.category ? prepareValueForStorage(itemData.category)! : item.category,
+              unit: itemData.unit ? prepareValueForStorage(itemData.unit)! : item.unit,
+              location: itemData.location !== undefined ? prepareOptionalValueForStorage(itemData.location) : item.location,
+              supplier: itemData.supplier !== undefined ? prepareOptionalValueForStorage(itemData.supplier) : item.supplier,
+              lastUpdated: new Date() 
+            } : item
+          ).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
           success = true;
           return { items: updatedItems, error: null, lastUpdated: new Date() };
         });
@@ -93,10 +112,15 @@ export const useInventoryStore = create(
         set(state => {
           const updatedItems = state.items.map(item => {
             if (itemIds.includes(item.id)) {
-              return { ...item, ...updates, lastUpdated: new Date() };
+              const newUpdates: Partial<Item> = { ...updates, lastUpdated: new Date() };
+              if (updates.category) newUpdates.category = prepareValueForStorage(updates.category)!;
+              if (updates.unit) newUpdates.unit = prepareValueForStorage(updates.unit)!;
+              if (updates.location !== undefined) newUpdates.location = prepareOptionalValueForStorage(updates.location);
+              if (updates.supplier !== undefined) newUpdates.supplier = prepareOptionalValueForStorage(updates.supplier);
+              return { ...item, ...newUpdates };
             }
             return item;
-          }).sort((a,b) => a.name.localeCompare(b.name));
+          }).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
           return { items: updatedItems, error: null, lastUpdated: new Date() };
         });
         return true; 
@@ -124,32 +148,37 @@ export const useInventoryStore = create(
       },
       
       addLocation: (locationData) => {
-        const trimmedName = locationData.name.trim();
-        if (!trimmedName) {
+        const plainName = locationData.name.trim();
+        if (!plainName) {
           set({error: "Location name cannot be empty.", lastUpdated: new Date()});
           return null;
         }
         const existingLocation = get().locations.find(
-          (loc) => loc.name.toLowerCase() === trimmedName.toLowerCase()
+          (loc) => getDisplayValue(loc.name).toLowerCase() === plainName.toLowerCase()
         );
         if (existingLocation) {
-          set({error: `Location with name "${trimmedName}" already exists.`, lastUpdated: new Date()});
+          set({error: `Location with name "${plainName}" already exists.`, lastUpdated: new Date()});
           return null;
         }
         const newLocation: StorageLocation = {
-          ...locationData,
-          name: trimmedName,
           id: generateId('loc'),
+          name: prepareValueForStorage(plainName)!,
+          description: prepareOptionalValueForStorage(locationData.description),
           lastUpdated: new Date(),
         };
-        set((state) => ({ locations: [...state.locations, newLocation].sort((a, b) => a.name.localeCompare(b.name)), error: null, lastUpdated: new Date() }));
+        set((state) => ({ locations: [...state.locations, newLocation].sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, lastUpdated: new Date() }));
         return newLocation;
       },
       updateLocation: (locationId, locationData) => {
         set((state) => ({
           locations: state.locations.map((loc) =>
-            loc.id === locationId ? { ...loc, ...locationData, lastUpdated: new Date() } : loc
-          ).sort((a, b) => a.name.localeCompare(b.name)),
+            loc.id === locationId ? { 
+              ...loc, 
+              name: locationData.name ? prepareValueForStorage(locationData.name)! : loc.name,
+              description: locationData.description !== undefined ? prepareOptionalValueForStorage(locationData.description) : loc.description,
+              lastUpdated: new Date() 
+            } : loc
+          ).sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
           error: null,
           lastUpdated: new Date()
         }));
@@ -173,8 +202,8 @@ export const useInventoryStore = create(
       getLocationById: (locationId: string) => get().locations.find(loc => loc.id === locationId),
       getLowStockItems: () => get().items.filter(item => item.quantity <= (item.reorderPoint || 0)),
       
-      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: i.lastUpdated ? new Date(i.lastUpdated) : new Date() })).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
-      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: l.lastUpdated ? new Date(l.lastUpdated) : new Date()})).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: i.lastUpdated ? new Date(i.lastUpdated) : new Date() })).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, isLoading: false, lastUpdated: new Date() }),
+      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: l.lastUpdated ? new Date(l.lastUpdated) : new Date()})).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, isLoading: false, lastUpdated: new Date() }),
     }),
     {
       name: 'inventory-storage',
@@ -182,6 +211,18 @@ export const useInventoryStore = create(
         replacer: (key, value) => {
           if (inventoryDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
+          }
+          if (key === 'items' && Array.isArray(value)) {
+            return value.map(item => ({
+              ...item,
+              lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : item.lastUpdated,
+            }));
+          }
+          if (key === 'locations' && Array.isArray(value)) {
+            return value.map(loc => ({
+              ...loc,
+              lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : loc.lastUpdated,
+            }));
           }
           return value;
         },
@@ -219,7 +260,12 @@ export const useInventoryStore = create(
           return value;
         },
       }),
-      version: 1, // Example version
+      version: 1, 
+      migrate: (persistedState: unknown, version: number) => {
+        console.log(`Migrating inventory-storage from version ${version}`);
+        return persistedState as InventoryState;
+      },
     }
   )
 );
+

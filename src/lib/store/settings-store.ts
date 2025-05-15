@@ -5,6 +5,7 @@ import type { StaffMember, Grade } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 import type { StaffFormValues, GradeFormValues } from '@/lib/schemas';
 import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+import { getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
 
 const initialCategories: string[] = [];
 const initialUnits: string[] = [];
@@ -56,43 +57,47 @@ const createNamedItemOperations = (
   const capitalizedItemName = itemName.charAt(0).toUpperCase() + itemName.slice(1, -1); 
   return {
     addInternal: (name: string): { success: boolean, message?: string } => {
-      const trimmedName = name.trim();
+      const trimmedName = prepareValueForStorage(name)!; // Encrypt if needed
       if (!trimmedName) {
         return { success: false, message: `${capitalizedItemName} name cannot be empty.` };
       }
       const currentItems = get()[itemName] as string[];
-      if (currentItems.find(item => item.toLowerCase() === trimmedName.toLowerCase())) {
+      // Compare with decrypted values from store if checking for existence
+      if (currentItems.find(item => getDisplayValue(item).toLowerCase() === getDisplayValue(trimmedName).toLowerCase())) {
         return { success: false, message: `This ${capitalizedItemName.toLowerCase()} already exists.` };
       }
-      set((state) => ({ ...state, [itemName]: [...currentItems, trimmedName].sort(), lastUpdated: new Date() } as SettingsState));
-      return { success: true, message: `"${trimmedName}" added successfully.` };
+      set((state) => ({ ...state, [itemName]: [...currentItems, trimmedName].sort((a,b) => getDisplayValue(a).localeCompare(getDisplayValue(b))), lastUpdated: new Date() } as SettingsState));
+      return { success: true, message: `"${getDisplayValue(trimmedName)}" added successfully.` };
     },
     updateInternal: (oldName: string, newName: string): { success: boolean, message?: string } => {
-      const trimmedNewName = newName.trim();
-      if (!trimmedNewName) {
+      const trimmedNewName = prepareValueForStorage(newName)!; // Encrypt if needed
+      const oldNamePlain = getDisplayValue(oldName); // Decrypt for comparison
+      const newNamePlain = getDisplayValue(trimmedNewName);
+
+      if (!newNamePlain) {
         return { success: false, message: `${capitalizedItemName} name cannot be empty.` };
       }
       const currentItems = get()[itemName] as string[];
-      if (oldName.toLowerCase() === trimmedNewName.toLowerCase() && oldName !== trimmedNewName) {
+      if (oldNamePlain.toLowerCase() === newNamePlain.toLowerCase() && oldNamePlain !== newNamePlain) {
          set((state) => ({
             ...state,
-            [itemName]: [...currentItems.filter((item) => item.toLowerCase() !== oldName.toLowerCase()), trimmedNewName].sort(),
+            [itemName]: [...currentItems.filter((item) => getDisplayValue(item).toLowerCase() !== oldNamePlain.toLowerCase()), trimmedNewName].sort((a,b) => getDisplayValue(a).localeCompare(getDisplayValue(b))),
             lastUpdated: new Date() 
         } as SettingsState));
-        return { success: true, message: `"${trimmedNewName}" updated successfully (case change).` };
-      } else if (oldName === trimmedNewName) {
+        return { success: true, message: `"${newNamePlain}" updated successfully (case change).` };
+      } else if (oldName === trimmedNewName) { // Comparing potentially prefixed values
           return { success: true, message: "No changes made."};
-      } else if (currentItems.find(item => item.toLowerCase() === trimmedNewName.toLowerCase() && item !== oldName)) {
+      } else if (currentItems.find(item => getDisplayValue(item).toLowerCase() === newNamePlain.toLowerCase() && item !== oldName)) {
         return { success: false, message: `This ${capitalizedItemName.toLowerCase()} already exists.` };
       }
       set((state) => ({
         ...state,
-        [itemName]: [...currentItems.filter((item) => item !== oldName), trimmedNewName].sort(),
+        [itemName]: [...currentItems.filter((item) => item !== oldName), trimmedNewName].sort((a,b) => getDisplayValue(a).localeCompare(getDisplayValue(b))),
         lastUpdated: new Date()
       } as SettingsState));
-      return { success: true, message: `"${trimmedNewName}" updated successfully.` };
+      return { success: true, message: `"${newNamePlain}" updated successfully.` };
     },
-    deleteInternal: (name: string): void => {
+    deleteInternal: (name: string): void => { // name is already in stored format (potentially prefixed)
       set((state) => ({
         ...state,
         [itemName]: (get()[itemName] as string[]).filter((item) => item !== name),
@@ -133,35 +138,34 @@ export const useSettingsStore = create(
         deleteSupplier: supplierOps.deleteInternal,
 
         addStaffMember: (staffData) => {
-          const trimmedName = staffData.name.trim();
-          const trimmedRole = (staffData.role || 'Staff').trim(); 
-          if (!trimmedName) { 
+          const plainName = staffData.name.trim();
+          if (!plainName) { 
             return { success: false, message: "Staff name cannot be empty." };
           }
-          if (get().staffMembers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase())) {
-            return { success: false, message: `Staff member "${trimmedName}" already exists.` };
+          if (get().staffMembers.find(s => getDisplayValue(s.name).toLowerCase() === plainName.toLowerCase())) {
+            return { success: false, message: `Staff member "${plainName}" already exists.` };
           }
           const newStaffMember: StaffMember = {
-            name: trimmedName,
-            role: trimmedRole,
+            name: prepareValueForStorage(plainName)!,
+            role: prepareValueForStorage(staffData.role || 'Staff')!,
             id: generateId('staff'),
             lastUpdated: new Date(), 
-            ...(staffData.department && { department: staffData.department.trim() }),
-            ...(staffData.email && { email: staffData.email.trim() }),
-            ...(staffData.phone && { phone: staffData.phone.trim() }),
+            department: prepareOptionalValueForStorage(staffData.department),
+            email: prepareOptionalValueForStorage(staffData.email),
+            phone: prepareOptionalValueForStorage(staffData.phone),
           };
-          set((state) => ({ ...state, staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => a.name.localeCompare(b.name)), lastUpdated: new Date() }));
-          return { success: true, message: `"${trimmedName}" added successfully.`, data: newStaffMember };
+          set((state) => ({ ...state, staffMembers: [...state.staffMembers, newStaffMember].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date() }));
+          return { success: true, message: `"${plainName}" added successfully.`, data: newStaffMember };
         },
         updateStaffMember: (staffId, staffData) => {
-          const trimmedName = staffData.name.trim();
-          const trimmedRole = staffData.role.trim();
-          if (!trimmedName || !trimmedRole) {
+          const plainName = staffData.name.trim();
+          const plainRole = staffData.role.trim();
+          if (!plainName || !plainRole) {
             return { success: false, message: "Staff name and role cannot be empty." };
           }
-          const existingStaffByName = get().staffMembers.find(s => s.name.toLowerCase() === trimmedName.toLowerCase() && s.id !== staffId);
+          const existingStaffByName = get().staffMembers.find(s => getDisplayValue(s.name).toLowerCase() === plainName.toLowerCase() && s.id !== staffId);
           if (existingStaffByName) {
-            return { success: false, message: `Another staff member with the name "${trimmedName}" already exists.` };
+            return { success: false, message: `Another staff member with the name "${plainName}" already exists.` };
           }
           let updatedStaffMember: StaffMember | undefined;
           set((state) => {
@@ -169,20 +173,20 @@ export const useSettingsStore = create(
               if (s.id === staffId) {
                 updatedStaffMember = { 
                     ...s, 
-                    name: trimmedName, 
-                    role: trimmedRole,
-                    department: staffData.department ? staffData.department.trim() : undefined,
-                    email: staffData.email ? staffData.email.trim() : undefined,
-                    phone: staffData.phone ? staffData.phone.trim() : undefined,
+                    name: prepareValueForStorage(plainName)!, 
+                    role: prepareValueForStorage(plainRole)!,
+                    department: prepareOptionalValueForStorage(staffData.department),
+                    email: prepareOptionalValueForStorage(staffData.email),
+                    phone: prepareOptionalValueForStorage(staffData.phone),
                     lastUpdated: new Date(), 
                  };
                 return updatedStaffMember;
               }
               return s;
-            }).sort((a,b) => a.name.localeCompare(b.name));
+            }).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
             return { ...state, staffMembers: newStaffMembers, lastUpdated: new Date() };
           });
-           return { success: true, message: `"${trimmedName}" updated successfully.`, data: updatedStaffMember };
+           return { success: true, message: `"${plainName}" updated successfully.`, data: updatedStaffMember };
         },
         deleteStaffMember: (staffId) => {
           set((state) => ({
@@ -203,30 +207,30 @@ export const useSettingsStore = create(
         },
 
         addGrade: (gradeData) => {
-          const trimmedName = gradeData.name.trim();
-          if (!trimmedName) {
+          const plainName = gradeData.name.trim();
+          if (!plainName) {
             return { success: false, message: "Grade/Class name cannot be empty." };
           }
-           if (get().grades.find(g => g.name.toLowerCase() === trimmedName.toLowerCase())) {
-            return { success: false, message: `Grade/Class "${trimmedName}" already exists.` };
+           if (get().grades.find(g => getDisplayValue(g.name).toLowerCase() === plainName.toLowerCase())) {
+            return { success: false, message: `Grade/Class "${plainName}" already exists.` };
           }
           const newGrade: Grade = {
-            name: trimmedName,
+            name: prepareValueForStorage(plainName)!,
             id: generateId('grade'),
             lastUpdated: new Date(), 
-            ...(gradeData.teacherInCharge && { teacherInCharge: gradeData.teacherInCharge.trim() }),
+            teacherInCharge: prepareOptionalValueForStorage(gradeData.teacherInCharge),
           };
-          set((state) => ({ ...state, grades: [...state.grades, newGrade].sort((a,b) => a.name.localeCompare(b.name)), lastUpdated: new Date() }));
-          return { success: true, message: `"${trimmedName}" added successfully.`, data: newGrade };
+          set((state) => ({ ...state, grades: [...state.grades, newGrade].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date() }));
+          return { success: true, message: `"${plainName}" added successfully.`, data: newGrade };
         },
         updateGrade: (gradeId, gradeData) => {
-          const trimmedName = gradeData.name.trim();
-           if (!trimmedName) {
+          const plainName = gradeData.name.trim();
+           if (!plainName) {
             return { success: false, message: "Grade/Class name cannot be empty." };
           }
-          const existingGradeByName = get().grades.find(g => g.name.toLowerCase() === trimmedName.toLowerCase() && g.id !== gradeId);
+          const existingGradeByName = get().grades.find(g => getDisplayValue(g.name).toLowerCase() === plainName.toLowerCase() && g.id !== gradeId);
           if (existingGradeByName) {
-            return { success: false, message: `Another grade/class with the name "${trimmedName}" already exists.` };
+            return { success: false, message: `Another grade/class with the name "${plainName}" already exists.` };
           }
           let updatedGrade: Grade | undefined;
           set((state) => {
@@ -234,17 +238,17 @@ export const useSettingsStore = create(
                 if (g.id === gradeId) {
                     updatedGrade = { 
                         ...g, 
-                        name: trimmedName,
-                        teacherInCharge: gradeData.teacherInCharge ? gradeData.teacherInCharge.trim() : undefined,
+                        name: prepareValueForStorage(plainName)!,
+                        teacherInCharge: prepareOptionalValueForStorage(gradeData.teacherInCharge),
                         lastUpdated: new Date(), 
                     };
                     return updatedGrade;
                 }
                 return g;
-            }).sort((a,b) => a.name.localeCompare(b.name));
+            }).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
             return { ...state, grades: newGrades, lastUpdated: new Date() };
         });
-          return { success: true, message: `"${trimmedName}" updated successfully.`, data: updatedGrade };
+          return { success: true, message: `"${plainName}" updated successfully.`, data: updatedGrade };
         },
         deleteGrade: (gradeId) => {
           set((state) => ({
@@ -268,8 +272,8 @@ export const useSettingsStore = create(
           categories: settings.categories.sort(),
           units: settings.units.sort(),
           suppliers: settings.suppliers.sort(),
-          staffMembers: settings.staffMembers.map(s => ({...s, lastUpdated: s.lastUpdated ? new Date(s.lastUpdated) : new Date()})).sort((a,b) => a.name.localeCompare(b.name)),
-          grades: settings.grades.map(g => ({...g, lastUpdated: g.lastUpdated ? new Date(g.lastUpdated) : new Date()})).sort((a,b) => a.name.localeCompare(b.name)),
+          staffMembers: settings.staffMembers.map(s => ({...s, lastUpdated: s.lastUpdated ? new Date(s.lastUpdated) : new Date()})).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
+          grades: settings.grades.map(g => ({...g, lastUpdated: g.lastUpdated ? new Date(g.lastUpdated) : new Date()})).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
           lastUpdated: settings.lastUpdated ? new Date(settings.lastUpdated) : new Date(),
         }),
       };
@@ -331,6 +335,14 @@ export const useSettingsStore = create(
         },
       }),
       version: 1,
+      migrate: (persistedState: unknown, version: number) => {
+        // For now, we'll assume any persisted state is compatible
+        // or it's okay for the reviver to handle it.
+        // If you had older versions with different structures, you'd add migration logic here.
+        console.log(`Migrating settings-storage from version ${version}`);
+        return persistedState as SettingsState;
+      },
     }
   )
 );
+

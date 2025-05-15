@@ -126,6 +126,11 @@ export const useFulfillmentStore = create(
         },
       }),
       version: 1,
+      migrate: (persistedState: unknown, version: number) => {
+        console.log(`Migrating fulfillment-storage from version ${version}`);
+        return persistedState as FulfillmentState;
+      },
     }
   )
 );
+

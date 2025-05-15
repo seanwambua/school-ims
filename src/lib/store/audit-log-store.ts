@@ -15,6 +15,7 @@ interface AuditLogState {
   addLogEntry: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
   clearLogs: () => void; 
   setLogs: (logs: AuditLogEntry[]) => void;
+  fetchLogs: () => void; // Added to align with page.tsx, though it might be a no-op for local-only store
 }
 
 const auditLogDateFields = ['lastUpdated', 'timestamp'];
@@ -49,6 +50,13 @@ export const useAuditLogStore = create(
         totalLogCount: logs.length, 
         lastUpdated: new Date() 
       }),
+      fetchLogs: () => { // Mock fetchLogs for local store
+        set({ isLoading: true });
+        // Simulate fetching if needed, or just re-set current logs
+        setTimeout(() => {
+            set(state => ({ logs: [...state.logs], isLoading: false, lastUpdated: new Date() }));
+        }, 100); // Short delay to mimic async
+      }
     }),
     {
       name: 'audit-log-storage',
@@ -87,6 +95,11 @@ export const useAuditLogStore = create(
         },
       }),
       version: 1,
+      migrate: (persistedState: unknown, version: number) => {
+        console.log(`Migrating audit-log-storage from version ${version}`);
+        return persistedState as AuditLogState;
+      },
     }
   )
 );
+
