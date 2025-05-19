@@ -3,8 +3,8 @@
 
 import * as React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import type { ItemFormValues, LocationFormValues } from '@/lib/schemas'; 
-import { locationFormSchema } from '@/lib/schemas'; 
+import type { ItemFormValues, LocationFormValues, SimpleNameFormValues, CategoryFormValues, UnitFormValues, SupplierFormValues } from '@/lib/schemas'; 
+import { locationFormSchema, categoryFormSchema, unitFormSchema, supplierFormSchema } from '@/lib/schemas'; 
 import { zodResolver } from '@hookform/resolvers/zod'; 
 import { useForm as useReactHookForm } from "react-hook-form"; 
 
@@ -16,6 +16,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  RHFFormProvider,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -36,21 +37,20 @@ import {
   DialogTitle,
   DialogClose,
 } from '@/components/ui/dialog';
-import type { StorageLocation } from '@/lib/types';
+import type { StorageLocation, Category, Unit, Supplier } from '@/lib/types'; // Using Prisma types now
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useInventoryStore, useSettingsStore } from '@/lib/store'; 
-import { getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
+import { getDisplayValue } from '@/lib/utils';
 
 interface ItemFormProps {
   form: UseFormReturn<ItemFormValues>;
-  categories: string[]; // these are display-ready (decrypted)
-  units: string[]; // display-ready
-  locations: StorageLocation[]; // display-ready (name, description fields)
+  categories: Category[]; // Now expects array of Category objects
+  units: Unit[];         // Now expects array of Unit objects
+  locations: StorageLocation[]; 
+  suppliers: Supplier[];   // Now expects array of Supplier objects
   isEditing?: boolean;
-  addCategory: (category: string) => { success: boolean, message?: string };
-  addUnit: (unit: string) => { success: boolean, message?: string };
-  addSupplier: (supplier: string) => { success: boolean, message?: string }; // Added supplier
+  // addCategory, addUnit, addSupplier will now interact with useSettingsStore directly or via API calls
 }
 
 export function ItemForm({ 
@@ -58,108 +58,84 @@ export function ItemForm({
   categories: propCategories, 
   units: propUnits, 
   locations: propLocations, 
+  suppliers: propSuppliers,
   isEditing = false, 
-  addCategory: addCategoryProp, 
-  addUnit: addUnitProp,
-  addSupplier: addSupplierProp, // Added supplier
 }: ItemFormProps) {
   const { toast } = useToast();
-  const { addLocation: addLocationToStore } = useInventoryStore(); 
-  
-  // Use decrypted values from settings store for select options
-  const storeCategories = useSettingsStore(state => state.categories.map(getDisplayValue));
-  const storeUnits = useSettingsStore(state => state.units.map(getDisplayValue));
-  const storeSuppliers = useSettingsStore(state => state.suppliers.map(getDisplayValue)); // Get suppliers
-  const storeLocations = useInventoryStore(state => state.locations.map(loc => ({...loc, name: getDisplayValue(loc.name), description: getDisplayValue(loc.description) })));
-
+  const { addLocation: addLocationToStore, isLoading: isLoadingInventory } = useInventoryStore(); 
+  const { 
+    addCategory: addCategoryToStore, 
+    addUnit: addUnitToStore, 
+    addSupplier: addSupplierToStore,
+    isLoading: isLoadingSettings 
+  } = useSettingsStore();
 
   const [isAddCategoryDialogOpen, setIsAddCategoryDialogOpen] = React.useState(false);
-  const [newCategoryName, setNewCategoryName] = React.useState('');
-  const [categoryErrorMessage, setCategoryErrorMessage] = React.useState('');
-
-  const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState(false);
-  const [newUnitName, setNewUnitName] = React.useState('');
-  const [unitErrorMessage, setUnitErrorMessage] = React.useState('');
-
-  const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
-  const [isAddSupplierDialogOpen, setIsAddSupplierDialogOpen] = React.useState(false); // For supplier
-  const [newSupplierName, setNewSupplierName] = React.useState(''); // For supplier
-  const [supplierErrorMessage, setSupplierErrorMessage] = React.useState(''); // For supplier
-  
-  const newLocationForm = useReactHookForm<LocationFormValues>({
-    resolver: zodResolver(locationFormSchema),
-    defaultValues: { name: "", description: "" },
+  const newCategoryForm = useReactHookForm<CategoryFormValues>({
+    resolver: zodResolver(categoryFormSchema), defaultValues: { name: "" }
   });
 
+  const [isAddUnitDialogOpen, setIsAddUnitDialogOpen] = React.useState(false);
+  const newUnitForm = useReactHookForm<UnitFormValues>({
+    resolver: zodResolver(unitFormSchema), defaultValues: { name: "" }
+  });
+  
+  const [isAddLocationDialogOpen, setIsAddLocationDialogOpen] = React.useState(false);
+  const newLocationForm = useReactHookForm<LocationFormValues>({
+    resolver: zodResolver(locationFormSchema), defaultValues: { name: "", description: "" },
+  });
 
-  const handleAddNewCategory = () => {
-    if (!newCategoryName.trim()) {
-      setCategoryErrorMessage("Category name cannot be empty.");
-      return;
-    }
-    const result = addCategoryProp(newCategoryName.trim()); // This will save it encrypted if needed
-    if (result.success) {
-      form.setValue('category', newCategoryName.trim()); // Form value is plain text
-      toast({ title: "Category Added", description: `"${newCategoryName.trim()}" has been added.` });
+  const [isAddSupplierDialogOpen, setIsAddSupplierDialogOpen] = React.useState(false);
+  const newSupplierForm = useReactHookForm<SupplierFormValues>({
+    resolver: zodResolver(supplierFormSchema), defaultValues: { name: "" }
+  });
+
+  const handleAddNewCategorySubmit = async (values: CategoryFormValues) => {
+    const newCategory = await addCategoryToStore(values);
+    if (newCategory) {
+      form.setValue('categoryId', newCategory.id);
+      toast({ title: "Category Added", description: `"${getDisplayValue(newCategory.name)}" has been added.` });
       setIsAddCategoryDialogOpen(false);
-      setNewCategoryName('');
-      setCategoryErrorMessage('');
+      newCategoryForm.reset();
     } else {
-      setCategoryErrorMessage(result.message || 'Failed to add category.');
+      newCategoryForm.setError("name", {type: "manual", message: useSettingsStore.getState().error || "Failed to add category."});
     }
   };
 
-  const handleAddNewUnit = () => {
-    if (!newUnitName.trim()) {
-      setUnitErrorMessage("Unit name cannot be empty.");
-      return;
-    }
-    const result = addUnitProp(newUnitName.trim());
-    if (result.success) {
-      form.setValue('unit', newUnitName.trim());
-      toast({ title: "Unit Added", description: `"${newUnitName.trim()}" has been added.` });
+  const handleAddNewUnitSubmit = async (values: UnitFormValues) => {
+    const newUnit = await addUnitToStore(values);
+    if (newUnit) {
+      form.setValue('unitId', newUnit.id);
+      toast({ title: "Unit Added", description: `"${getDisplayValue(newUnit.name)}" has been added.` });
       setIsAddUnitDialogOpen(false);
-      setNewUnitName('');
-      setUnitErrorMessage('');
+      newUnitForm.reset();
     } else {
-      setUnitErrorMessage(result.message || 'Failed to add unit.');
+      newUnitForm.setError("name", {type: "manual", message: useSettingsStore.getState().error || 'Failed to add unit.'});
+    }
+  };
+  
+  const handleAddNewLocationSubmit = async (values: LocationFormValues) => {
+    const newLocation = await addLocationToStore(values);
+    if (newLocation) {
+      form.setValue('locationId', newLocation.id);
+      form.setValue('location', getDisplayValue(newLocation.name)); // Update display name for form
+      toast({ title: "Location Added", description: `"${getDisplayValue(newLocation.name)}" has been added.` });
+      setIsAddLocationDialogOpen(false);
+      newLocationForm.reset();
+    } else {
+       newLocationForm.setError("name", {type: "manual", message: useInventoryStore.getState().error || "Failed to add location."});
     }
   };
 
-  const handleAddNewLocationSubmit = (values: LocationFormValues) => {
-    try {
-      // Location name and description for the store should be prepared for storage (encrypted if needed)
-      const newLocation = addLocationToStore({ 
-          name: prepareValueForStorage(values.name)!, 
-          description: prepareOptionalValueForStorage(values.description) 
-      });
-      if (newLocation) {
-        form.setValue('location', values.name); // Set plain text name in the form
-        toast({ title: "Location Added", description: `"${values.name}" has been added.` });
-        setIsAddLocationDialogOpen(false);
-        newLocationForm.reset({ name: "", description: "" });
-      } else {
-         toast({ title: "Error", description: "Failed to add location (possibly a duplicate or invalid).", variant: "destructive" });
-      }
-    } catch (error: any) {
-      toast({ title: "Error Adding Location", description: error.message || "An unexpected error occurred.", variant: "destructive"});
-    }
-  };
-
-  const handleAddNewSupplier = () => {
-    if (!newSupplierName.trim()) {
-      setSupplierErrorMessage("Supplier name cannot be empty.");
-      return;
-    }
-    const result = addSupplierProp(newSupplierName.trim());
-    if (result.success) {
-      form.setValue('supplier', newSupplierName.trim());
-      toast({ title: "Supplier Added", description: `"${newSupplierName.trim()}" has been added.` });
+  const handleAddNewSupplierSubmit = async (values: SupplierFormValues) => {
+    const newSupplier = await addSupplierToStore(values);
+    if (newSupplier) {
+      form.setValue('supplierId', newSupplier.id);
+      toast({ title: "Supplier Added", description: `"${getDisplayValue(newSupplier.name)}" has been added.` });
       setIsAddSupplierDialogOpen(false);
-      setNewSupplierName('');
-      setSupplierErrorMessage('');
+      newSupplierForm.reset();
     } else {
-      setSupplierErrorMessage(result.message || 'Failed to add supplier.');
+      newSupplierForm.setError("name", {type: "manual", message: useSettingsStore.getState().error || 'Failed to add supplier.'});
     }
   };
 
@@ -182,15 +158,14 @@ export function ItemForm({
 
       <FormField
         control={form.control}
-        name="category"
+        name="categoryId"
         render={({ field }) => (
           <FormItem>
             <FormLabel>Category *</FormLabel>
             <Select 
               onValueChange={(value) => {
                 if (value === "__ADD_NEW_CATEGORY__") {
-                  setNewCategoryName('');
-                  setCategoryErrorMessage('');
+                  newCategoryForm.reset({ name: "" });
                   setIsAddCategoryDialogOpen(true);
                 } else {
                   field.onChange(value);
@@ -205,10 +180,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {storeCategories.map((cat) => (
-                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                  {propCategories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id}>{getDisplayValue(cat.name)}</SelectItem>
                   ))}
-                   {storeCategories.length === 0 && (
+                   {propCategories.length === 0 && (
                      <SelectItem value="NO_CATEGORIES_PLACEHOLDER_ITEM_FORM" disabled>No categories available</SelectItem>
                    )}
                 </SelectGroup>
@@ -240,15 +215,14 @@ export function ItemForm({
 
       <FormField
         control={form.control}
-        name="unit"
+        name="unitId"
         render={({ field }) => (
           <FormItem>
             <FormLabel>Unit *</FormLabel>
             <Select 
               onValueChange={(value) => {
                 if (value === "__ADD_NEW_UNIT__") {
-                  setNewUnitName('');
-                  setUnitErrorMessage('');
+                  newUnitForm.reset({ name: "" });
                   setIsAddUnitDialogOpen(true);
                 } else {
                   field.onChange(value);
@@ -263,10 +237,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                  <SelectGroup>
-                  {storeUnits.map((unit) => (
-                    <SelectItem key={unit} value={unit}>{unit}</SelectItem>
+                  {propUnits.map((unit) => (
+                    <SelectItem key={unit.id} value={unit.id}>{getDisplayValue(unit.name)}</SelectItem>
                   ))}
-                  {storeUnits.length === 0 && (
+                  {propUnits.length === 0 && (
                      <SelectItem value="NO_UNITS_PLACEHOLDER_ITEM_FORM" disabled>No units available</SelectItem>
                    )}
                 </SelectGroup>
@@ -301,7 +275,7 @@ export function ItemForm({
 
       <FormField
         control={form.control}
-        name="location"
+        name="locationId" // Changed to locationId
         render={({ field }) => (
           <FormItem>
             <FormLabel>Storage Location</FormLabel>
@@ -323,10 +297,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {storeLocations.map((loc) => (
-                    <SelectItem key={loc.id} value={loc.name}>{loc.name}</SelectItem>
+                  {propLocations.map((loc) => (
+                    <SelectItem key={loc.id} value={loc.id}>{getDisplayValue(loc.name)}</SelectItem>
                   ))}
-                   {storeLocations.length === 0 && (
+                   {propLocations.length === 0 && (
                      <SelectItem value="NO_LOCATIONS_PLACEHOLDER_ITEM_FORM" disabled>No locations available</SelectItem>
                    )}
                 </SelectGroup>
@@ -344,15 +318,14 @@ export function ItemForm({
 
       <FormField
         control={form.control}
-        name="supplier"
+        name="supplierId" // Changed to supplierId
         render={({ field }) => (
           <FormItem>
             <FormLabel>Supplier</FormLabel>
              <Select 
               onValueChange={(value) => {
                 if (value === "__ADD_NEW_SUPPLIER__") {
-                  setNewSupplierName('');
-                  setSupplierErrorMessage('');
+                  newSupplierForm.reset({name: ""});
                   setIsAddSupplierDialogOpen(true);
                 } else {
                   field.onChange(value);
@@ -367,10 +340,10 @@ export function ItemForm({
               </FormControl>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {storeSuppliers.map((supplier) => (
-                    <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                  {propSuppliers.map((supplier) => (
+                    <SelectItem key={supplier.id} value={supplier.id}>{getDisplayValue(supplier.name)}</SelectItem>
                   ))}
-                   {storeSuppliers.length === 0 && (
+                   {propSuppliers.length === 0 && (
                      <SelectItem value="NO_SUPPLIERS_PLACEHOLDER_ITEM_FORM" disabled>No suppliers available</SelectItem>
                    )}
                 </SelectGroup>
@@ -405,125 +378,49 @@ export function ItemForm({
         )}
       />
 
+      {/* Dialogs for adding new entities */}
       <Dialog open={isAddCategoryDialogOpen} onOpenChange={setIsAddCategoryDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-                  <DialogTitle>Add New Category</DialogTitle>
-                  <DialogDescription>Enter the name for the new category.</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                  <Input 
-                    id="new-category-name" 
-                    value={newCategoryName} 
-                    onChange={(e) => {setNewCategoryName(e.target.value); setCategoryErrorMessage('');}} 
-                    placeholder="e.g., Lab Equipment" 
-                  />
-                   {categoryErrorMessage && <p className="text-sm text-destructive">{categoryErrorMessage}</p>}
-              </div>
-              <DialogFooter>
-                  <DialogClose asChild>
-                    <Button type="button" variant="outline" onClick={() => {setIsAddCategoryDialogOpen(false); setCategoryErrorMessage(''); setNewCategoryName('');}}>Cancel</Button>
-                  </DialogClose>
-                  <Button type="button" onClick={handleAddNewCategory}>Add Category</Button>
-              </DialogFooter>
+            <DialogHeader><DialogTitle>Add New Category</DialogTitle><DialogDescription>Enter the name for the new category.</DialogDescription></DialogHeader>
+            <RHFFormProvider {...newCategoryForm}><form onSubmit={newCategoryForm.handleSubmit(handleAddNewCategorySubmit)} className="grid gap-4 py-4">
+                <FormField control={newCategoryForm.control} name="name" render={({ field }) => (<FormItem><FormLabel htmlFor="new-category-name">Category Name</FormLabel><FormControl><Input id="new-category-name" placeholder="e.g., Lab Equipment" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <DialogFooter><DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose><Button type="submit" disabled={isLoadingSettings}>Add Category</Button></DialogFooter>
+            </form></RHFFormProvider>
           </DialogContent>
       </Dialog>
 
       <Dialog open={isAddUnitDialogOpen} onOpenChange={setIsAddUnitDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-                  <DialogTitle>Add New Unit</DialogTitle>
-                  <DialogDescription>Enter the name for the new unit of measurement.</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                  <Input 
-                    id="new-unit-name" 
-                    value={newUnitName} 
-                    onChange={(e) => {setNewUnitName(e.target.value); setUnitErrorMessage('');}} 
-                    placeholder="e.g., Pieces, Box, Kilograms" 
-                  />
-                  {unitErrorMessage && <p className="text-sm text-destructive">{unitErrorMessage}</p>}
-              </div>
-              <DialogFooter>
-                  <DialogClose asChild>
-                    <Button type="button" variant="outline" onClick={() => {setIsAddUnitDialogOpen(false); setUnitErrorMessage(''); setNewUnitName('');}}>Cancel</Button>
-                  </DialogClose>
-                  <Button type="button" onClick={handleAddNewUnit}>Add Unit</Button>
-              </DialogFooter>
+            <DialogHeader><DialogTitle>Add New Unit</DialogTitle><DialogDescription>Enter the name for the new unit.</DialogDescription></DialogHeader>
+             <RHFFormProvider {...newUnitForm}><form onSubmit={newUnitForm.handleSubmit(handleAddNewUnitSubmit)} className="grid gap-4 py-4">
+                <FormField control={newUnitForm.control} name="name" render={({ field }) => (<FormItem><FormLabel htmlFor="new-unit-name">Unit Name</FormLabel><FormControl><Input id="new-unit-name" placeholder="e.g., Pieces, Box" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <DialogFooter><DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose><Button type="submit" disabled={isLoadingSettings}>Add Unit</Button></DialogFooter>
+            </form></RHFFormProvider>
           </DialogContent>
       </Dialog>
 
       <Dialog open={isAddSupplierDialogOpen} onOpenChange={setIsAddSupplierDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-                  <DialogTitle>Add New Supplier</DialogTitle>
-                  <DialogDescription>Enter the name for the new supplier.</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                  <Input 
-                    id="new-supplier-name" 
-                    value={newSupplierName} 
-                    onChange={(e) => {setNewSupplierName(e.target.value); setSupplierErrorMessage('');}} 
-                    placeholder="e.g., School Supplies Inc." 
-                  />
-                   {supplierErrorMessage && <p className="text-sm text-destructive">{supplierErrorMessage}</p>}
-              </div>
-              <DialogFooter>
-                  <DialogClose asChild>
-                    <Button type="button" variant="outline" onClick={() => {setIsAddSupplierDialogOpen(false); setSupplierErrorMessage(''); setNewSupplierName('');}}>Cancel</Button>
-                  </DialogClose>
-                  <Button type="button" onClick={handleAddNewSupplier}>Add Supplier</Button>
-              </DialogFooter>
+            <DialogHeader><DialogTitle>Add New Supplier</DialogTitle><DialogDescription>Enter the name for the new supplier.</DialogDescription></DialogHeader>
+            <RHFFormProvider {...newSupplierForm}><form onSubmit={newSupplierForm.handleSubmit(handleAddNewSupplierSubmit)} className="grid gap-4 py-4">
+                <FormField control={newSupplierForm.control} name="name" render={({ field }) => (<FormItem><FormLabel htmlFor="new-supplier-name">Supplier Name</FormLabel><FormControl><Input id="new-supplier-name" placeholder="e.g., School Supplies Inc." {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <DialogFooter><DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose><Button type="submit" disabled={isLoadingSettings}>Add Supplier</Button></DialogFooter>
+            </form></RHFFormProvider>
           </DialogContent>
       </Dialog>
 
       <Dialog open={isAddLocationDialogOpen} onOpenChange={setIsAddLocationDialogOpen}>
           <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-                  <DialogTitle>Add New Storage Location</DialogTitle>
-                  <DialogDescription>Enter the details for the new storage location.</DialogDescription>
-              </DialogHeader>
-              <Form {...newLocationForm}>
-                <form onSubmit={newLocationForm.handleSubmit(handleAddNewLocationSubmit)} className="space-y-4 py-4">
-                  <FormField
-                    control={newLocationForm.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                        <FormLabel className="sm:text-right">Name *</FormLabel>
-                        <FormControl className="sm:col-span-3">
-                          <Input placeholder="e.g., Main Store - Shelf A1" {...field} />
-                        </FormControl>
-                        <FormMessage className="sm:col-span-4 sm:text-right" />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={newLocationForm.control}
-                    name="description"
-                    render={({ field }) => (
-                      <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                        <FormLabel className="sm:text-right">Description</FormLabel>
-                        <FormControl className="sm:col-span-3">
-                          <Input placeholder="Optional details" {...field} />
-                        </FormControl>
-                         <FormMessage className="sm:col-span-4 sm:text-right" />
-                      </FormItem>
-                    )}
-                  />
-                  <DialogFooter>
-                      <DialogClose asChild>
-                          <Button type="button" variant="outline" onClick={() => { setIsAddLocationDialogOpen(false); newLocationForm.reset(); }}>Cancel</Button>
-                      </DialogClose>
-                      <Button type="submit" disabled={newLocationForm.formState.isSubmitting}>
-                        {newLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
-                      </Button>
-                  </DialogFooter>
-                </form>
-              </Form>
+            <DialogHeader><DialogTitle>Add New Storage Location</DialogTitle><DialogDescription>Enter the details for the new storage location.</DialogDescription></DialogHeader>
+            <RHFFormProvider {...newLocationForm}><form onSubmit={newLocationForm.handleSubmit(handleAddNewLocationSubmit)} className="space-y-4 py-4">
+                <FormField control={newLocationForm.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name *</FormLabel><FormControl><Input placeholder="e.g., Main Store - Shelf A1" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <FormField control={newLocationForm.control} name="description" render={({ field }) => (<FormItem><FormLabel>Description</FormLabel><FormControl><Input placeholder="Optional details" {...field} /></FormControl><FormMessage /></FormItem>)} />
+                <DialogFooter><DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose><Button type="submit" disabled={isLoadingInventory}>Add Location</Button></DialogFooter>
+            </form></RHFFormProvider>
           </DialogContent>
       </Dialog>
     </div>
   );
 }
 
+    

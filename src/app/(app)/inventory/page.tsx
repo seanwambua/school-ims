@@ -57,7 +57,7 @@ import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
+import type { Item, StorageLocation, Category, Unit, Supplier, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types"; // Adjusted types
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
@@ -70,8 +70,14 @@ import Image from "next/image";
 
 const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
-    name: "", description: "", category: "", quantity: 0, unit: "",
-    reorderPoint: 0, location: "", supplier: "",
+    name: "", description: "", quantity: 0,
+    reorderPoint: 0, 
+    // Relational IDs
+    categoryId: "", 
+    unitId: "",
+    locationId: "", // This will be the ID
+    supplierId: "",
+    location: "" // Keep this for form handling if location is selected by name
 };
 
 const pageVariants = {
@@ -89,16 +95,23 @@ const pageVariants = {
 export default function InventoryPage() {
   const { toast } = useToast();
   const {
-    items: storeItems, locations: storeLocations,
+    items: storeItems, locations: storeLocationsFromInventoryStore, // Renamed to avoid conflict
     addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems,
     deleteItem: deleteItemFromStore, deleteMultipleItems,
-    addLocation: addLocationToStore, deleteLocation: deleteLocationFromStore,
-    updateLocation: updateLocationInStore,
+    addLocation: addLocationToInventoryStore, deleteLocation: deleteLocationFromInventoryStore, // Renamed
+    updateLocation: updateLocationInInventoryStore, // Renamed
     getLocationById, getItemById, deleteMultipleLocations,
-    fetchItems, isLoading: isLoadingInventory, error: inventoryError
+    fetchItems, fetchLocations, isLoading: isLoadingInventory, error: inventoryError
   } = useInventoryStore();
 
-  const { categories, units, suppliers: settingsSuppliers, addCategory, addUnit, addSupplier } = useSettingsStore();
+  // Fetch categories, units, suppliers from settings store for dropdowns
+  const { 
+    categories, units, suppliers, 
+    fetchCategories, fetchUnits, fetchSuppliers,
+    addCategory, addUnit, addSupplier, 
+    // getCategoryById, getUnitById, getSupplierById // Not directly used here but good for store
+  } = useSettingsStore();
+
   const uiStore = useUIDialogStore();
 
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -117,7 +130,11 @@ export default function InventoryPage() {
   React.useEffect(() => {
     setIsClient(true);
     fetchItems();
-  }, [fetchItems]);
+    fetchLocations(); // Fetch locations for the inventory store
+    fetchCategories(); // Fetch categories for settings store
+    fetchUnits(); // Fetch units for settings store
+    fetchSuppliers(); // Fetch suppliers for settings store
+  }, [fetchItems, fetchLocations, fetchCategories, fetchUnits, fetchSuppliers]);
 
   const addItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
@@ -132,10 +149,10 @@ export default function InventoryPage() {
   const batchEditItemForm = useForm<ItemBatchEditFormValues>({
     resolver: zodResolver(itemBatchEditFormSchema),
     defaultValues: {
-      updateCategory: false, category: "",
-      updateUnit: false, unit: "",
-      updateLocation: false, location: "",
-      updateSupplier: false, supplier: "",
+      updateCategory: false, categoryId: "",
+      updateUnit: false, unitId: "",
+      updateLocation: false, locationId: "",
+      updateSupplier: false, supplierId: "",
       updateReorderPoint: false, reorderPoint: 0,
     },
   });
@@ -159,12 +176,14 @@ export default function InventoryPage() {
         editItemForm.reset({
           name: getDisplayValue(currentItem.name),
           description: getDisplayValue(currentItem.description),
-          category: getDisplayValue(currentItem.category),
           quantity: currentItem.quantity, 
-          unit: getDisplayValue(currentItem.unit),
           reorderPoint: currentItem.reorderPoint || 0, 
-          location: getDisplayValue(currentItem.location),
-          supplier: getDisplayValue(currentItem.supplier),
+          // Use IDs for relational fields
+          categoryId: currentItem.categoryId || "",
+          unitId: currentItem.unitId || "",
+          locationId: currentItem.locationId || "",
+          supplierId: currentItem.supplierId || "",
+          location: currentItem.location?.name || "", // Keep for potential display in form if needed
         });
       }
     } else if (!uiStore.isEditItemDialogOpen) {
@@ -187,22 +206,22 @@ export default function InventoryPage() {
     uiStore.openAddItemDialog();
   };
 
-  const handleAddItemSubmit = (values: ItemFormValues) => {
-    const dataToStore: ItemFormValues = {
-        ...values,
-        name: prepareValueForStorage(values.name)!, 
-        description: prepareOptionalValueForStorage(values.description),
-        category: prepareValueForStorage(values.category)!, 
-        unit: prepareValueForStorage(values.unit)!, 
-        location: prepareOptionalValueForStorage(values.location),
-        supplier: prepareOptionalValueForStorage(values.supplier),
-    };
-    addItemToStore(dataToStore); // Store should handle if it's new or update
-    toast({
-      title: "Item Added",
-      description: `Successfully added "${values.name}" to inventory.`,
-    });
-    uiStore.closeAddItemDialog();
+  const handleAddItemSubmit = async (values: ItemFormValues) => {
+    // API now expects IDs for category, unit, supplier, location
+    // The form should provide these IDs.
+    // The 'location' field in values might be the name if a new location was created via form,
+    // but the API for creating item might expect locationId or handle name resolution.
+    // For now, assuming values.locationId, values.categoryId etc. are correctly populated with IDs.
+    const newItem = await addItemToStore(values); 
+    if (newItem) {
+        toast({
+          title: "Item Added",
+          description: `Successfully added "${getDisplayValue(newItem.name)}" to inventory.`,
+        });
+        uiStore.closeAddItemDialog();
+    } else {
+         toast({ title: "Error Adding Item", description: inventoryError || "Failed to add item.", variant: "destructive" });
+    }
   };
 
   const handleOpenEditItemDialogInternal = (itemId: string) => {
@@ -214,27 +233,19 @@ export default function InventoryPage() {
     }
   };
 
-  const handleEditItemSubmit = (values: ItemFormValues) => {
+  const handleEditItemSubmit = async (values: ItemFormValues) => {
     if (!uiStore.editingItemId) {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
     }
     
-    const dataToStore: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>> = {
-        ...values,
-        name: prepareValueForStorage(values.name)!,
-        description: prepareOptionalValueForStorage(values.description),
-        category: prepareValueForStorage(values.category)!,
-        unit: prepareValueForStorage(values.unit)!,
-        location: prepareOptionalValueForStorage(values.location),
-        supplier: prepareOptionalValueForStorage(values.supplier),
-    };
-
-    const success = updateItemInStore(uiStore.editingItemId, dataToStore);
+    // Similar to addItemSubmit, values should contain IDs for relations
+    const success = await updateItemInStore(uiStore.editingItemId, values);
     if (success) {
+      const updatedItem = getItemById(uiStore.editingItemId);
       toast({
         title: "Item Updated",
-        description: `Successfully updated "${values.name}".`,
+        description: `Successfully updated "${getDisplayValue(updatedItem?.name)}".`,
       });
       uiStore.closeEditItemDialog();
     } else {
@@ -246,17 +257,18 @@ export default function InventoryPage() {
     }
   };
 
-  const handleBatchEditItemSubmit = (values: ItemBatchEditFormValues) => {
+  const handleBatchEditItemSubmit = async (values: ItemBatchEditFormValues) => {
     if (selectedItemIds.length === 0) {
       toast({ title: "No Items Selected", description: "Please select items to edit.", variant: "destructive" });
       return;
     }
 
     const updatesToApply: BatchItemUpdatesType = {};
-    if (values.updateCategory && values.category) updatesToApply.category = prepareValueForStorage(values.category);
-    if (values.updateUnit && values.unit) updatesToApply.unit = prepareValueForStorage(values.unit);
-    if (values.updateLocation && values.location) updatesToApply.location = prepareValueForStorage(values.location);
-    if (values.updateSupplier && values.supplier) updatesToApply.supplier = prepareValueForStorage(values.supplier);
+    // When using IDs, the values from the form (e.g., values.categoryId) are already the IDs.
+    if (values.updateCategory && values.categoryId) updatesToApply.categoryId = values.categoryId;
+    if (values.updateUnit && values.unitId) updatesToApply.unitId = values.unitId;
+    if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId;
+    if (values.updateSupplier && values.supplierId) updatesToApply.supplierId = values.supplierId;
     if (values.updateReorderPoint && values.reorderPoint !== undefined) updatesToApply.reorderPoint = values.reorderPoint;
 
     if (Object.keys(updatesToApply).length === 0) {
@@ -264,7 +276,7 @@ export default function InventoryPage() {
       return;
     }
 
-    const success = batchUpdateItems(selectedItemIds, updatesToApply);
+    const success = await batchUpdateItems(selectedItemIds, updatesToApply);
     if (success) {
       toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
       uiStore.closeBatchEditItemDialog();
@@ -280,17 +292,13 @@ export default function InventoryPage() {
     uiStore.openAddLocationDialog();
   };
 
-  const handleAddLocationSubmit = (values: LocationFormValues) => {
-    const dataToStore: LocationFormValues = {
-        name: prepareValueForStorage(values.name)!,
-        description: prepareOptionalValueForStorage(values.description),
-    };
-    const newLocation = addLocationToStore(dataToStore);
+  const handleAddLocationSubmit = async (values: LocationFormValues) => {
+    const newLocation = await addLocationToInventoryStore(values); // Use renamed store action
     if (newLocation) {
-      toast({ title: "Location Added", description: `"${values.name}" has been added.` });
+      toast({ title: "Location Added", description: `"${getDisplayValue(newLocation.name)}" has been added.` });
       uiStore.closeAddLocationDialog();
     } else {
-      toast({ title: "Error Adding Location", description: "Location name might already exist or is invalid.", variant: "destructive" });
+      toast({ title: "Error Adding Location", description: inventoryError || "Location name might already exist or is invalid.", variant: "destructive" });
     }
   };
 
@@ -299,9 +307,9 @@ export default function InventoryPage() {
     setIsDeleteLocationAlertDialogOpen(true);
   };
 
-  const executeDeleteLocation = () => {
+  const executeDeleteLocation = async () => {
     if (locationAboutToBeDeleted) {
-      const itemsInLocation = storeItems.filter(item => getDisplayValue(item.location) === getDisplayValue(locationAboutToBeDeleted.name));
+      const itemsInLocation = storeItems.filter(item => item.locationId === locationAboutToBeDeleted.id);
       if (itemsInLocation.length > 0) {
           toast({
               title: "Cannot Delete Location",
@@ -313,8 +321,12 @@ export default function InventoryPage() {
           setLocationToDeleteId(null);
           return;
       }
-      deleteLocationFromStore(locationAboutToBeDeleted.id);
-      toast({ title: "Location Deleted", description: `"${getDisplayValue(locationAboutToBeDeleted.name)}" has been removed.` });
+      const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id); // Use renamed
+      if (success) {
+        toast({ title: "Location Deleted", description: `"${getDisplayValue(locationAboutToBeDeleted.name)}" has been removed.` });
+      } else {
+        toast({ title: "Error Deleting Location", description: inventoryError || "Failed to delete location.", variant: "destructive" });
+      }
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
     }
@@ -329,40 +341,42 @@ export default function InventoryPage() {
      }
   };
 
-  const handleEditLocationSubmit = (values: LocationFormValues) => {
+  const handleEditLocationSubmit = async (values: LocationFormValues) => {
     if (!locationToEdit || !uiStore.editingLocationId) {
         return;
     }
-    const dataToStore: Partial<Omit<LocationFormValues, 'id'>> = {
-        name: prepareValueForStorage(values.name)!,
-        description: prepareOptionalValueForStorage(values.description),
-    };
-    updateLocationInStore(uiStore.editingLocationId, dataToStore);
-    toast({ title: "Location Updated", description: `"${values.name}" has been updated.` });
-    uiStore.closeEditLocationDialog();
+    const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values); // Use renamed
+    if(success) {
+        const updatedLoc = getLocationById(uiStore.editingLocationId);
+        toast({ title: "Location Updated", description: `"${getDisplayValue(updatedLoc?.name)}" has been updated.` });
+        uiStore.closeEditLocationDialog();
+    } else {
+        toast({ title: "Error Updating Location", description: inventoryError || "Failed to update location.", variant: "destructive" });
+    }
   };
 
   const itemsForDisplay = React.useMemo(() => {
     if (!isClient) return [];
+    // Assuming storeItems now includes populated category, unit, supplier, location objects
     return storeItems.map(item => ({
       ...item,
       name: getDisplayValue(item.name),
       description: getDisplayValue(item.description),
-      category: getDisplayValue(item.category),
-      unit: getDisplayValue(item.unit),
-      location: getDisplayValue(item.location),
-      supplier: getDisplayValue(item.supplier),
+      category: item.category ? getDisplayValue(item.category.name) : 'N/A',
+      unit: item.unit ? getDisplayValue(item.unit.name) : 'N/A',
+      location: item.location ? getDisplayValue(item.location.name) : 'N/A',
+      supplier: item.supplier ? getDisplayValue(item.supplier.name) : 'N/A',
     }));
   }, [isClient, storeItems]);
 
   const locationsForDisplay = React.useMemo(() => {
     if(!isClient) return [];
-    return storeLocations.map(loc => ({
+    return storeLocationsFromInventoryStore.map(loc => ({ // Use storeLocationsFromInventoryStore
         ...loc,
         name: getDisplayValue(loc.name),
         description: getDisplayValue(loc.description),
     }));
-  }, [isClient, storeLocations]);
+  }, [isClient, storeLocationsFromInventoryStore]);
 
 
   const filteredAndSortedItems = React.useMemo(() => {
@@ -370,14 +384,14 @@ export default function InventoryPage() {
     if (searchTerm) {
       const lowerSearchTerm = searchTerm.toLowerCase();
       filtered = itemsForDisplay.filter(item =>
-        getDisplayValue(item.name).toLowerCase().includes(lowerSearchTerm) ||
-        (getDisplayValue(item.description) && getDisplayValue(item.description).toLowerCase().includes(lowerSearchTerm)) ||
-        getDisplayValue(item.category).toLowerCase().includes(lowerSearchTerm) ||
-        (getDisplayValue(item.location) && getDisplayValue(item.location).toLowerCase().includes(lowerSearchTerm)) ||
-        (getDisplayValue(item.supplier) && getDisplayValue(item.supplier).toLowerCase().includes(lowerSearchTerm))
+        item.name.toLowerCase().includes(lowerSearchTerm) ||
+        (item.description && item.description.toLowerCase().includes(lowerSearchTerm)) ||
+        item.category.toLowerCase().includes(lowerSearchTerm) ||
+        (item.location && item.location.toLowerCase().includes(lowerSearchTerm)) ||
+        (item.supplier && item.supplier.toLowerCase().includes(lowerSearchTerm))
       );
     }
-    return filtered.sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
+    return filtered.sort((a, b) => a.name.localeCompare(b.name));
   }, [itemsForDisplay, searchTerm]);
 
 
@@ -395,8 +409,8 @@ export default function InventoryPage() {
     setSelectedItemIds([]);
   }
 
-  const executeBatchDeleteItem = () => {
-    const success = deleteMultipleItems(selectedItemIds);
+  const executeBatchDeleteItem = async () => {
+    const success = await deleteMultipleItems(selectedItemIds);
     if(success) {
       toast({
         title: `${selectedItemIds.length} Item(s) Deleted`,
@@ -409,28 +423,20 @@ export default function InventoryPage() {
     }
   };
 
-  const handleBatchDeleteLocation = () => {
-     const locationsToDeleteDetails = selectedLocationIds.map(id => getLocationById(id)).filter(Boolean) as StorageLocation[];
-     const locationsWithItems = locationsToDeleteDetails.filter(loc => itemsForDisplay.some(item => getDisplayValue(item.location) === getDisplayValue(loc.name)));
-
-    if (locationsWithItems.length > 0) {
-        const locationNames = locationsWithItems.map(l => getDisplayValue(l.name)).join(', ');
+  const handleBatchDeleteLocation = async () => {
+     const locationsToDeleteDetails = selectedLocationIds.map(id => getLocationById(id)).filter(Boolean);
+     // API will handle check for items in location, but good to double check client side if possible
+     const success = await deleteMultipleLocations(selectedLocationIds);
+    if (success) {
         toast({
-            title: "Cannot Delete Locations",
-            description: `The following locations cannot be deleted as they still have items assigned: ${locationNames}. Please reassign items first.`,
-            variant: "destructive",
-            duration: 10000,
+          title: `${selectedLocationIds.length} Location(s) Deleted`,
+          description: "Selected locations have been removed.",
         });
         setIsBatchDeleteLocationDialogOpen(false);
-        return;
+        setSelectedLocationIds([]);
+    } else {
+         toast({ title: "Batch Delete Location Error", description: inventoryError || "An error occurred. Some locations might not be deletable if they contain items.", variant: "destructive" });
     }
-    deleteMultipleLocations(selectedLocationIds);
-    toast({
-      title: `${selectedLocationIds.length} Location(s) Deleted`,
-      description: "Selected locations have been removed.",
-    });
-    setIsBatchDeleteLocationDialogOpen(false);
-    setSelectedLocationIds([]);
   };
 
   const handleSelectAllLocations = (checked: boolean | 'indeterminate') => {
@@ -450,18 +456,18 @@ export default function InventoryPage() {
   };
 
   const handleExportDecryptedInventoryCSV = () => {
-    if (itemsForDisplay.length === 0) {
+    if (storeItems.length === 0) { // Use raw storeItems for export source
       toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
       return;
     }
-    const dataToExport = itemsForDisplay.map(item => ({
+    const dataToExport = storeItems.map(item => ({ // Map over raw storeItems
       Name: getDisplayValue(item.name),
-      Category: getDisplayValue(item.category),
+      Category: item.category ? getDisplayValue(item.category.name) : '',
       Quantity: item.quantity,
-      Unit: getDisplayValue(item.unit),
+      Unit: item.unit ? getDisplayValue(item.unit.name) : '',
       'Reorder Point': item.reorderPoint,
-      Location: getDisplayValue(item.location) || '',
-      Supplier: getDisplayValue(item.supplier) || '',
+      Location: item.location ? getDisplayValue(item.location.name) : '',
+      Supplier: item.supplier ? getDisplayValue(item.supplier.name) : '',
       Description: getDisplayValue(item.description) || '',
       'Last Updated': safeFormatDate(item.lastUpdated),
     }));
@@ -481,6 +487,10 @@ export default function InventoryPage() {
       return;
     }
     try {
+      // If encryption is handled at API/DB level, this export should fetch encrypted data or
+      // export the current store state (which should reflect DB, possibly unencrypted if API decrypts)
+      // For mock encryption, this would re-encrypt.
+      // Assuming direct export of current storeItems, and mockEncrypt for demonstration.
       const dataToExport = storeItems.map(item => ({
         ...item,
         lastUpdated: item.lastUpdated.toISOString(), 
@@ -773,10 +783,12 @@ export default function InventoryPage() {
             <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
               <ItemForm
                 form={addItemForm}
-                categories={categories.map(getDisplayValue)}
-                units={units.map(getDisplayValue)}
-                locations={locationsForDisplay}
-                addCategory={addCategory}
+                // Pass fetched and processed categories, units, suppliers, locations
+                categories={categories.map(c => ({id: c.id, name: getDisplayValue(c.name)}))} 
+                units={units.map(u => ({id: u.id, name: getDisplayValue(u.name)}))}
+                locations={locationsForDisplay} 
+                suppliers={suppliers.map(s => ({id: s.id, name: getDisplayValue(s.name)}))}
+                addCategory={addCategory} 
                 addUnit={addUnit}
                 addSupplier={addSupplier}
                 isEditing={false}
@@ -803,9 +815,10 @@ export default function InventoryPage() {
                       <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
                           <ItemForm
                               form={editItemForm}
-                              categories={categories.map(getDisplayValue)}
-                              units={units.map(getDisplayValue)}
+                              categories={categories.map(c => ({id: c.id, name: getDisplayValue(c.name)}))}
+                              units={units.map(u => ({id: u.id, name: getDisplayValue(u.name)}))}
                               locations={locationsForDisplay}
+                              suppliers={suppliers.map(s => ({id: s.id, name: getDisplayValue(s.name)}))}
                               addCategory={addCategory}
                               addUnit={addUnit}
                               addSupplier={addSupplier}
@@ -833,7 +846,10 @@ export default function InventoryPage() {
         form={batchEditItemForm}
         onSubmit={handleBatchEditItemSubmit}
         selectedItemCount={selectedItemIds.length}
-        inventoryLocations={locationsForDisplay}
+        inventoryLocations={locationsForDisplay} // Pass display-ready locations
+        categories={categories} // Pass raw categories from settings store
+        units={units} // Pass raw units
+        suppliers={suppliers} // Pass raw suppliers
       />
 
       <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
@@ -876,8 +892,8 @@ export default function InventoryPage() {
                     <DialogClose asChild>
                       <Button type="button" variant="outline">Cancel</Button>
                     </DialogClose>
-                    <Button type="submit" disabled={addLocationForm.formState.isSubmitting}>
-                      {addLocationForm.formState.isSubmitting ? "Adding..." : "Add Location"}
+                    <Button type="submit" disabled={addLocationForm.formState.isSubmitting || isLoadingInventory}>
+                      {addLocationForm.formState.isSubmitting || isLoadingInventory ? "Adding..." : "Add Location"}
                     </Button>
                   </DialogFooter>
                 </form>
@@ -926,8 +942,8 @@ export default function InventoryPage() {
                       <DialogClose asChild>
                           <Button type="button" variant="outline">Cancel</Button>
                       </DialogClose>
-                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting}>
-                          {editLocationForm.formState.isSubmitting ? "Saving..." : "Save Changes"}
+                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting || isLoadingInventory}>
+                          {editLocationForm.formState.isSubmitting || isLoadingInventory ? "Saving..." : "Save Changes"}
                       </Button>
                       </DialogFooter>
                   </form>
@@ -945,13 +961,12 @@ export default function InventoryPage() {
                   <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                   <AlertDialogDescription>
                       This action cannot be undone. Deleting "{getDisplayValue(locationAboutToBeDeleted.name)}" will remove it permanently.
-                      Items currently assigned to this location will need to be updated.
                   </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                   <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                      Delete
+                  <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
+                      {isLoadingInventory ? "Deleting..." : "Delete"}
                   </AlertDialogAction>
                   </AlertDialogFooter>
               </AlertDialogContent>
@@ -968,8 +983,8 @@ export default function InventoryPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory && isClient}>
-                  {(isLoadingInventory && isClient) ? "Deleting..." : "Delete Items"}
+              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
+                  {isLoadingInventory ? "Deleting..." : "Delete Items"}
               </AlertDialogAction>
               </AlertDialogFooter>
           </AlertDialogContent>
@@ -981,13 +996,13 @@ export default function InventoryPage() {
               <AlertDialogTitle>Delete Selected Locations?</AlertDialogTitle>
               <AlertDialogDescription>
                   Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
-                  Locations with items assigned cannot be deleted.
+                  Locations with items assigned cannot be deleted (this will be checked on the server).
               </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                  Delete Locations
+              <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
+                  {isLoadingInventory ? "Deleting..." : "Delete Locations"}
               </AlertDialogAction>
               </AlertDialogFooter>
           </AlertDialogContent>
@@ -1002,3 +1017,4 @@ export default function InventoryPage() {
   );
 }
 
+    

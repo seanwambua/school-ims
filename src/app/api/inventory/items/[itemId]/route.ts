@@ -1,7 +1,7 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { itemFormSchema } from '@/lib/schemas'; // Zod schema for validation
+import { itemFormSchema } from '@/lib/schemas';
 
 // GET a single item by ID
 export async function GET(request: NextRequest, { params }: { params: { itemId: string } }) {
@@ -9,7 +9,12 @@ export async function GET(request: NextRequest, { params }: { params: { itemId: 
   try {
     const item = await prisma.item.findUnique({
       where: { id: itemId },
-      include: { location: true },
+      include: { 
+        location: true,
+        category: true,
+        unit: true,
+        supplier: true,
+      },
     });
     if (!item) {
       return NextResponse.json({ message: 'Item not found' }, { status: 404 });
@@ -32,49 +37,48 @@ export async function PUT(request: NextRequest, { params }: { params: { itemId: 
       return NextResponse.json({ message: 'Invalid item data', errors: validation.error.format() }, { status: 400 });
     }
 
-    const { name, description, category, quantity, unit, reorderPoint, location, supplier } = validation.data;
+    const { 
+        name, 
+        description, 
+        quantity, 
+        reorderPoint, 
+        locationId, 
+        categoryId, 
+        unitId, 
+        supplierId 
+    } = validation.data;
     
-    let locationIdToLink: string | undefined | null = undefined; // undefined means no change, null means remove link
-    if (location !== undefined) { // if location was part of the update payload
-        if (location === null || location === "") { // Explicitly wanting to remove location
-            locationIdToLink = null;
-        } else {
-            const existingLocation = await prisma.storageLocation.findUnique({
-                where: { name: location },
-            });
-            if (existingLocation) {
-                locationIdToLink = existingLocation.id;
-            } else {
-                console.warn(`Location name "${location}" for update not found. Location link will not be updated or will be cleared if previously set unless you create it.`);
-                 // Depending on desired behavior:
-                 // 1. Error: return NextResponse.json({ message: `Location "${location}" not found.` }, { status: 400 });
-                 // 2. Create it: const newLoc = await prisma.storageLocation.create({ data: { name: location }}); locationIdToLink = newLoc.id;
-                 // 3. Do nothing (locationIdToLink remains undefined or null, effectively clearing or not changing it)
-                 locationIdToLink = null; // Example: clear if not found
-            }
-        }
-    }
-
     const dataToUpdate: any = {};
     if (name !== undefined) dataToUpdate.name = name;
     if (description !== undefined) dataToUpdate.description = description;
-    if (category !== undefined) dataToUpdate.category = category;
     if (quantity !== undefined) dataToUpdate.quantity = quantity;
-    if (unit !== undefined) dataToUpdate.unit = unit;
     if (reorderPoint !== undefined) dataToUpdate.reorderPoint = reorderPoint;
-    if (supplier !== undefined) dataToUpdate.supplier = supplier;
-    if (locationIdToLink !== undefined) dataToUpdate.locationId = locationIdToLink; // handles null for disconnect
+    
+    // Handle relational updates
+    if (locationId !== undefined) {
+        dataToUpdate.location = locationId ? { connect: { id: locationId } } : { disconnect: true };
+    }
+    if (categoryId !== undefined) {
+        if (!categoryId) return NextResponse.json({ message: 'Category ID cannot be empty if provided for update.' }, { status: 400 });
+        dataToUpdate.category = { connect: { id: categoryId } };
+    }
+    if (unitId !== undefined) {
+        if (!unitId) return NextResponse.json({ message: 'Unit ID cannot be empty if provided for update.' }, { status: 400 });
+        dataToUpdate.unit = { connect: { id: unitId } };
+    }
+    if (supplierId !== undefined) {
+        dataToUpdate.supplier = supplierId ? { connect: { id: supplierId } } : { disconnect: true };
+    }
 
-    if (Object.keys(dataToUpdate).length === 0) {
-        // If no actual data fields are changing, fetch and return current item
-        const currentItem = await prisma.item.findUnique({ where: { id: itemId }, include: { location: true }});
+    if (Object.keys(dataToUpdate).length === 0 && !locationId && !categoryId && !unitId && !supplierId) {
+        const currentItem = await prisma.item.findUnique({ where: { id: itemId }, include: { location: true, category: true, unit: true, supplier: true }});
         return NextResponse.json(currentItem);
     }
     
     const updatedItem = await prisma.item.update({
       where: { id: itemId },
       data: dataToUpdate,
-      include: { location: true },
+      include: { location: true, category: true, unit: true, supplier: true },
     });
 
     return NextResponse.json(updatedItem);
@@ -83,8 +87,8 @@ export async function PUT(request: NextRequest, { params }: { params: { itemId: 
     if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
         return NextResponse.json({ message: 'Failed to update item. An item with this name already exists.', error: error.message }, { status: 409 });
     }
-    if (error.code === 'P2025') { // Record to update not found
-        return NextResponse.json({ message: 'Item not found for update.', error: error.message }, { status: 404 });
+    if (error.code === 'P2025') { 
+        return NextResponse.json({ message: 'Item not found for update, or a related entity (Category, Unit, Supplier, Location) ID is invalid.', error: error.message }, { status: 404 });
     }
     return NextResponse.json({ message: 'Failed to update item', error: error.message }, { status: 500 });
   }
@@ -94,15 +98,22 @@ export async function PUT(request: NextRequest, { params }: { params: { itemId: 
 export async function DELETE(request: NextRequest, { params }: { params: { itemId: string } }) {
   const { itemId } = params;
   try {
+    // Consider implications: what if item is part of requisitions, POs, fulfillments?
+    // Prisma schema onDelete rules will handle this (e.g., Cascade, Restrict, SetNull)
     await prisma.item.delete({
       where: { id: itemId },
     });
     return NextResponse.json({ message: 'Item deleted successfully', id: itemId });
   } catch (error: any) {
     console.error(`API Error deleting item ${itemId}:`, error);
-    if (error.code === 'P2025') { // Record to delete not found
+    if (error.code === 'P2025') { 
         return NextResponse.json({ message: 'Item not found for deletion.' }, { status: 404 });
+    }
+    if (error.code === 'P2003') { // Foreign key constraint failed
+        return NextResponse.json({ message: 'Cannot delete item. It is referenced in other records (e.g., requisitions, purchase orders, fulfillments).', error: error.message }, { status: 409 });
     }
     return NextResponse.json({ message: 'Failed to delete item', error: error.message }, { status: 500 });
   }
 }
+
+    

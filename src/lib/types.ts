@@ -1,134 +1,85 @@
 
+import type { 
+    Item as PrismaItem, 
+    StorageLocation as PrismaStorageLocation,
+    Category as PrismaCategory,
+    Unit as PrismaUnit,
+    Supplier as PrismaSupplier,
+    StaffMember as PrismaStaffMember,
+    Grade as PrismaGrade,
+    Requisition as PrismaRequisition,
+    RequisitionItem as PrismaRequisitionItem,
+    Fulfillment as PrismaFulfillment,
+    FulfillmentItem as PrismaFulfillmentItem,
+    PurchaseOrder as PrismaPurchaseOrder,
+    PurchaseOrderItem as PrismaPurchaseOrderItem,
+    AuditLogEntry as PrismaAuditLogEntry,
+    RequisitionStatus as PrismaRequisitionStatus,
+    FulfillmentType as PrismaFulfillmentType,
+    PurchaseOrderStatus as PrismaPurchaseOrderStatus
+} from '@prisma/client';
 
-import type { ObjectId } from 'mongodb';
 
-export interface Item {
-  id: string; 
-  name: string;
-  description?: string; 
-  category: string; 
-  quantity: number;
-  unit: string; 
-  reorderPoint: number; 
-  supplier?: string; 
-  location?: string; 
-  lastUpdated: Date;
-  userId?: string; 
+// Re-export Prisma enums directly if they match your needs
+export type { PrismaRequisitionStatus as RequisitionStatus };
+export type { PrismaFulfillmentType as FulfillmentType };
+export type { PrismaPurchaseOrderStatus as PurchaseOrderStatus };
+
+
+// Extend Prisma types if needed, or use them directly if they are sufficient.
+// For example, if you need to add client-side-only fields or transform fields.
+
+export interface Category extends PrismaCategory {}
+export interface Unit extends PrismaUnit {}
+export interface Supplier extends PrismaSupplier {}
+export interface StorageLocation extends PrismaStorageLocation {}
+
+export interface Item extends Omit<PrismaItem, 'location' | 'category' | 'unit' | 'supplier'> {
+  location?: StorageLocation | null; // Make relation optional to match schema
+  category?: Category | null;
+  unit?: Unit | null;
+  supplier?: Supplier | null;
+}
+export interface BatchItemUpdates extends Partial<Pick<Item, 'categoryId' | 'unitId' | 'locationId' | 'supplierId' | 'reorderPoint'>> {}
+
+
+export interface StaffMember extends PrismaStaffMember {}
+export interface Grade extends PrismaGrade {}
+
+export interface RequisitionItem extends Omit<PrismaRequisitionItem, 'inventoryItem' | 'requisition'> {
+  inventoryItem?: Item | null; // For potential client-side population
 }
 
-export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
-
-
-export interface StorageLocation {
-    id: string; 
-    name: string;
-    description?: string;
-    lastUpdated: Date; 
-    userId?: string; 
-}
-
-
-export type RequisitionStatus = 'Pending' | 'Approved' | 'Rejected' | 'Issued' | 'Partially Issued';
-
-export interface RequisitionItem {
-  itemId?: string; 
-  itemName: string; 
-  itemDescription?: string; 
-  itemUnit?: string; 
-  quantityRequested: number;
-  quantityIssued?: number; 
-}
-
-export interface Requisition {
-  id: string; 
-  requisitionNumber: string; 
-  requestedBy: {
-    id: string;
-    name: string;
-    type: 'Staff' | 'Grade'; 
-  };
-  dateRequested: Date;
+export interface Requisition extends Omit<PrismaRequisition, 'items' | 'requestedByStaff' | 'requestedByGrade' | 'approvedBy' | 'fulfillments'> {
   items: RequisitionItem[];
-  status: RequisitionStatus;
-  reason?: string;
-  approvedBy?: string; 
-  dateApproved?: Date;
-  dateIssued?: Date; 
-  notes?: string;
-  isAmended?: boolean; 
-  lastUpdated: Date; 
-  userId?: string; 
+  requestedByStaff?: StaffMember | null;
+  requestedByGrade?: Grade | null;
+  approvedBy?: StaffMember | null;
+  // fulfillments are usually handled separately or as IDs
 }
 
-export interface StaffMember {
-  id: string; 
-  name: string;
-  department?: string; 
-  role: string; 
-  email?: string;
-  phone?: string;
-  lastUpdated: Date; 
+export interface FulfillmentItem extends Omit<PrismaFulfillmentItem, 'inventoryItem' | 'fulfillment'> {
+  inventoryItem: Item; // Typically, you'd want the full item details here for display
+}
+export interface Fulfillment extends Omit<PrismaFulfillment, 'items' | 'issuedToStaff' | 'issuedToGrade' | 'issuedBy' | 'requisition'> {
+  items: FulfillmentItem[];
+  issuedToStaff?: StaffMember | null;
+  issuedToGrade?: Grade | null;
+  issuedBy: StaffMember; // Assuming issuedBy is always a staff member and populated
+  requisition?: Requisition | null;
 }
 
-export interface Grade {
-  id: string; 
-  name: string; 
-  teacherInCharge?: string; 
-  lastUpdated: Date; 
+
+export interface PurchaseOrderItem extends Omit<PrismaPurchaseOrderItem, 'inventoryItem' | 'purchaseOrder'> {
+  inventoryItem?: Item | null;
 }
-
-export type FulfillmentType = 'Requisition' | 'Impromptu';
-
-export interface FulfillmentItem {
-    itemId: string;
-    itemName: string;
-    quantityIssued: number;
-}
-
-export interface Fulfillment {
-  id: string; 
-  items: FulfillmentItem[]; // Changed from single item to array
-  issuedTo: {
-    id: string;
-    name: string;
-    type: 'Staff' | 'Grade';
-  };
-  dateIssued: Date;
-  issuedBy: string; 
-  type: FulfillmentType;
-  requisitionId?: string; 
-  notes?: string;
-  lastUpdated: Date; 
-  userId?: string; 
-}
-
-export type PurchaseOrderStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Ordered' | 'Received' | 'Cancelled';
-
-export interface PurchaseOrderItem {
-  itemId?: string; 
-  itemName: string; 
-  description?: string; 
-  unit?: string; 
-  quantity: number;
-}
-
-export interface PurchaseOrder {
-  id: string; 
-  poNumber: string; 
-  dateGenerated: Date;
-  supplier?: string;
+export interface PurchaseOrder extends Omit<PrismaPurchaseOrder, 'items' | 'supplier' | 'createdBy' | 'approvedBy'> {
   items: PurchaseOrderItem[];
-  status: PurchaseOrderStatus;
-  notes?: string;
-  createdBy: string; 
-  approvedBy?: string; 
-  dateApproved?: Date;
-  dateOrdered?: Date;
-  dateReceived?: Date;
-  dateCancelled?: Date;
-  lastUpdated: Date; 
-  userId?: string; 
+  supplier?: Supplier | null;
+  createdBy: StaffMember;
+  approvedBy?: StaffMember | null;
 }
+
 
 export type AuditLogActionType = 
   | 'ADD_ITEM' | 'UPDATE_ITEM' | 'DELETE_ITEM' | 'BATCH_DELETE_ITEMS' | 'BATCH_UPDATE_ITEMS'
@@ -145,32 +96,19 @@ export type AuditLogActionType =
   | 'CREATE_PO_AUTO' | 'CREATE_PO_AUTO_FAILURE' | 'CREATE_PO_AUTO_SKIP' 
   | 'LOGIN_SUCCESS' | 'LOGIN_FAILURE' | 'LOGOUT'
   | 'SETTINGS_UPDATE' 
-  | 'DATA_SYNC_START' | 'DATA_SYNC_SUCCESS' | 'DATA_SYNC_FAILURE' 
   | 'UNKNOWN_ACTION'
   | 'API_ERROR'
   | 'VIEW_INVENTORY_PAGE' | 'VIEW_REQUISITION_LIST' | 'VIEW_FULFILLMENT_LOG' | 'VIEW_PO_LIST' | 'VIEW_REPORTS_PAGE' | 'VIEW_SETTINGS_PAGE' | 'VIEW_DASHBOARD' | 'VIEW_AUDIT_LOG_PAGE'
-  | 'ADD_ITEM_FAILURE' | 'UPDATE_ITEM_FAILURE' | 'DELETE_ITEM_FAILURE' | 'ADD_LOCATION_FAILURE' | 'DELETE_LOCATION_FAILURE' | 'UPDATE_LOCATION_FAILURE'
-  | 'BATCH_DELETE_LOCATIONS_FAILURE' | 'EDIT_PO_NOT_ALLOWED' | 'RECEIVE_PO_ITEM_ADDED' | 'CREATE_PO_FAILURE' | 'UPDATE_PO_FAILURE' | 'BATCH_DELETE_POS_NO_ACTION'
-  | 'EDIT_AMEND_REQUISITION_NOT_ALLOWED' | 'EDIT_REQUISITION_NOT_ALLOWED' | 'CREATE_REQUISITION_FAILURE' | 'UPDATE_REQUISITION_FAILURE' | 'AMEND_REQUISITION_FAILURE'
-  | 'CREATE_FULFILLMENT_FAILURE' | 'PROCESS_REQUISITION_FULFILLMENT_FAILURE' | 'CREATE_IMPROMPTU_FULFILLMENT_FAILURE'
-  | 'CALCULATE_SUMMARY_FAILURE' | 'LOAD_RECENT_ACTIVITY_FAILURE' | 'CALCULATE_FULFILLMENT_CHART_FAILURE'
   | 'IMPORT_ITEMS_SUCCESS' | 'IMPORT_ITEMS_FAILURE' | 'IMPORT_ITEMS_PARTIAL_FAILURE' | 'EXPORT_INVENTORY_CSV' | 'IMPORT_ITEM_MAPPED_UPDATE'
   | 'IMPORT_FULFILLMENTS_SUCCESS' | 'IMPORT_FULFILLMENTS_FAILURE'
-  | 'DELETE_ITEM_INITIATED' 
   | 'GENERATE_REPORT'; 
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
-export interface AuditLogEntry {
-  id?: string; 
-  timestamp: Date; 
-  action: AuditLogActionType;
-  details: string; 
-  user: string; 
-  status: AuditLogStatus;
-  targetId?: string; 
-  previousState?: Record<string, any> | any[]; 
-  newState?: Record<string, any> | any[];
+// This can extend or map PrismaAuditLogEntry
+export interface AuditLogEntry extends Omit<PrismaAuditLogEntry, 'previousState' | 'newState'> {
+  previousState?: Record<string, any> | any[] | null; // Prisma's Json type can be mapped like this
+  newState?: Record<string, any> | any[] | null;
 }
 
 
@@ -184,38 +122,5 @@ export interface RequisitionSummaryItem {
   fulfillableBySystemFCFS: number; 
 }
 
-export type SyncableCollection = 'items' | 'locations' | 'requisitions' | 'fulfillments' | 'purchaseOrders' | 'settings';
 
-export interface AllLocalData {
-    items: Item[];
-    locations: StorageLocation[];
-    requisitions: Requisition[];
-    fulfillments: Fulfillment[];
-    purchaseOrders: PurchaseOrder[];
-    settings: { 
-        categories: string[];
-        units: string[];
-        suppliers: string[];
-        staffMembers: StaffMember[];
-        grades: Grade[];
-        lastUpdated: Date; 
-    };
-}
-
-export type AllCloudData = AllLocalData; 
-
-export interface LocalChange {
-    type: 'create' | 'update' | 'delete'; 
-    collection: SyncableCollection;
-    id: string; 
-    data?: any; 
-}
-
-export interface CloudChange {
-    type: 'create' | 'update' | 'delete';
-    collection: SyncableCollection;
-    id: string;
-    data: any;
-}
-
-
+    
