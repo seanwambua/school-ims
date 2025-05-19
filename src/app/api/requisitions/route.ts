@@ -100,4 +100,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: 'Failed to create requisition. A related record (e.g., Requester ID, Item ID) was not found.', error: error.message }, { status: 400 });
       }
     }
-    return NextResponse.json({ message:
+    return NextResponse.json({ message: 'Failed to create requisition', error: error.message }, { status: 500 });
+  }
+}
