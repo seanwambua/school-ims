@@ -63,4 +63,12 @@ This project uses Prisma for ORM and database schema migrations.
     # or npm run prisma:studio
     ```
 
-Refer to the [Prisma Migrate documentation](https://www.prisma.io/docs/concepts/components/prisma-migrate) for more details.
+8.  **Seed Initial Data:**
+    After your schema is migrated and tables are created, you can populate the database with initial data using the seed script.
+    ```bash
+    npx prisma db seed
+    # or npm run db:seed
+    ```
+    The seed script is located at `prisma/seed.ts`. You can customize it to add your desired initial data. The `package.json` is configured to use `tsx` to run the TypeScript seed file directly.
+
+Refer to the [Prisma Migrate documentation](https://www.prisma.io/docs/concepts/components/prisma-migrate) and [Prisma Seeding documentation](https://www.prisma.io/docs/guides/database/seed-database) for more details.
