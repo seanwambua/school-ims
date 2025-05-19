@@ -3,23 +3,50 @@ import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { itemFormSchema } from '@/lib/schemas';
 import type { Item } from '@prisma/client';
+import { Prisma } from '@prisma/client'; // Import Prisma namespace for error types
 
 // GET all items
 export async function GET(request: NextRequest) {
   try {
     const items = await prisma.item.findMany({
       orderBy: { name: 'asc' },
-      include: { 
-        location: true,
+      include: {
         category: true,
         unit: true,
         supplier: true,
+        location: true,
       },
     });
     return NextResponse.json(items);
   } catch (error: any) {
-    console.error('API Error fetching items:', error);
-    return NextResponse.json({ message: 'Failed to fetch items', error: error.message }, { status: 500 });
+    let errorMessage = 'Failed to fetch items';
+    let statusCode = 500;
+    let errorDetail = error.message;
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      // More specific error for known Prisma issues
+      errorMessage = `Database request error while fetching items. Prisma Code: ${error.code}`;
+      errorDetail = error.message; // Prisma error messages are usually informative
+      console.error(`Prisma KnownRequestError fetching items: Code ${error.code}`, error);
+      if (error.code === 'P2021' || error.code === 'P2022') { // Common codes for "Table or column does not exist"
+        errorMessage = `Database schema error: A required table or column for items was not found. Please ensure your database migrations have been run successfully.`;
+        statusCode = 503; // Service Unavailable (indicates a server-side setup issue)
+      }
+    } else if (error instanceof Prisma.PrismaClientInitializationError) {
+      errorMessage = `Failed to initialize database connection. Please check the database server status and connection string.`;
+      errorDetail = error.message;
+      console.error('Prisma ClientInitializationError fetching items:', error);
+      statusCode = 503;
+    } else if (error instanceof Prisma.PrismaClientRustPanicError) {
+      errorMessage = `A critical error occurred in the Prisma query engine while fetching items.`;
+      errorDetail = error.message;
+      console.error('Prisma RustPanicError fetching items:', error);
+    } else {
+      console.error('API Error fetching items (Non-Prisma):', error);
+    }
+    // In production, you might not want to send error.message directly to the client for security.
+    // For development, error.message can be helpful.
+    return NextResponse.json({ message: errorMessage, detail: errorDetail }, { status: statusCode });
   }
 }
 
@@ -33,23 +60,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Invalid item data', errors: validation.error.format() }, { status: 400 });
     }
 
-    const { 
-        name, 
-        description, 
-        quantity, 
-        reorderPoint, 
-        locationId, // Expecting ID from frontend now for relations
-        categoryId, 
-        unitId, 
-        supplierId 
+    const {
+        name,
+        description,
+        quantity,
+        reorderPoint,
+        locationId,
+        categoryId,
+        unitId,
+        supplierId
     } = validation.data;
 
-    // Basic check if IDs are provided for relational fields
-    // In a real app, you might want more sophisticated logic to create these if they don't exist,
-    // or ensure the frontend only sends valid IDs selected from a list.
     if (!categoryId) return NextResponse.json({ message: 'Category ID is required.' }, { status: 400 });
     if (!unitId) return NextResponse.json({ message: 'Unit ID is required.' }, { status: 400 });
-    // locationId and supplierId are optional
 
     const newItem = await prisma.item.create({
       data: {
@@ -57,27 +80,43 @@ export async function POST(request: NextRequest) {
         description,
         quantity,
         reorderPoint,
-        location: locationId ? { connect: { id: locationId } } : undefined,
+        userId: "system-placeholder", // TODO: Replace with actual user ID from auth
         category: { connect: { id: categoryId } },
         unit: { connect: { id: unitId } },
-        supplier: supplierId ? { connect: { id: supplierId } } : undefined,
-        // userId: "user_placeholder", // TODO: Integrate actual user ID from auth
+        ...(supplierId && { supplier: { connect: { id: supplierId } } }),
+        ...(locationId && { location: { connect: { id: locationId } } }),
       },
       include: { location: true, category: true, unit: true, supplier: true },
     });
-    
+
     return NextResponse.json(newItem, { status: 201 });
 
   } catch (error: any) {
-    console.error('API Error creating item:', error);
-    if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
-        return NextResponse.json({ message: 'Failed to create item. An item with this name already exists.', error: error.message }, { status: 409 });
+    let errorMessage = 'Failed to create item';
+    let statusCode = 500;
+    let errorDetail = error.message;
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      errorDetail = error.message;
+      if (error.code === 'P2002' && error.meta?.target) {
+        const target = Array.isArray(error.meta.target) ? error.meta.target.join(', ') : error.meta.target;
+        errorMessage = `Cannot create item. An item with the same '${target}' already exists.`;
+        statusCode = 409; // Conflict
+      } else if (error.code === 'P2025') {
+        errorMessage = `Failed to create item. A related record (e.g., Category, Unit, Supplier, Location) was not found. Please ensure the IDs are correct.`;
+        statusCode = 400; // Bad request, as a required related entity doesn't exist
+      } else {
+        errorMessage = `Database request error creating item. Prisma Code: ${error.code}`;
+      }
+      console.error(`Prisma KnownRequestError creating item: Code ${error.code}`, error);
+    } else if (error instanceof Prisma.PrismaClientInitializationError) {
+      errorMessage = `Failed to initialize database connection. Cannot create item.`;
+      errorDetail = error.message;
+      console.error('Prisma ClientInitializationError creating item:', error);
+      statusCode = 503;
+    } else {
+      console.error('API Error creating item (Non-Prisma):', error);
     }
-    if (error.code === 'P2025') { // Foreign key constraint failed (e.g. categoryId not found)
-        return NextResponse.json({ message: 'Failed to create item. Related entity (e.g., Category, Unit) not found.', error: error.message }, { status: 400 });
-    }
-    return NextResponse.json({ message: 'Failed to create item', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: errorMessage, detail: errorDetail }, { status: statusCode });
   }
 }
-
-    
