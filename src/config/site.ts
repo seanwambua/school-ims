@@ -1,6 +1,6 @@
 
 import type { NavItem } from '@/lib/types/nav';
-import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart2 as BarChart, Settings, Users, BookOpen, FileQuestion, FileCheck, ListChecks, FileArchive, LogOut, CloudCog, History, UserCog, Shield } from 'lucide-react'; // Added Shield
+import { LayoutDashboard, Package, FileText, Truck, ShoppingCart, BarChart2 as BarChart, Settings, Users, BookOpen, FileQuestion, FileCheck, ListChecks, FileArchive, LogOut, CloudCog, History, UserCog, Shield, RefreshCw } from 'lucide-react'; // Added Shield, RefreshCw
 import type { LucideIcon } from 'lucide-react';
 
 export type SiteConfig = typeof siteConfig;
@@ -35,8 +35,8 @@ export const siteConfig = {
         icon: ShoppingCart,
     },
     {
-      title: 'Staff', // Changed from "Teaching"
-      href: '/staff', // Changed href
+      title: 'Staff',
+      href: '/staff', 
       icon: Users, 
     },
     {
@@ -48,6 +48,7 @@ export const siteConfig = {
   userNav: [ 
     { title: "Audit Log", href: "/audit-log", icon: History },
     { title: "Settings", href: "/settings", icon: Settings },
+    { title: "Refresh Data", action: "refresh_data", icon: RefreshCw },
     { title: "Toggle Encryption", action: "encryption_toggle", icon: Shield }, 
     { title: "Logout", action: "logout", icon: LogOut }, 
   ],
@@ -64,6 +65,6 @@ export interface NavItem {
   label?: string;
   description?: string;
   subItems?: NavItem[];
-  action?: 'logout' | 'sync' | 'encryption_toggle' | string; 
+  action?: 'logout' | 'sync' | 'encryption_toggle' | 'refresh_data' | string; 
 }
 

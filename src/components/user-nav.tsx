@@ -13,21 +13,37 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Settings, Shield, ShieldOff, RefreshCw } from "lucide-react"; 
+import { Settings, Shield, ShieldOff, RefreshCw, History, LogOut } from "lucide-react"; 
 import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { Skeleton } from './ui/skeleton';
 import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
-import { Progress } from "@/components/ui/progress"; // Import Progress component
+import { Progress } from "@/components/ui/progress";
+import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore, useAuditLogStore } from '@/lib/store';
 
 export function UserNav() {
   const { toast } = useToast();
   const [isClient, setIsClient] = React.useState(false);
   const [encryptionStatus, setEncryptionStatus] = React.useState<LocalStorageEncryptionStatus>('unknown');
   const [isProcessingEncryption, setIsProcessingEncryption] = React.useState(false);
+  const [isRefreshingData, setIsRefreshingData] = React.useState(false);
   const [encryptionProgress, setEncryptionProgress] = React.useState(0);
+
+  // Get store fetch actions
+  const fetchInventoryItems = useInventoryStore(state => state.fetchItems);
+  const fetchInventoryLocations = useInventoryStore(state => state.fetchLocations);
+  const fetchSettingsCategories = useSettingsStore(state => state.fetchCategories);
+  const fetchSettingsUnits = useSettingsStore(state => state.fetchUnits);
+  const fetchSettingsSuppliers = useSettingsStore(state => state.fetchSuppliers);
+  const fetchSettingsStaff = useSettingsStore(state => state.fetchStaffMembers);
+  const fetchSettingsGrades = useSettingsStore(state => state.fetchGrades);
+  const fetchRequisitions = useRequisitionStore(state => state.fetchRequisitions);
+  const fetchFulfillments = useFulfillmentStore(state => state.fetchFulfillments);
+  const fetchPurchaseOrders = usePurchaseOrderStore(state => state.fetchPurchaseOrders);
+  const fetchAuditLogs = useAuditLogStore(state => state.fetchLogs);
+
 
   React.useEffect(() => {
     setIsClient(true);
@@ -37,12 +53,12 @@ export function UserNav() {
   }, []);
 
   const handleToggleEncryption = async () => {
-    if (typeof window === 'undefined' || isProcessingEncryption) return;
+    if (typeof window === 'undefined' || isProcessingEncryption || isRefreshingData) return;
     
     setIsProcessingEncryption(true);
     setEncryptionProgress(0);
     const currentStatus = getEncryptionStatus(); 
-    let result: { success: boolean; message: string };
+    let result: { success: boolean; message: string } = { success: false, message: "Unknown error during encryption toggle."};
 
     const progressCb: ProgressCallback = (progress) => {
       setEncryptionProgress(progress);
@@ -50,9 +66,9 @@ export function UserNav() {
 
     try {
       if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
-        result = encryptAllStoreData(progressCb);
+        result = await encryptAllStoreData(progressCb);
       } else {
-        result = decryptAllStoreData(progressCb);
+        result = await decryptAllStoreData(progressCb);
       }
 
       const newStatus = getEncryptionStatus();
@@ -60,21 +76,46 @@ export function UserNav() {
 
       if (result.success) {
         toast({ title: "Storage Encryption", description: `${result.message}` });
-         // Optionally reload or prompt user to reload
          setTimeout(() => window.location.reload(), 2500);
       } else {
         toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
       }
     } catch (error: any) {
         toast({ title: "Encryption Operation Failed", description: error.message || "An unexpected error occurred.", variant: "destructive" });
-        setEncryptionStatus(getEncryptionStatus()); // Re-fetch status in case of error
+        setEncryptionStatus(getEncryptionStatus()); 
     } finally {
-        // Ensure processing state and progress are reset after a delay to allow toast to be seen,
-        // especially if not reloading.
         setTimeout(() => {
             setIsProcessingEncryption(false);
             setEncryptionProgress(0);
-        }, result && result.success ? 2500 : 500); // Longer delay on success if reload is planned
+        }, result && result.success ? 2500 : 500); 
+    }
+  };
+
+  const handleRefreshAllData = async () => {
+    if (isProcessingEncryption || isRefreshingData) return;
+    setIsRefreshingData(true);
+    toast({ title: "Refreshing Data", description: "Fetching latest data from the server..." });
+
+    try {
+      await Promise.all([
+        fetchInventoryItems(),
+        fetchInventoryLocations(),
+        fetchSettingsCategories(),
+        fetchSettingsUnits(),
+        fetchSettingsSuppliers(),
+        fetchSettingsStaff(),
+        fetchSettingsGrades(),
+        fetchRequisitions(),
+        fetchFulfillments(),
+        fetchPurchaseOrders(),
+        fetchAuditLogs(),
+      ]);
+      toast({ title: "Data Refreshed", description: "All data has been updated." });
+    } catch (error: any) {
+      console.error("Failed to refresh data:", error);
+      toast({ title: "Refresh Failed", description: error.message || "Could not refresh all data.", variant: "destructive" });
+    } finally {
+      setIsRefreshingData(false);
     }
   };
 
@@ -108,7 +149,7 @@ export function UserNav() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className={cn("relative h-8 w-8 rounded-full", encryptionStatus === 'encrypted' && "ring-2 ring-primary/50")}>
             <Avatar className="h-8 w-8">
-              <AvatarImage src="https://picsum.photos/id/1005/32/32" alt="User Avatar" data-ai-hint="user avatar" />
+              <AvatarImage src="https://placehold.co/32x32.png" alt="User Avatar" data-ai-hint="user avatar" />
               <AvatarFallback>U</AvatarFallback>
             </Avatar>
           </Button>
@@ -124,7 +165,7 @@ export function UserNav() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-             {siteConfig.userNav.filter(item => item.action !== 'logout' && item.action !== 'encryption_toggle').map((item) => (
+             {siteConfig.userNav.filter(item => item.action !== 'logout' && item.action !== 'encryption_toggle' && item.action !== 'refresh_data').map((item) => (
                 item.href && (
                   <DropdownMenuItem key={item.title} asChild>
                     <Link href={item.href}>
@@ -136,9 +177,16 @@ export function UserNav() {
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem 
+            onSelect={(e) => { e.preventDefault(); handleRefreshAllData(); }} 
+            disabled={isRefreshingData || isProcessingEncryption || !isClient}
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshingData ? 'animate-spin' : ''}`} />
+            <span>{isRefreshingData ? "Refreshing..." : "Refresh Data"}</span>
+          </DropdownMenuItem>
            <DropdownMenuItem 
             onSelect={(e) => { e.preventDefault(); handleToggleEncryption(); }} 
-            disabled={isProcessingEncryption || !isClient || encryptionStatus === 'unknown'}
+            disabled={isProcessingEncryption || isRefreshingData || !isClient || encryptionStatus === 'unknown'}
             className="flex flex-col items-start"
            >
             <div className="flex items-center w-full">
