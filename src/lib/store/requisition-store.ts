@@ -5,7 +5,8 @@ import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/type
 import { getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
 import type { RequisitionFormValues } from '@/lib/schemas'; // Import form values
 import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
-import { processApiRequisition } from '../api/apiUtils'; // Assuming you'll create this
+import { processApiRequisition } from '../api/apiUtils';
+import { Prisma } from '@prisma/client';
 
 interface RequisitionState {
   requisitions: Requisition[];
@@ -246,7 +247,7 @@ export const useRequisitionStore = create(
       },
       getPendingRequisitionsCount: () => {
         return get().requisitions.filter(req => {
-            const status = getDisplayValue(req.status) as RequisitionStatus; // Assuming getDisplayValue handles decryption
+            const status = getDisplayValue(req.status) as RequisitionStatus;
             return status === 'Pending' || status === 'Approved';
         }).length;
       },
@@ -281,8 +282,7 @@ export const useRequisitionStore = create(
           if (requisitionDateFields.includes(key) && typeof value === 'string') {
             const d = new Date(value);
             if (!isNaN(d.getTime())) return d;
-             // Handle null/undefined dates for optional fields
-            if (value === null || value === undefined) return undefined;
+            if (value === null || value === undefined) return undefined; 
           }
           if (key === 'requisitions' && Array.isArray(value)) {
             return value.map((req: any) => {
@@ -291,12 +291,11 @@ export const useRequisitionStore = create(
                  if (req[dateKey] && typeof req[dateKey] === 'string') {
                     const d = new Date(req[dateKey]);
                     if (!isNaN(d.getTime())) revivedReq[dateKey] = d;
-                    // Keep null/undefined if original was such
                     else if (req[dateKey] === null || req[dateKey] === undefined) revivedReq[dateKey] = undefined;
                     else revivedReq[dateKey] = new Date(0);
                 } else if (!req[dateKey] && (dateKey === 'dateApproved' || dateKey === 'dateIssued')) {
                      revivedReq[dateKey] = undefined;
-                } else if (!req[dateKey]) { // For required dates like dateRequested, lastUpdated
+                } else if (!req[dateKey]) {
                     revivedReq[dateKey] = new Date(0);
                 }
               });
@@ -306,10 +305,9 @@ export const useRequisitionStore = create(
           return value;
         },
       }),
-      version: 2, // Incremented version
+      version: 2,
       migrate: (persistedState: unknown, version: number) => {
         console.log(`Migrating requisition-storage from version ${version}`);
-        // Add any specific migration logic here if needed between versions
         return persistedState as RequisitionState;
       },
     }
@@ -317,4 +315,5 @@ export const useRequisitionStore = create(
 );
 
 if (typeof window !== 'undefined') {
-  useRe
+  useRequisitionStore.getState().fetchRequisitions();
+}
