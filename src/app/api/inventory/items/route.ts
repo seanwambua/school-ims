@@ -1,14 +1,17 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { query } from '@/lib/db';
-import { itemFormSchema } from '@/lib/schemas'; // Zod schema for validation
-import type { Item } from '@/lib/types';
+import prisma from '@/lib/prisma';
+import { itemFormSchema } from '@/lib/schemas';
+import type { Item } from '@prisma/client'; // Use Prisma generated types
 
 // GET all items
 export async function GET(request: NextRequest) {
   try {
-    const result = await query('SELECT id, name, description, category, quantity, unit, reorder_point AS "reorderPoint", location_id AS "locationId", supplier, last_updated AS "lastUpdated" FROM inventory_items ORDER BY name ASC', []);
-    return NextResponse.json(result.rows);
+    const items = await prisma.item.findMany({
+      orderBy: { name: 'asc' },
+      include: { location: true }, // Include location details if relation is defined
+    });
+    return NextResponse.json(items);
   } catch (error: any) {
     console.error('API Error fetching items:', error);
     return NextResponse.json({ message: 'Failed to fetch items', error: error.message }, { status: 500 });
@@ -26,29 +29,49 @@ export async function POST(request: NextRequest) {
     }
 
     const { name, description, category, quantity, unit, reorderPoint, location, supplier } = validation.data;
-    
-    // TODO: If location is a name, you might need to fetch its ID first or handle it.
-    // For now, assuming `location` in the form data will be the location_id (UUID) or null.
-    // If location is provided as a name, you'd need another step to resolve it to an ID from storage_locations table.
-    // For simplicity here, if location is a string, it's assumed to be the ID. This needs robust handling in a real app.
-    const locationId = location || null;
 
-
-    const result = await query(
-      'INSERT INTO inventory_items (name, description, category, quantity, unit, reorder_point, location_id, supplier, last_updated) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW()) RETURNING id, name, description, category, quantity, unit, reorder_point AS "reorderPoint", location_id AS "locationId", supplier, last_updated AS "lastUpdated"',
-      [name, description, category, quantity, unit, reorderPoint, locationId, supplier]
-    );
-    
-    if (result.rows.length > 0) {
-      return NextResponse.json(result.rows[0], { status: 201 });
-    } else {
-      return NextResponse.json({ message: 'Failed to create item, no rows returned.' }, { status: 500 });
+    // If location is provided as a name, find its ID. If it's an ID, use it.
+    let locationIdToLink: string | undefined = undefined;
+    if (location) {
+      const existingLocation = await prisma.storageLocation.findUnique({
+        where: { name: location }, // Assuming location name is unique
+      });
+      if (existingLocation) {
+        locationIdToLink = existingLocation.id;
+      } else {
+        // Optionally create the location if it doesn't exist, or return an error
+        // For now, let's assume if a name is provided, it must exist or linking will fail/be null
+        // Or, if `location` is intended to be an ID already, this lookup isn't needed.
+        // The schema uses `locationId` on Item model, so `location` field from form should be resolved to an ID.
+        // This example assumes `location` from the form is the *name* of the location.
+        // A more robust solution might check if `location` is a UUID, then use it as ID, else treat as name.
+        console.warn(`Location name "${location}" not found. Item will be created without a location link or with a new one if your logic supports it.`);
+        // If you want to create location if not exists:
+        // const newLoc = await prisma.storageLocation.create({ data: { name: location } });
+        // locationIdToLink = newLoc.id;
+      }
     }
+    
+    const newItem = await prisma.item.create({
+      data: {
+        name,
+        description,
+        category,
+        quantity,
+        unit,
+        reorderPoint,
+        supplier,
+        locationId: locationIdToLink, // Link to location by ID
+      },
+      include: { location: true },
+    });
+    
+    return NextResponse.json(newItem, { status: 201 });
+
   } catch (error: any) {
     console.error('API Error creating item:', error);
-    // Check for specific PostgreSQL errors, e.g., unique constraint violation
-    if (error.code === '23505') { // Unique violation
-        return NextResponse.json({ message: 'Failed to create item. An item with this name or identifier might already exist.', error: error.detail || error.message }, { status: 409 });
+    if (error.code === 'P2002' && error.meta?.target?.includes('name')) { // Prisma unique constraint violation
+        return NextResponse.json({ message: 'Failed to create item. An item with this name already exists.', error: error.message }, { status: 409 });
     }
     return NextResponse.json({ message: 'Failed to create item', error: error.message }, { status: 500 });
   }

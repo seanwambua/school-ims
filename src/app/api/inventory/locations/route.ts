@@ -1,13 +1,15 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { query } from '@/lib/db';
-import { locationFormSchema } from '@/lib/schemas'; // Zod schema for validation
+import prisma from '@/lib/prisma';
+import { locationFormSchema } from '@/lib/schemas';
 
 // GET all locations
 export async function GET(request: NextRequest) {
   try {
-    const result = await query('SELECT id, name, description, last_updated AS "lastUpdated" FROM storage_locations ORDER BY name ASC', []);
-    return NextResponse.json(result.rows);
+    const locations = await prisma.storageLocation.findMany({
+      orderBy: { name: 'asc' },
+    });
+    return NextResponse.json(locations);
   } catch (error: any) {
     console.error('API Error fetching locations:', error);
     return NextResponse.json({ message: 'Failed to fetch locations', error: error.message }, { status: 500 });
@@ -25,19 +27,18 @@ export async function POST(request: NextRequest) {
     }
 
     const { name, description } = validation.data;
-    const result = await query(
-      'INSERT INTO storage_locations (name, description, last_updated) VALUES ($1, $2, NOW()) RETURNING id, name, description, last_updated AS "lastUpdated"',
-      [name, description]
-    );
-     if (result.rows.length > 0) {
-      return NextResponse.json(result.rows[0], { status: 201 });
-    } else {
-      return NextResponse.json({ message: 'Failed to create location, no rows returned.' }, { status: 500 });
-    }
+    const newLocation = await prisma.storageLocation.create({
+      data: {
+        name,
+        description,
+      },
+    });
+    
+    return NextResponse.json(newLocation, { status: 201 });
   } catch (error: any) {
     console.error('API Error creating location:', error);
-    if (error.code === '23505') { // Unique violation for name
-        return NextResponse.json({ message: 'Location name already exists.', error: error.detail || error.message }, { status: 409 });
+    if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
+        return NextResponse.json({ message: 'Location name already exists.', error: error.message }, { status: 409 });
     }
     return NextResponse.json({ message: 'Failed to create location', error: error.message }, { status: 500 });
   }

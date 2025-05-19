@@ -1,56 +1,54 @@
 
 import { Pool } from 'pg';
 
+// This file is now effectively replaced by `src/lib/prisma.ts`
+// The pg Pool setup might still be useful if you need to run raw SQL queries
+// outside of Prisma's scope or for direct access in specific scenarios.
+// However, for typical CRUD and data interactions, Prisma Client is preferred.
+
 let pool: Pool | undefined;
 
 function getPool() {
-  if (!pool) {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error("DATABASE_URL environment variable is not set. Please ensure it is configured in your .env file.");
-    }
-
+  if (process.env.DATABASE_URL && !pool) { // Check if DATABASE_URL is set
+    console.warn(
+      "Legacy pg Pool is being initialized. Prefer using Prisma Client from '@lib/prisma'."
+    );
     pool = new Pool({
-      connectionString,
+      connectionString: process.env.DATABASE_URL,
       ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
-      // For local development without SSL, you might omit the ssl part or set it to false.
-      // For NeonDB, sslmode=require is often part of the connection string.
     });
 
     pool.on('error', (err) => {
-      console.error('Unexpected error on idle PostgreSQL client', err);
-      // Consider re-initializing the pool or exiting the process
+      console.error('Unexpected error on idle PostgreSQL client (legacy pool)', err);
     });
   }
   return pool;
 }
 
-// Function to execute a query
 export async function query(text: string, params?: any[]) {
+  const currentPool = getPool();
+  if (!currentPool) {
+    throw new Error("Legacy pg Pool is not initialized. Ensure DATABASE_URL is set and consider migrating to Prisma Client.");
+  }
   const start = Date.now();
-  const client = await getPool().connect();
+  const client = await currentPool.connect();
   try {
     const res = await client.query(text, params);
     const duration = Date.now() - start;
-    // console.log('executed query', { text, duration, rows: res.rowCount }); // Optional: for debugging
+    // console.log('executed legacy query', { text, duration, rows: res.rowCount });
     return res;
   } finally {
     client.release();
   }
 }
 
-// Function to get a client for transactions
 export async function getClient() {
-  const client = await getPool().connect();
+  const currentPool = getPool();
+   if (!currentPool) {
+    throw new Error("Legacy pg Pool is not initialized. Ensure DATABASE_URL is set and consider migrating to Prisma Client.");
+  }
+  const client = await currentPool.connect();
   return client;
 }
 
-/*
-Database schema is now managed by `node-pg-migrate`.
-To create or update the schema, use the migration scripts:
-- npm run migrate:create <migration_name>
-- npm run migrate:up
-- npm run migrate:down <migration_file_number>
-*/
-
-console.log("Database utility initialized for PostgreSQL (NeonDB). Ensure DATABASE_URL is set. Schema is managed by migrations.");
+console.log("Legacy PostgreSQL (pg) database utility initialized. Prisma is now the primary ORM. Schema is managed by `prisma migrate`.");
