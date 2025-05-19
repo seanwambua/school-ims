@@ -1,10 +1,33 @@
 
 import { create } from 'zustand';
 import type { Item, StorageLocation } from '@prisma/client'; // Import Prisma-generated types
-import { generateId } from '@/lib/utils'; // Keep for optimistic updates if re-added
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
+import { getDisplayValue } from '../utils'; // For processing encrypted fields if any were to be displayed directly
 
-export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'locationId' | 'supplier' | 'reorderPoint'>> {}
+// Process functions for API data (assuming API returns data matching Prisma schema)
+const processApiItem = (item: any): Item => ({
+  ...item,
+  name: getDisplayValue(item.name), // Example if name could be encrypted, adjust as needed
+  description: item.description ? getDisplayValue(item.description) : null,
+  createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
+  updatedAt: item.updatedAt ? new Date(item.updatedAt) : new Date(),
+  quantity: Number(item.quantity || 0),
+  reorderPoint: Number(item.reorderPoint || 0),
+  // Related entities should already be Prisma types or null from the API
+  // No need to call processApiCategory, etc., here if API returns populated relations
+  // If API returns only IDs, then you'd fetch related data separately or adjust API response
+});
+
+const processApiLocation = (location: any): StorageLocation => ({
+  ...location,
+  name: getDisplayValue(location.name),
+  description: location.description ? getDisplayValue(location.description) : null,
+  createdAt: location.createdAt ? new Date(location.createdAt) : new Date(),
+  updatedAt: location.updatedAt ? new Date(location.updatedAt) : new Date(),
+});
+
+
+export interface BatchItemUpdates extends Partial<Pick<Item, 'categoryId' | 'unitId' | 'locationId' | 'supplierId' | 'reorderPoint'>> {}
 
 interface InventoryState {
   items: Item[];
@@ -17,7 +40,7 @@ interface InventoryState {
   fetchLocations: () => Promise<void>;
 
   addItem: (itemData: ItemFormValues) => Promise<Item | null>; 
-  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => Promise<boolean>; 
+  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id'>>) => Promise<boolean>; 
   batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => Promise<boolean>; 
   deleteItem: (itemId: string) => Promise<boolean>; 
   deleteMultipleItems: (itemIds: string[]) => Promise<boolean>; 
@@ -34,18 +57,6 @@ interface InventoryState {
   setItems: (items: Item[]) => void;
   setLocations: (locations: StorageLocation[]) => void;
 }
-
-const processApiItem = (item: any): Item => ({
-  ...item,
-  lastUpdated: item.lastUpdated ? new Date(item.lastUpdated) : new Date(),
-  quantity: Number(item.quantity || 0),
-  reorderPoint: Number(item.reorderPoint || 0),
-});
-
-const processApiLocation = (location: any): StorageLocation => ({
-  ...location,
-  lastUpdated: location.lastUpdated ? new Date(location.lastUpdated) : new Date(),
-});
 
 
 export const useInventoryStore = create<InventoryState>(
@@ -66,7 +77,7 @@ export const useInventoryStore = create<InventoryState>(
           }
           const itemsData = await response.json();
           set({ 
-            items: itemsData.map(processApiItem).sort((a: Item, b: Item) => a.name.localeCompare(b.name)), 
+            items: itemsData.map(processApiItem).sort((a: Item, b: Item) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), 
             isLoading: false, 
             lastUpdated: new Date() 
           });
@@ -86,7 +97,7 @@ export const useInventoryStore = create<InventoryState>(
           }
           const locationsData = await response.json();
           set({ 
-            locations: locationsData.map(processApiLocation).sort((a: StorageLocation, b: StorageLocation) => a.name.localeCompare(b.name)), 
+            locations: locationsData.map(processApiLocation).sort((a: StorageLocation, b: StorageLocation) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), 
             isLoading: false, 
             lastUpdated: new Date() 
           });
@@ -99,8 +110,6 @@ export const useInventoryStore = create<InventoryState>(
       addItem: async (itemData) => {
         set({ isLoading: true, error: null });
         try {
-          // The 'location' field in ItemFormValues is the location name.
-          // The API route /api/inventory/items (POST) will handle resolving this name to an ID or creating a new location.
           const response = await fetch('/api/inventory/items', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -113,7 +122,7 @@ export const useInventoryStore = create<InventoryState>(
           const newItem = await response.json();
           const processedNewItem = processApiItem(newItem);
           set((state) => ({
-            items: [...state.items, processedNewItem].sort((a,b) => a.name.localeCompare(b.name)),
+            items: [...state.items, processedNewItem].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
             isLoading: false,
             lastUpdated: new Date()
           }));
@@ -128,7 +137,6 @@ export const useInventoryStore = create<InventoryState>(
       updateItem: async (itemId, itemData) => {
         set({ isLoading: true, error: null });
         try {
-          // Similar to addItem, itemData.location is a name. API handles resolution.
           const response = await fetch(`/api/inventory/items/${itemId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -143,7 +151,7 @@ export const useInventoryStore = create<InventoryState>(
           set(state => ({
             items: state.items.map(item => 
               item.id === itemId ? processedUpdatedItem : item
-            ).sort((a,b) => a.name.localeCompare(b.name)),
+            ).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
             isLoading: false,
             lastUpdated: new Date()
           }));
@@ -164,7 +172,6 @@ export const useInventoryStore = create<InventoryState>(
 
         for (const itemId of itemIds) {
             try {
-                // The 'updates.location' if present is a location name. API needs to handle it.
                 const response = await fetch(`/api/inventory/items/${itemId}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
@@ -173,7 +180,7 @@ export const useInventoryStore = create<InventoryState>(
                 if (!response.ok) {
                     allSuccessful = false;
                     const errorData = await response.json().catch(() => ({ message: `Failed to update item ${itemId}` }));
-                    const errorMessage = `Item ${itemId}: ${errorData.message || response.statusText}`;
+                    const errorMessage = `Item ${getDisplayValue(updatedItemsState.find(i => i.id === itemId)?.name || itemId)}: ${errorData.message || response.statusText}`;
                     console.error(errorMessage);
                     cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
                     continue; 
@@ -186,12 +193,12 @@ export const useInventoryStore = create<InventoryState>(
                 }
             } catch (error: any) {
                 allSuccessful = false;
-                const errorMessage = `Item ${itemId} (local error): ${error.message}`;
+                const errorMessage = `Item ${getDisplayValue(updatedItemsState.find(i => i.id === itemId)?.name || itemId)} (local error): ${error.message}`;
                 console.error(errorMessage, error);
                 cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
             }
         }
-        set({ items: updatedItemsState.sort((a,b) => a.name.localeCompare(b.name)), isLoading: false, error: cumulativeError || null, lastUpdated: new Date() });
+        set({ items: updatedItemsState.sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: cumulativeError || null, lastUpdated: new Date() });
         return allSuccessful;
       },
 
@@ -228,7 +235,7 @@ export const useInventoryStore = create<InventoryState>(
                 if (!response.ok) {
                     allSuccessful = false;
                     const errorData = await response.json().catch(() => ({ message: `Failed to delete item ${itemId}` }));
-                    const errorMessage = `Item ${itemId}: ${errorData.message || response.statusText}`;
+                    const errorMessage = `Item ${getDisplayValue(get().items.find(i => i.id === itemId)?.name || itemId)}: ${errorData.message || response.statusText}`;
                     console.error(errorMessage);
                     cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
                 } else {
@@ -236,12 +243,12 @@ export const useInventoryStore = create<InventoryState>(
                 }
             } catch (error: any) {
                 allSuccessful = false;
-                const errorMessage = `Item ${itemId} (local error): ${error.message}`;
+                const errorMessage = `Item ${getDisplayValue(get().items.find(i => i.id === itemId)?.name || itemId)} (local error): ${error.message}`;
                 console.error(errorMessage, error);
-                cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
+                 cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
             }
         }
-        if(successfullyDeletedIds.length > 0){
+         if(successfullyDeletedIds.length > 0){
             set(state => ({
                 items: state.items.filter(item => !successfullyDeletedIds.includes(item.id)),
             }));
@@ -265,7 +272,7 @@ export const useInventoryStore = create<InventoryState>(
           const newLocation = await response.json();
           const processedNewLocation = processApiLocation(newLocation);
           set((state) => ({ 
-            locations: [...state.locations, processedNewLocation].sort((a,b) => a.name.localeCompare(b.name)), 
+            locations: [...state.locations, processedNewLocation].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), 
             isLoading: false, 
             lastUpdated: new Date() 
           }));
@@ -294,7 +301,7 @@ export const useInventoryStore = create<InventoryState>(
           set((state) => ({
             locations: state.locations.map((loc) =>
               loc.id === locationId ? processedUpdatedLocation : loc
-            ).sort((a,b) => a.name.localeCompare(b.name)),
+            ).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
             isLoading: false,
             lastUpdated: new Date()
           }));
@@ -339,15 +346,15 @@ export const useInventoryStore = create<InventoryState>(
                 if (!response.ok) {
                     allSuccessful = false;
                     const errorData = await response.json().catch(() => ({ message: `Failed to delete location ${locationId}`}));
-                    const errorMessage = `Location ${locationId}: ${errorData.message || response.statusText}`;
+                    const errorMessage = `Location ${getDisplayValue(get().locations.find(l=>l.id === locationId)?.name || locationId)}: ${errorData.message || response.statusText}`;
                     console.error(errorMessage);
-                    cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
+                     cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
                 } else {
                      successfullyDeletedIds.push(locationId);
                 }
             } catch (error: any) {
                 allSuccessful = false;
-                const errorMessage = `Location ${locationId} (local error): ${error.message}`;
+                const errorMessage = `Location ${getDisplayValue(get().locations.find(l=>l.id === locationId)?.name || locationId)} (local error): ${error.message}`;
                 console.error(errorMessage, error);
                  cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
             }
@@ -365,8 +372,8 @@ export const useInventoryStore = create<InventoryState>(
       getLocationById: (locationId: string) => get().locations.find(loc => loc.id === locationId),
       getLowStockItems: () => get().items.filter(item => item.quantity <= (item.reorderPoint || 0)),
       
-      setItems: (items) => set({ items: items.map(processApiItem).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
-      setLocations: (locations) => set({ locations: locations.map(processApiLocation).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+      setItems: (items) => set({ items: items.map(processApiItem).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, isLoading: false, lastUpdated: new Date() }),
+      setLocations: (locations) => set({ locations: locations.map(processApiLocation).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, isLoading: false, lastUpdated: new Date() }),
     })
 );
 
