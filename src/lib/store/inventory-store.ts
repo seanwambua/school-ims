@@ -1,12 +1,12 @@
 
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+// Removed persist and createJSONStorage as we are moving away from localStorage for inventory
+// import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
-import { generateId } from '@/lib/utils';
+// generateId might still be useful for client-side optimistic updates if implemented
+import { generateId, getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
-import { getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
-
+// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage'; // No longer using for this store
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'category' | 'unit' | 'location' | 'supplier' | 'reorderPoint'>> {}
 
@@ -15,257 +15,363 @@ interface InventoryState {
   locations: StorageLocation[];
   isLoading: boolean;
   error: string | null;
-  lastUpdated: Date;
-
+  lastUpdated: Date | null; // Can be null if no data fetched yet
 
   fetchItems: () => Promise<void>;
-  addItem: (itemData: ItemFormValues) => Item; 
-  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => boolean; 
-  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => boolean; 
-  deleteItem: (itemId: string) => boolean; 
-  deleteMultipleItems: (itemIds: string[]) => boolean; 
+  fetchLocations: () => Promise<void>; // Added to fetch locations
+
+  addItem: (itemData: ItemFormValues) => Promise<Item | null>; 
+  updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id' | 'lastUpdated'>>) => Promise<boolean>; 
+  batchUpdateItems: (itemIds: string[], updates: BatchItemUpdates) => Promise<boolean>; 
+  deleteItem: (itemId: string) => Promise<boolean>; 
+  deleteMultipleItems: (itemIds: string[]) => Promise<boolean>; 
   
-  addLocation: (locationData: LocationFormValues) => StorageLocation | null;
-  updateLocation: (locationId: string, locationData: Partial<Omit<LocationFormValues, 'id'>>) => void;
-  deleteLocation: (locationId: string) => void;
-  deleteMultipleLocations: (locationIds: string[]) => void;
+  addLocation: (locationData: LocationFormValues) => Promise<StorageLocation | null>;
+  updateLocation: (locationId: string, locationData: Partial<Omit<LocationFormValues, 'id'>>) => Promise<boolean>;
+  deleteLocation: (locationId: string) => Promise<boolean>;
+  deleteMultipleLocations: (locationIds: string[]) => Promise<boolean>;
 
   getItemById: (itemId: string) => Item | undefined;
   getLocationById: (locationId: string) => StorageLocation | undefined;
   getLowStockItems: () => Item[];
   
+  // setItems and setLocations might still be useful for initial hydration or testing
   setItems: (items: Item[]) => void;
   setLocations: (locations: StorageLocation[]) => void;
 }
 
-const initialMockItems: Item[] = [];
-const initialMockLocations: StorageLocation[] = [];
+// Helper to process dates from API
+const processApiItem = (item: any): Item => ({
+  ...item,
+  lastUpdated: item.lastUpdated ? new Date(item.lastUpdated) : new Date(),
+  // Ensure numeric fields are numbers
+  quantity: Number(item.quantity || 0),
+  reorderPoint: Number(item.reorderPoint || 0),
+});
 
-const inventoryDateFields = ['lastUpdated'];
+const processApiLocation = (location: any): StorageLocation => ({
+  ...location,
+  lastUpdated: location.lastUpdated ? new Date(location.lastUpdated) : new Date(),
+});
 
-export const useInventoryStore = create(
-  persist<InventoryState>(
+
+export const useInventoryStore = create<InventoryState>(
     (set, get) => ({
-      items: initialMockItems,
-      locations: initialMockLocations, 
+      items: [],
+      locations: [], 
       isLoading: false,
       error: null,
-      lastUpdated: new Date(0),
-
+      lastUpdated: null,
 
       fetchItems: async () => {
         set({ isLoading: true, error: null });
-        // Simulate API call
-        // For now, just use existing items and sort
-        set({ isLoading: false, items: get().items.sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date() }); 
-      },
-
-      addItem: (itemData) => {
-        const newItem: Item = {
-          id: generateId('item'),
-          name: prepareValueForStorage(itemData.name)!,
-          description: prepareOptionalValueForStorage(itemData.description),
-          category: prepareValueForStorage(itemData.category)!,
-          quantity: itemData.quantity,
-          unit: prepareValueForStorage(itemData.unit)!,
-          reorderPoint: itemData.reorderPoint || 0,
-          location: prepareOptionalValueForStorage(itemData.location),
-          supplier: prepareOptionalValueForStorage(itemData.supplier),
-          lastUpdated: new Date(),
-        };
-        set((state) => ({
-          items: [newItem, ...state.items].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
-          error: null,
-          lastUpdated: new Date()
-        }));
-        return newItem;
-      },
-
-      updateItem: (itemId, itemData) => {
-        let success = false;
-        set(state => {
-          const itemExists = state.items.some(item => item.id === itemId);
-          if (!itemExists) {
-            console.error(`Item with ID ${itemId} not found for update.`);
-            return { error: `Item with ID ${itemId} not found.`, lastUpdated: new Date() };
+        try {
+          const response = await fetch('/api/inventory/items');
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch items' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
           }
-          const updatedItems = state.items.map(item => 
-            item.id === itemId ? { 
-              ...item, 
-              ...itemData,
-              name: itemData.name ? prepareValueForStorage(itemData.name)! : item.name,
-              description: itemData.description !== undefined ? prepareOptionalValueForStorage(itemData.description) : item.description,
-              category: itemData.category ? prepareValueForStorage(itemData.category)! : item.category,
-              unit: itemData.unit ? prepareValueForStorage(itemData.unit)! : item.unit,
-              location: itemData.location !== undefined ? prepareOptionalValueForStorage(itemData.location) : item.location,
-              supplier: itemData.supplier !== undefined ? prepareOptionalValueForStorage(itemData.supplier) : item.supplier,
-              lastUpdated: new Date() 
-            } : item
-          ).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
-          success = true;
-          return { items: updatedItems, error: null, lastUpdated: new Date() };
-        });
-        return success;
+          const itemsData = await response.json();
+          set({ 
+            items: itemsData.map(processApiItem).sort((a: Item, b: Item) => a.name.localeCompare(b.name)), 
+            isLoading: false, 
+            lastUpdated: new Date() 
+          });
+        } catch (error: any) {
+          console.error("Failed to fetch items:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+        }
       },
 
-      batchUpdateItems: (itemIds, updates) => {
-        set(state => {
-          const updatedItems = state.items.map(item => {
-            if (itemIds.includes(item.id)) {
-              const newUpdates: Partial<Item> = { ...updates, lastUpdated: new Date() };
-              if (updates.category) newUpdates.category = prepareValueForStorage(updates.category)!;
-              if (updates.unit) newUpdates.unit = prepareValueForStorage(updates.unit)!;
-              if (updates.location !== undefined) newUpdates.location = prepareOptionalValueForStorage(updates.location);
-              if (updates.supplier !== undefined) newUpdates.supplier = prepareOptionalValueForStorage(updates.supplier);
-              return { ...item, ...newUpdates };
+      fetchLocations: async () => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch('/api/inventory/locations');
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch locations' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const locationsData = await response.json();
+          set({ 
+            locations: locationsData.map(processApiLocation).sort((a: StorageLocation, b: StorageLocation) => a.name.localeCompare(b.name)), 
+            isLoading: false, 
+            lastUpdated: new Date() 
+          });
+        } catch (error: any) {
+          console.error("Failed to fetch locations:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+        }
+      },
+
+      addItem: async (itemData) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch('/api/inventory/items', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(itemData),
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to add item' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const newItem = await response.json();
+          const processedNewItem = processApiItem(newItem);
+          set((state) => ({
+            items: [...state.items, processedNewItem].sort((a,b) => a.name.localeCompare(b.name)),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return processedNewItem;
+        } catch (error: any) {
+          console.error("Failed to add item:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return null;
+        }
+      },
+
+      updateItem: async (itemId, itemData) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/inventory/items/${itemId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(itemData),
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to update item' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const updatedItem = await response.json();
+          const processedUpdatedItem = processApiItem(updatedItem);
+          set(state => ({
+            items: state.items.map(item => 
+              item.id === itemId ? processedUpdatedItem : item
+            ).sort((a,b) => a.name.localeCompare(b.name)),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return true;
+        } catch (error: any) {
+          console.error("Failed to update item:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
+        }
+      },
+
+      batchUpdateItems: async (itemIds, updates) => {
+        // This would ideally be a single API call, but for now, we'll do multiple.
+        // A backend endpoint /api/inventory/items/batch-update would be better.
+        set({ isLoading: true, error: null });
+        let allSuccessful = true;
+        const currentItems = get().items;
+        const updatedItemsState = [...currentItems];
+
+        for (const itemId of itemIds) {
+            try {
+                const response = await fetch(`/api/inventory/items/${itemId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updates),
+                });
+                if (!response.ok) {
+                    allSuccessful = false;
+                    const errorData = await response.json().catch(() => ({}));
+                    console.error(`Failed to batch update item ${itemId}: ${errorData.message || response.statusText}`);
+                    // Potentially collect individual errors
+                    set(state => ({ error: (state.error ? state.error + '; ' : '') + `Item ${itemId} update failed: ${errorData.message || response.statusText}` }));
+                    continue; // Continue with next item
+                }
+                const updatedItemFromServer = await response.json();
+                const processed = processApiItem(updatedItemFromServer);
+                const index = updatedItemsState.findIndex(i => i.id === itemId);
+                if (index !== -1) {
+                    updatedItemsState[index] = processed;
+                }
+            } catch (error: any) {
+                allSuccessful = false;
+                console.error(`Error during batch update for item ${itemId}:`, error);
+                set(state => ({ error: (state.error ? state.error + '; ' : '') + `Item ${itemId} update error: ${error.message}` }));
             }
-            return item;
-          }).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
-          return { items: updatedItems, error: null, lastUpdated: new Date() };
-        });
-        return true; 
+        }
+        set({ items: updatedItemsState.sort((a,b) => a.name.localeCompare(b.name)), isLoading: false, lastUpdated: new Date() });
+        return allSuccessful;
       },
 
-      deleteItem: (itemId) => {
-        let success = false;
-        set(state => {
-          const initialLength = state.items.length;
-          const updatedItems = state.items.filter(item => item.id !== itemId);
-          success = updatedItems.length < initialLength;
-          if (!success) console.warn(`Item with ID ${itemId} not found for deletion.`);
-          return { items: updatedItems, error: success ? null : `Item with ID ${itemId} not found.`, lastUpdated: new Date() };
-        });
-        return success;
+      deleteItem: async (itemId) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/inventory/items/${itemId}`, { method: 'DELETE' });
+          if (!response.ok) {
+             const errorData = await response.json().catch(() => ({ message: 'Failed to delete item' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          set(state => ({
+            items: state.items.filter(item => item.id !== itemId),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return true;
+        } catch (error: any) {
+          console.error("Failed to delete item:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
+        }
       },
 
-      deleteMultipleItems: (itemIds) => {
-        set(state => ({
-          items: state.items.filter(item => !itemIds.includes(item.id)),
-          error: null,
-          lastUpdated: new Date()
-        }));
-        return true; 
+      deleteMultipleItems: async (itemIds) => {
+        // Similar to batchUpdate, ideally one API call: /api/inventory/items/batch-delete
+        set({ isLoading: true, error: null });
+        let allSuccessful = true;
+        let successfullyDeletedIds: string[] = [];
+
+        for (const itemId of itemIds) {
+            try {
+                const response = await fetch(`/api/inventory/items/${itemId}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    allSuccessful = false;
+                    const errorData = await response.json().catch(() => ({}));
+                    console.error(`Failed to batch delete item ${itemId}: ${errorData.message || response.statusText}`);
+                     set(state => ({ error: (state.error ? state.error + '; ' : '') + `Item ${itemId} delete failed: ${errorData.message || response.statusText}` }));
+                } else {
+                    successfullyDeletedIds.push(itemId);
+                }
+            } catch (error: any) {
+                allSuccessful = false;
+                console.error(`Error during batch delete for item ${itemId}:`, error);
+                set(state => ({ error: (state.error ? state.error + '; ' : '') + `Item ${itemId} delete error: ${error.message}` }));
+            }
+        }
+        if(successfullyDeletedIds.length > 0){
+            set(state => ({
+                items: state.items.filter(item => !successfullyDeletedIds.includes(item.id)),
+            }));
+        }
+        set({ isLoading: false, lastUpdated: new Date() });
+        return allSuccessful;
       },
       
-      addLocation: (locationData) => {
-        const plainName = locationData.name.trim();
-        if (!plainName) {
-          set({error: "Location name cannot be empty.", lastUpdated: new Date()});
+      addLocation: async (locationData) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch('/api/inventory/locations', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(locationData),
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to add location' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const newLocation = await response.json();
+          const processedNewLocation = processApiLocation(newLocation);
+          set((state) => ({ 
+            locations: [...state.locations, processedNewLocation].sort((a,b) => a.name.localeCompare(b.name)), 
+            isLoading: false, 
+            lastUpdated: new Date() 
+          }));
+          return processedNewLocation;
+        } catch (error: any) {
+          console.error("Failed to add location:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
           return null;
         }
-        const existingLocation = get().locations.find(
-          (loc) => getDisplayValue(loc.name).toLowerCase() === plainName.toLowerCase()
-        );
-        if (existingLocation) {
-          set({error: `Location with name "${plainName}" already exists.`, lastUpdated: new Date()});
-          return null;
+      },
+
+      updateLocation: async (locationId, locationData) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/inventory/locations/${locationId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(locationData),
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to update location' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const updatedLocation = await response.json();
+          const processedUpdatedLocation = processApiLocation(updatedLocation);
+          set((state) => ({
+            locations: state.locations.map((loc) =>
+              loc.id === locationId ? processedUpdatedLocation : loc
+            ).sort((a,b) => a.name.localeCompare(b.name)),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return true;
+        } catch (error: any) {
+          console.error("Failed to update location:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
         }
-        const newLocation: StorageLocation = {
-          id: generateId('loc'),
-          name: prepareValueForStorage(plainName)!,
-          description: prepareOptionalValueForStorage(locationData.description),
-          lastUpdated: new Date(),
-        };
-        set((state) => ({ locations: [...state.locations, newLocation].sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, lastUpdated: new Date() }));
-        return newLocation;
       },
-      updateLocation: (locationId, locationData) => {
-        set((state) => ({
-          locations: state.locations.map((loc) =>
-            loc.id === locationId ? { 
-              ...loc, 
-              name: locationData.name ? prepareValueForStorage(locationData.name)! : loc.name,
-              description: locationData.description !== undefined ? prepareOptionalValueForStorage(locationData.description) : loc.description,
-              lastUpdated: new Date() 
-            } : loc
-          ).sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
-          error: null,
-          lastUpdated: new Date()
-        }));
+
+      deleteLocation: async (locationId) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/inventory/locations/${locationId}`, { method: 'DELETE' });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to delete location' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          set((state) => ({
+            locations: state.locations.filter((loc) => loc.id !== locationId),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return true;
+        } catch (error: any) {
+          console.error("Failed to delete location:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
+        }
       },
-      deleteLocation: (locationId) => {
-        set((state) => ({
-          locations: state.locations.filter((loc) => loc.id !== locationId),
-          error: null,
-          lastUpdated: new Date()
-        }));
-      },
-      deleteMultipleLocations: (locationIds) => {
-        set((state) => ({
-          locations: state.locations.filter((loc) => !locationIds.includes(loc.id)),
-          error: null,
-          lastUpdated: new Date()
-        }));
+
+      deleteMultipleLocations: async (locationIds) => {
+         set({ isLoading: true, error: null });
+        let allSuccessful = true;
+        let successfullyDeletedIds: string[] = [];
+
+        for (const locationId of locationIds) {
+            try {
+                const response = await fetch(`/api/inventory/locations/${locationId}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    allSuccessful = false;
+                    const errorData = await response.json().catch(() => ({}));
+                    console.error(`Failed to batch delete location ${locationId}: ${errorData.message || response.statusText}`);
+                    set(state => ({ error: (state.error ? state.error + '; ' : '') + `Location ${locationId} delete failed: ${errorData.message || response.statusText}` }));
+                } else {
+                     successfullyDeletedIds.push(locationId);
+                }
+            } catch (error: any) {
+                allSuccessful = false;
+                console.error(`Error during batch delete for location ${locationId}:`, error);
+                 set(state => ({ error: (state.error ? state.error + '; ' : '') + `Location ${locationId} delete error: ${error.message}` }));
+            }
+        }
+         if(successfullyDeletedIds.length > 0){
+            set(state => ({
+                locations: state.locations.filter(loc => !successfullyDeletedIds.includes(loc.id)),
+            }));
+        }
+        set({ isLoading: false, lastUpdated: new Date() });
+        return allSuccessful;
       },
 
       getItemById: (itemId: string) => get().items.find(item => item.id === itemId),
       getLocationById: (locationId: string) => get().locations.find(loc => loc.id === locationId),
       getLowStockItems: () => get().items.filter(item => item.quantity <= (item.reorderPoint || 0)),
       
-      setItems: (items) => set({ items: items.map(i => ({...i, lastUpdated: i.lastUpdated ? new Date(i.lastUpdated) : new Date() })).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, isLoading: false, lastUpdated: new Date() }),
-      setLocations: (locations) => set({ locations: locations.map(l => ({...l, lastUpdated: l.lastUpdated ? new Date(l.lastUpdated) : new Date()})).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), error: null, isLoading: false, lastUpdated: new Date() }),
-    }),
-    {
-      name: 'inventory-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
-        replacer: (key, value) => {
-          if (inventoryDateFields.includes(key) && value instanceof Date) {
-            return value.toISOString();
-          }
-          if (key === 'items' && Array.isArray(value)) {
-            return value.map(item => ({
-              ...item,
-              lastUpdated: item.lastUpdated instanceof Date ? item.lastUpdated.toISOString() : item.lastUpdated,
-            }));
-          }
-          if (key === 'locations' && Array.isArray(value)) {
-            return value.map(loc => ({
-              ...loc,
-              lastUpdated: loc.lastUpdated instanceof Date ? loc.lastUpdated.toISOString() : loc.lastUpdated,
-            }));
-          }
-          return value;
-        },
-        reviver: (key, value) => {
-          if (inventoryDateFields.includes(key) && typeof value === 'string') {
-            const d = new Date(value);
-            if (!isNaN(d.getTime())) return d;
-          }
-          if (key === 'items' && Array.isArray(value)) {
-            return value.map((item: any) => {
-              const revivedItem = { ...item };
-              if (item.lastUpdated && typeof item.lastUpdated === 'string') {
-                const d = new Date(item.lastUpdated);
-                if (!isNaN(d.getTime())) revivedItem.lastUpdated = d;
-                else revivedItem.lastUpdated = new Date(0); 
-              } else if (!item.lastUpdated) {
-                revivedItem.lastUpdated = new Date(0);
-              }
-              return revivedItem;
-            });
-          }
-          if (key === 'locations' && Array.isArray(value)) {
-            return value.map((loc: any) => {
-              const revivedLoc = { ...loc };
-              if (loc.lastUpdated && typeof loc.lastUpdated === 'string') {
-                 const d = new Date(loc.lastUpdated);
-                if (!isNaN(d.getTime())) revivedLoc.lastUpdated = d;
-                else revivedLoc.lastUpdated = new Date(0);
-              } else if (!loc.lastUpdated) {
-                 revivedLoc.lastUpdated = new Date(0);
-              }
-              return revivedLoc;
-            });
-          }
-          return value;
-        },
-      }),
-      version: 1, 
-      migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating inventory-storage from version ${version}`);
-        return persistedState as InventoryState;
-      },
-    }
-  )
+      // These are now mostly for setting initial state from API or for tests
+      setItems: (items) => set({ items: items.map(processApiItem).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+      setLocations: (locations) => set({ locations: locations.map(processApiLocation).sort((a,b) => a.name.localeCompare(b.name)), error: null, isLoading: false, lastUpdated: new Date() }),
+    })
+    // Removed persist wrapper
 );
 
+// Initial data fetch when the store is created (client-side)
+if (typeof window !== 'undefined') {
+  useInventoryStore.getState().fetchItems();
+  useInventoryStore.getState().fetchLocations();
+}

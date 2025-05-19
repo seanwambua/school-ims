@@ -7,24 +7,19 @@ function getPool() {
   if (!pool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) {
-      throw new Error("DATABASE_URL environment variable is not set.");
+      throw new Error("DATABASE_URL environment variable is not set. Please ensure it is configured in your .env file.");
     }
 
     pool = new Pool({
       connectionString,
-      // Neon recommends SSL for all connections.
-      // For local development without SSL, you might adjust this,
-      // but for Neon, 'require' is typical.
       ssl: {
-        rejectUnauthorized: false, // Adjust this based on your Neon project's SSL settings
+        rejectUnauthorized: false, // Adjust for production based on Neon's SSL/TLS requirements
       },
     });
 
     pool.on('error', (err) => {
-      console.error('Unexpected error on idle client', err);
-      // You might want to re-initialize the pool or exit the process
-      // depending on your error handling strategy.
-      // For now, we'll just log it.
+      console.error('Unexpected error on idle PostgreSQL client', err);
+      // Consider re-initializing the pool or exiting the process
     });
   }
   return pool;
@@ -37,31 +32,56 @@ export async function query(text: string, params?: any[]) {
   try {
     const res = await client.query(text, params);
     const duration = Date.now() - start;
-    console.log('executed query', { text, duration, rows: res.rowCount });
+    // console.log('executed query', { text, duration, rows: res.rowCount }); // Optional: for debugging
     return res;
   } finally {
     client.release();
   }
 }
 
-// Example of getting a client for transactions
+// Function to get a client for transactions
 export async function getClient() {
   const client = await getPool().connect();
   return client;
 }
 
-// You can also export the pool directly if needed, though it's often better
-// to manage connections through utility functions like query and getClient.
-// export const dbPool = getPool();
+/*
+Example SQL Schema (Execute this in your NeonDB SQL Editor):
 
-console.log("Database utility loaded. Connecting to PostgreSQL via Neon.");
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp"; -- To generate UUIDs
 
-// Simple test query to verify connection on module load (optional, for debugging)
-// (async () => {
-//   try {
-//     const result = await query('SELECT NOW()');
-//     console.log('Successfully connected to NeonDB. Current time from DB:', result.rows[0].now);
-//   } catch (error) {
-//     console.error('Failed to connect to NeonDB on initial test:', error);
-//   }
-// })();
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name TEXT NOT NULL,
+  description TEXT,
+  category TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  unit TEXT NOT NULL,
+  reorder_point INTEGER NOT NULL DEFAULT 0,
+  location_id UUID REFERENCES storage_locations(id) ON DELETE SET NULL, -- Foreign key to locations
+  supplier TEXT,
+  last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  user_id TEXT -- For multi-tenancy if needed in the future
+);
+
+CREATE TABLE IF NOT EXISTS storage_locations (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name TEXT NOT NULL UNIQUE,
+  description TEXT,
+  last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  user_id TEXT -- For multi-tenancy if needed in the future
+);
+
+-- Add indexes for frequently queried columns
+CREATE INDEX IF NOT EXISTS idx_inventory_items_name ON inventory_items(name);
+CREATE INDEX IF NOT EXISTS idx_inventory_items_category ON inventory_items(category);
+CREATE INDEX IF NOT EXISTS idx_storage_locations_name ON storage_locations(name);
+
+-- Note: For Clerk integration, user_id would typically be a string from auth().userId
+-- If you were using numeric IDs from Clerk or another system, adjust the type.
+-- The Zod schemas in schemas.ts should align with these table structures.
+-- `location` in Item type would store location_id (UUID) from storage_locations table.
+
+*/
+
+console.log("Database utility initialized for PostgreSQL (NeonDB). Ensure DATABASE_URL is set.");
