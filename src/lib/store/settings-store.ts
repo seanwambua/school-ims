@@ -2,7 +2,8 @@
 import { create } from 'zustand';
 import type { StaffMember, Grade, Category, Unit, Supplier } from '@prisma/client';
 import type { StaffFormValues, GradeFormValues, SimpleNameFormValues } from '@/lib/schemas';
-import { getDisplayValue } from '../utils'; // For processing encrypted fields if any
+import { getDisplayValue } from '../utils'; 
+import prisma from '@/lib/prisma'; // Assuming prisma client is setup here for API calls
 
 // Process functions for API data
 const processApiCategory = (cat: any): Category => ({ 
@@ -37,6 +38,7 @@ const processApiGrade = (grade: any): Grade => ({
   ...grade, 
   name: getDisplayValue(grade.name),
   teacherInCharge: grade.teacherInCharge ? getDisplayValue(grade.teacherInCharge) : null,
+  studentEnrollment: grade.studentEnrollment === null ? null : Number(grade.studentEnrollment || 0), // Ensure number or null
   createdAt: grade.createdAt ? new Date(grade.createdAt) : new Date(), 
   updatedAt: grade.updatedAt ? new Date(grade.updatedAt) : new Date() 
 });
@@ -72,14 +74,14 @@ interface SettingsState {
   
   fetchStaffMembers: () => Promise<void>;
   addStaffMember: (staffData: StaffFormValues) => Promise<StaffMember | null>;
-  updateStaffMember: (staffId: string, staffData: StaffFormValues) => Promise<boolean>;
+  updateStaffMember: (staffId: string, staffData: Partial<StaffFormValues>) => Promise<boolean>;
   deleteStaffMember: (staffId: string) => Promise<boolean>;
   deleteMultipleStaffMembers: (staffIds: string[]) => Promise<boolean>;
   getStaffMemberById: (staffId: string) => StaffMember | undefined;
 
   fetchGrades: () => Promise<void>;
   addGrade: (gradeData: GradeFormValues) => Promise<Grade | null>;
-  updateGrade: (gradeId: string, gradeData: GradeFormValues) => Promise<boolean>;
+  updateGrade: (gradeId: string, gradeData: Partial<GradeFormValues>) => Promise<boolean>;
   deleteGrade: (gradeId: string) => Promise<boolean>;
   deleteMultipleGrades: (gradeIds: string[]) => Promise<boolean>;
   getGradeById: (gradeId: string) => Grade | undefined;
@@ -317,8 +319,60 @@ export const useSettingsStore = create<SettingsState>(
       getStaffMemberById: (staffId: string) => get().staffMembers.find(s => s.id === staffId),
 
       fetchGrades: async () => { set({ isLoading: false }); }, // Placeholder
-      addGrade: async (gradeData) => { return null; }, // Placeholder
-      updateGrade: async (gradeId, gradeData) => { return false; }, // Placeholder
+      addGrade: async (gradeData) => { 
+        set({ isLoading: true, error: null });
+        try {
+          // Simulate API call for adding a grade
+          await new Promise(resolve => setTimeout(resolve, 500)); // Mock delay
+          const newGrade: Grade = {
+            id: `grade-${Date.now()}`,
+            name: gradeData.name,
+            teacherInCharge: gradeData.teacherInCharge || null,
+            studentEnrollment: gradeData.studentEnrollment || null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          set(state => ({ 
+            grades: [...state.grades, newGrade].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), 
+            isLoading: false, 
+            lastUpdated: new Date() 
+          }));
+          return newGrade;
+        } catch (error: any) {
+          console.error("Error adding grade:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return null;
+        }
+      },
+      updateGrade: async (gradeId, gradeData) => { 
+        set({ isLoading: true, error: null });
+        try {
+          // Simulate API call for updating a grade
+          await new Promise(resolve => setTimeout(resolve, 500)); // Mock delay
+          let updatedGrade: Grade | undefined = undefined;
+          set(state => {
+            const newGrades = state.grades.map(g => {
+              if (g.id === gradeId) {
+                updatedGrade = { 
+                  ...g, 
+                  ...gradeData,
+                  name: gradeData.name || g.name, // Ensure name is present
+                  studentEnrollment: gradeData.studentEnrollment === undefined ? g.studentEnrollment : gradeData.studentEnrollment,
+                  updatedAt: new Date() 
+                };
+                return updatedGrade;
+              }
+              return g;
+            }).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
+            return { grades: newGrades, isLoading: false, lastUpdated: new Date() };
+          });
+          return !!updatedGrade;
+        } catch (error: any) {
+           console.error("Error updating grade:", error);
+           set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+           return false;
+        }
+      },
       deleteGrade: async (gradeId) => { return false; }, // Placeholder
       deleteMultipleGrades: async (gradeIds) => { return false; }, // Placeholder
       getGradeById: (gradeId: string) => get().grades.find(g => g.id === gradeId),
@@ -340,5 +394,5 @@ if (typeof window !== 'undefined') {
   useSettingsStore.getState().fetchCategories();
   useSettingsStore.getState().fetchUnits();
   useSettingsStore.getState().fetchSuppliers();
-  // TODO: Implement and call fetchStaffMembers and fetchGrades
+  // TODO: Implement and call fetchStaffMembers and fetchGrades if they fetch from API
 }

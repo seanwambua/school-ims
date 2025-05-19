@@ -12,11 +12,10 @@ export const itemFormSchema = z.object({
   
   categoryId: z.string().min(1, { message: "Please select a category." }),
   unitId: z.string().min(1, { message: "Please select a unit." }),
-  locationId: z.string().optional(), // Location is linked by ID, name resolution happens API side or form side
-  supplierId: z.string().optional(),
+  locationId: z.string().optional().nullable(), 
+  supplierId: z.string().optional().nullable(),
   
-  // These are for display/selection in form, not directly part of Item model
-  location: z.string().optional(), // still used if location is selected by name and resolved in API
+  location: z.string().optional(), 
 });
 export type ItemFormValues = z.infer<typeof itemFormSchema>;
 
@@ -29,8 +28,8 @@ export const itemBatchEditFormSchema = z.object({
 
   categoryId: z.string().optional(),
   unitId: z.string().optional(),
-  locationId: z.string().optional(), // Or location name, if API handles resolution
-  supplierId: z.string().optional(),
+  locationId: z.string().optional().nullable(), 
+  supplierId: z.string().optional().nullable(),
   reorderPoint: z.coerce.number().int().min(0, { message: "Reorder point cannot be negative." }).optional(),
 }).refine(data => {
     const anyUpdateFieldTrue = data.updateCategory || data.updateUnit || data.updateLocation || data.updateSupplier || data.updateReorderPoint;
@@ -40,7 +39,7 @@ export const itemBatchEditFormSchema = z.object({
     }
     if (data.updateCategory && !data.categoryId) return false;
     if (data.updateUnit && !data.unitId) return false;
-    if (data.updateLocation && !data.locationId) return false; // Assuming ID is submitted
+    if (data.updateLocation && !data.locationId) return false; 
     if (data.updateSupplier && !data.supplierId) return false;
     if (data.updateReorderPoint && data.reorderPoint === undefined) return false;
 
@@ -61,8 +60,8 @@ export type LocationFormValues = z.infer<typeof locationFormSchema>;
 
 
 export const fulfilledItemSchema = z.object({
-  inventoryItemId: z.string().min(1, { message: "Please select an item from inventory." }), // Changed from itemId to inventoryItemId
-  itemName: z.string(), // Will be populated from selected inventory item
+  itemId: z.string().min(1, { message: "Please select an item from inventory." }),
+  itemName: z.string(), 
   quantityIssued: z.coerce.number().int().min(0, { message: "Quantity must be a non-negative number." }), 
   _maxIssuable: z.number().optional(),
   _requested: z.number().optional(),
@@ -85,15 +84,16 @@ export type FulfillmentFormValues = z.infer<typeof fulfillmentFormSchema>;
 
 
 export const purchaseOrderItemSchema = z.object({
-  inventoryItemId: z.string().optional(), // Link to existing inventory item if applicable
-  itemName: z.string().min(1, { message: "Item name is required." }), // Name of the item being ordered
+  itemId: z.string().optional(), 
+  itemName: z.string().min(1, { message: "Item name is required." }), 
   description: z.string().optional(), 
-  unit: z.string().optional(), // Unit for this order item (e.g., Box, Pcs)
+  unit: z.string().optional(), 
   quantity: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
 });
 
 export const purchaseOrderFormSchema = z.object({
-  supplierId: z.string().optional(), // Changed from supplier (string) to supplierId
+  supplierId: z.string().optional().nullable(), 
+  supplier: z.string().optional(), // For display/selection in form
   notes: z.string().optional().default(""),
   items: z.array(purchaseOrderItemSchema).min(1, { message: "Please add at least one item to the order." }),
 });
@@ -101,10 +101,10 @@ export type PurchaseOrderFormValues = z.infer<typeof purchaseOrderFormSchema>;
 
 
 export const requisitionItemSchema = z.object({
-  inventoryItemId: z.string().optional(), // If item exists in inventory
-  itemName: z.string().min(1, { message: "Item name is required." }), // Can be a new item name
+  itemId: z.string().optional(), 
+  itemName: z.string().min(1, { message: "Item name is required." }), 
   itemDescription: z.string().optional().default(""),
-  itemUnit: z.string().optional().default(""), // Unit for the requested item
+  itemUnit: z.string().optional().default(""), 
   quantityRequested: z.coerce.number().int().min(1, { message: "Quantity must be at least 1." }),
 });
 
@@ -144,11 +144,11 @@ export const gradeFormSchema = z.object({
     id: z.string().optional(), 
     name: z.string().min(1, {message: "Grade/Class name is required."}),
     teacherInCharge: z.string().optional().default(""),
+    studentEnrollment: z.coerce.number().int().min(0, { message: "Enrollment must be non-negative."}).optional().nullable(),
 });
 export type GradeFormValues = z.infer<typeof gradeFormSchema>;
 
 
-// Schema for validating a single row of imported fulfillment data
 export const fulfillmentImportRowSchema = z.object({
   itemNameOrId: z.string().min(1, "Item Name/ID is required."),
   quantityIssued: z.coerce.number().int().positive("Quantity issued must be a positive integer."),
@@ -165,7 +165,6 @@ export const fulfillmentImportRowSchema = z.object({
 export type FulfillmentImportRowValues = z.infer<typeof fulfillmentImportRowSchema>;
 
 
-// Schema for validating a single row of imported requisition data
 export const requisitionImportRowSchema = z.object({
   requesterType: z.enum(["Staff", "Grade"], {
     errorMap: () => ({ message: "Requester Type must be 'Staff' or 'Grade'." }),
@@ -183,9 +182,8 @@ export const requisitionImportRowSchema = z.object({
 export type RequisitionImportRowValues = z.infer<typeof requisitionImportRowSchema>;
 
 
-// Schema for a full Fulfillment object, typically used for JSON import/export
 export const fullFulfillmentItemSchema = z.object({
-  inventoryItemId: z.string(), // Changed from itemId to inventoryItemId
+  itemId: z.string(),
   itemName: z.string(),
   quantityIssued: z.number().int().positive(),
 });
@@ -193,25 +191,16 @@ export const fullFulfillmentItemSchema = z.object({
 export const fullFulfillmentSchema = z.object({
   id: z.string(),
   items: z.array(fullFulfillmentItemSchema).min(1),
-  issuedTo: z.object({ // This might need to align with the polymorphic relation
-    id: z.string(),
-    name: z.string(),
-    type: z.enum(["Staff", "Grade"]),
-  }),
   issuedToType: z.enum(["Staff", "Grade"]),
   issuedToStaffId: z.string().optional().nullable(),
   issuedToGradeId: z.string().optional().nullable(),
-  issuedById: z.string(), // Assuming issuedBy is always a staff member
+  issuedById: z.string(),
 
   dateIssued: z.string().datetime().or(z.date()),
-  issuedBy: z.string(), // Kept for simplicity, but in a real app, this would be issuedById
   type: z.enum(["Requisition", "Impromptu"]),
   requisitionId: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
-  lastUpdated: z.string().datetime().or(z.date()),
+  updatedAt: z.string().datetime().or(z.date()), // Prisma's updatedAt maps to lastUpdated
   userId: z.string().optional().nullable(),
 });
 export type FullFulfillmentValues = z.infer<typeof fullFulfillmentSchema>;
-
-
-    
