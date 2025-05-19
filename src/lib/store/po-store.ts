@@ -1,186 +1,252 @@
 
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import type { PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus } from '@/lib/types';
-import { generateId, getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils'; 
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+import type { PurchaseOrder as PrismaPurchaseOrder, PurchaseOrderItem as PrismaPurchaseOrderItem, PurchaseOrderStatus, Supplier, StaffMember, Item as InventoryItem } from '@prisma/client';
+import type { PurchaseOrderFormValues, PurchaseOrderItemSchemaValues } from '@/lib/schemas';
+import { getDisplayValue } from '../utils';
+import { processApiPurchaseOrder, processApiPurchaseOrderItem } from '../api/apiUtils';
 
-const initialMockPurchaseOrders: PurchaseOrder[] = [];
+// Define the application's PurchaseOrder type, extending or mapping Prisma's
+export interface PurchaseOrder extends Omit<PrismaPurchaseOrder, 'items' | 'supplier' | 'createdBy' | 'approvedBy'> {
+  items: PurchaseOrderItem[];
+  supplier?: Supplier | null;
+  createdBy: StaffMember; // Assuming createdBy is always a StaffMember and populated
+  approvedBy?: StaffMember | null;
+}
+export interface PurchaseOrderItem extends Omit<PrismaPurchaseOrderItem, 'inventoryItem' | 'purchaseOrder'> {
+  inventoryItem?: InventoryItem | null; // This is if you want to link to existing inventory
+}
+
 
 interface PurchaseOrderState {
   purchaseOrders: PurchaseOrder[];
-  lastUpdated: Date;
-  addPurchaseOrder: (poData: Omit<PurchaseOrder, 'id' | 'poNumber' | 'dateGenerated' | 'status' | 'lastUpdated'>) => PurchaseOrder; 
-  updatePurchaseOrder: (updatedPO: Omit<PurchaseOrder, 'totalAmount' | 'lastUpdated'>) => void; 
-  updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus, adminId?: string) => void;
-  batchUpdatePurchaseOrderStatus: (poIds: string[], targetStatus: PurchaseOrderStatus, adminId?: string) => number; 
-  deletePurchaseOrder: (poId: string) => void;
-  deleteMultiplePurchaseOrders: (poIds: string[]) => void; 
+  isLoading: boolean;
+  error: string | null;
+  lastUpdated: Date | null;
+
+  fetchPurchaseOrders: () => Promise<void>;
+  addPurchaseOrder: (poData: PurchaseOrderFormValues) => Promise<PurchaseOrder | null>;
+  updatePurchaseOrder: (poId: string, updatedData: Partial<PurchaseOrderFormValues>) => Promise<boolean>;
+  updatePurchaseOrderStatus: (poId: string, status: PurchaseOrderStatus, adminUserId?: string) => Promise<boolean>;
+  batchUpdatePurchaseOrderStatus: (poIds: string[], targetStatus: PurchaseOrderStatus, adminUserId?: string) => Promise<number>;
+  deletePurchaseOrder: (poId: string) => Promise<boolean>;
+  deleteMultiplePurchaseOrders: (poIds: string[]) => Promise<boolean>;
   getPurchaseOrderById: (poId: string) => PurchaseOrder | undefined;
   getPendingPurchaseOrdersCount: () => number;
   setPurchaseOrders: (purchaseOrders: PurchaseOrder[]) => void;
 }
 
-const poDateFields = ['lastUpdated', 'dateGenerated', 'dateApproved', 'dateOrdered', 'dateReceived', 'dateCancelled'];
 
-
-export const usePurchaseOrderStore = create(
-  persist<PurchaseOrderState>(
+export const usePurchaseOrderStore = create<PurchaseOrderState>(
     (set, get) => ({
-      purchaseOrders: initialMockPurchaseOrders,
-      lastUpdated: new Date(0),
+      purchaseOrders: [],
+      isLoading: false,
+      error: null,
+      lastUpdated: null,
 
-      addPurchaseOrder: (poData) => {
-        const newPurchaseOrder: PurchaseOrder = {
-          ...poData,
-          supplier: prepareOptionalValueForStorage(poData.supplier),
-          notes: prepareOptionalValueForStorage(poData.notes),
-          items: poData.items.map(item => ({
-            ...item,
-            itemName: prepareValueForStorage(item.itemName)!,
-            description: prepareOptionalValueForStorage(item.description),
-            unit: prepareOptionalValueForStorage(item.unit),
-          })),
-          id: generateId('po'),
-          poNumber: prepareValueForStorage(`PO-${generateId('').split('-')[1]}`)!, 
-          dateGenerated: new Date(),
-          status: prepareValueForStorage('Draft') as PurchaseOrderStatus,
-          createdBy: prepareValueForStorage(poData.createdBy)!,
-          lastUpdated: new Date(),
-        };
-        set((state) => ({ 
-            purchaseOrders: [newPurchaseOrder, ...state.purchaseOrders].sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+      fetchPurchaseOrders: async () => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch('/api/purchase-orders');
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch purchase orders' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const data = await response.json();
+          set({
+            purchaseOrders: data.map(processApiPurchaseOrder).sort((a: PurchaseOrder, b: PurchaseOrder) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+            isLoading: false,
             lastUpdated: new Date()
-        }));
-        return newPurchaseOrder;
-      },
-
-      updatePurchaseOrder: (updatedPOData) => {
-        const poToUpdate = get().purchaseOrders.find(po => po.id === updatedPOData.id);
-        if (!poToUpdate) return;
-
-        const updatedPO: PurchaseOrder = {
-            ...poToUpdate, 
-            // ...updatedPOData, // Selective update
-            supplier: prepareOptionalValueForStorage(updatedPOData.supplier),
-            notes: prepareOptionalValueForStorage(updatedPOData.notes),
-            items: updatedPOData.items.map(item => ({
-                ...item,
-                itemName: prepareValueForStorage(item.itemName)!,
-                description: prepareOptionalValueForStorage(item.description),
-                unit: prepareOptionalValueForStorage(item.unit),
-            })),
-            status: updatedPOData.status ? prepareValueForStorage(updatedPOData.status) as PurchaseOrderStatus : poToUpdate.status,
-            createdBy: updatedPOData.createdBy ? prepareValueForStorage(updatedPOData.createdBy)! : poToUpdate.createdBy,
-            dateGenerated: new Date(updatedPOData.dateGenerated), // Keep original if not changed?
-            lastUpdated: new Date(),
-        };
-
-        set((state) => ({
-          purchaseOrders: state.purchaseOrders.map((po) =>
-            po.id === updatedPO.id ? updatedPO : po
-          ).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
-          lastUpdated: new Date()
-        }));
-      },
-
-      updatePurchaseOrderStatus: (poId, status, adminId) => {
-        set((state) => ({
-          purchaseOrders: state.purchaseOrders.map((po) => {
-            if (po.id === poId) {
-              const updatedPo = { ...po, status: prepareValueForStorage(status) as PurchaseOrderStatus, lastUpdated: new Date() };
-              if (status === 'Approved' && !po.dateApproved) {
-                updatedPo.dateApproved = new Date();
-                if (adminId) updatedPo.approvedBy = prepareValueForStorage(adminId);
-              }
-              if (status === 'Ordered' && getDisplayValue(po.status) === 'Approved' && !updatedPo.dateOrdered) {
-                updatedPo.dateOrdered = new Date();
-              }
-              if (status === 'Received' && getDisplayValue(po.status) === 'Ordered' && !updatedPo.dateReceived) {
-                updatedPo.dateReceived = new Date();
-              }
-              if (status === 'Cancelled' && !updatedPo.dateCancelled) {
-                updatedPo.dateCancelled = new Date();
-              }
-              if (status === 'Pending Approval' || status === 'Draft') {
-                updatedPo.dateApproved = undefined;
-                updatedPo.approvedBy = undefined;
-                updatedPo.dateOrdered = undefined;
-                updatedPo.dateReceived = undefined;
-                updatedPo.dateCancelled = undefined;
-              }
-              return updatedPo;
-            }
-            return po;
-          }).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
-          lastUpdated: new Date()
-        }));
-      },
-      
-      batchUpdatePurchaseOrderStatus: (poIds, targetStatus, adminId) => {
-        let updatedCount = 0;
-        const validTransitions: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
-          Draft: ['Pending Approval', 'Cancelled'],
-          'Pending Approval': ['Approved', 'Draft', 'Cancelled'],
-          Approved: ['Ordered', 'Cancelled'],
-          Ordered: ['Received', 'Cancelled'], 
-          Received: [],
-          Cancelled: [],
-        };
-
-        set((state) => {
-          const newPurchaseOrders = state.purchaseOrders.map((po) => {
-            if (poIds.includes(po.id)) {
-              const currentStatus = getDisplayValue(po.status) as PurchaseOrderStatus; // Decrypt for logic
-              const allowedTargetStatuses = validTransitions[currentStatus] || [];
-              if (allowedTargetStatuses.includes(targetStatus)) {
-                const updatedPo = { ...po, status: prepareValueForStorage(targetStatus) as PurchaseOrderStatus, lastUpdated: new Date() };
-                 if (targetStatus === 'Approved' && !po.dateApproved) {
-                    updatedPo.dateApproved = new Date();
-                    if (adminId) updatedPo.approvedBy = prepareValueForStorage(adminId);
-                }
-                 if (targetStatus === 'Ordered' && currentStatus === 'Approved' && !updatedPo.dateOrdered) {
-                    updatedPo.dateOrdered = new Date();
-                }
-                 if (targetStatus === 'Received' && currentStatus === 'Ordered' && !updatedPo.dateReceived) {
-                    updatedPo.dateReceived = new Date();
-                }
-                if (targetStatus === 'Cancelled' && !updatedPo.dateCancelled) {
-                    updatedPo.dateCancelled = new Date();
-                }
-                if (targetStatus === 'Draft' || targetStatus === 'Pending Approval') {
-                    updatedPo.dateApproved = undefined;
-                    updatedPo.approvedBy = undefined;
-                    updatedPo.dateOrdered = undefined;
-                    updatedPo.dateReceived = undefined;
-                    updatedPo.dateCancelled = undefined;
-                }
-                updatedCount++;
-                return updatedPo;
-              }
-            }
-            return po;
           });
-          return { 
-              purchaseOrders: newPurchaseOrders.sort((a, b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
-              lastUpdated: new Date()
-            };
-        });
-        return updatedCount;
+        } catch (error: any) {
+          console.error("Failed to fetch purchase orders:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+        }
       },
 
-      deletePurchaseOrder: (poId) => {
-        set((state) => ({
-          purchaseOrders: state.purchaseOrders.filter((po) => po.id !== poId),
-          lastUpdated: new Date()
-        }));
+      addPurchaseOrder: async (poData) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch('/api/purchase-orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(poData),
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to add purchase order' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const newPurchaseOrder = await response.json();
+          const processedNewPO = processApiPurchaseOrder(newPurchaseOrder);
+          set((state) => ({
+            purchaseOrders: [...state.purchaseOrders, processedNewPO].sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return processedNewPO;
+        } catch (error: any) {
+          console.error("Failed to add purchase order:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return null;
+        }
       },
       
-      deleteMultiplePurchaseOrders: (poIds: string[]) => {
-        set((state) => ({
-          purchaseOrders: state.purchaseOrders.filter((po) => !poIds.includes(po.id)),
+      updatePurchaseOrder: async (poId, updatedData) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/purchase-orders/${poId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...updatedData, operation: 'amend' }),
+          });
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to update purchase order' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const updatedPO = await response.json();
+          const processedUpdatedPO = processApiPurchaseOrder(updatedPO);
+          set(state => ({
+            purchaseOrders: state.purchaseOrders.map(po =>
+              po.id === poId ? processedUpdatedPO : po
+            ).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return true;
+        } catch (error: any) {
+          console.error("Failed to update purchase order:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
+        }
+      },
+
+      updatePurchaseOrderStatus: async (poId, status, adminUserId) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/purchase-orders/${poId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status, adminUserId, operation: 'status_update' }),
+          });
+           if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: `Failed to update PO status for ${poId}` }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          const updatedPO = await response.json();
+          const processed = processApiPurchaseOrder(updatedPO);
+           set(state => ({
+            purchaseOrders: state.purchaseOrders.map(po => po.id === poId ? processed : po).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+            isLoading: false,
+            lastUpdated: new Date(),
+          }));
+          return true;
+        } catch (error: any) {
+          console.error(`Failed to update status for PO ${poId}:`, error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
+        }
+      },
+      
+      batchUpdatePurchaseOrderStatus: async (poIds, targetStatus, adminUserId) => {
+        set({ isLoading: true, error: null });
+        let successCount = 0;
+        const currentPOs = get().purchaseOrders;
+        const updatedPOsState = [...currentPOs];
+        let cumulativeError = "";
+
+        for (const poId of poIds) {
+          try {
+            const response = await fetch(`/api/purchase-orders/${poId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: targetStatus, adminUserId, operation: 'status_update' }),
+            });
+            if (!response.ok) {
+              const errorData = await response.json().catch(() => ({ message: `Failed to update status for PO ${poId}`}));
+              const poNumber = currentPOs.find(p => p.id === poId)?.poNumber || poId;
+              const errorMessage = `PO ${poNumber}: ${errorData.message || response.statusText}`;
+              console.error(errorMessage);
+              cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
+              continue;
+            }
+            const updatedPOFromServer = await response.json();
+            const processed = processApiPurchaseOrder(updatedPOFromServer);
+            const index = updatedPOsState.findIndex(p => p.id === poId);
+            if (index !== -1) {
+              updatedPOsState[index] = processed;
+              successCount++;
+            }
+          } catch (error: any) {
+             const poNumber = currentPOs.find(p => p.id === poId)?.poNumber || poId;
+            const errorMessage = `PO ${poNumber} (local error): ${error.message}`;
+            console.error(errorMessage, error);
+            cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
+          }
+        }
+        set({
+          purchaseOrders: updatedPOsState.sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          isLoading: false,
+          error: cumulativeError || null,
           lastUpdated: new Date()
-        }));
+        });
+        return successCount;
+      },
+
+      deletePurchaseOrder: async (poId) => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch(`/api/purchase-orders/${poId}`, { method: 'DELETE' });
+           if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to delete purchase order' }));
+            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+          }
+          set(state => ({
+            purchaseOrders: state.purchaseOrders.filter(po => po.id !== poId),
+            isLoading: false,
+            lastUpdated: new Date()
+          }));
+          return true;
+        } catch (error: any) {
+          console.error("Failed to delete purchase order:", error);
+          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          return false;
+        }
+      },
+      
+      deleteMultiplePurchaseOrders: async (poIds) => {
+        set({ isLoading: true, error: null });
+        let allSuccessful = true;
+        let successfullyDeletedIds: string[] = [];
+        let cumulativeError = "";
+        const currentPOs = get().purchaseOrders;
+
+        for (const poId of poIds) {
+            try {
+                const response = await fetch(`/api/purchase-orders/${poId}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    allSuccessful = false;
+                    const errorData = await response.json().catch(() => ({ message: `Failed to delete PO ${poId}`}));
+                    const poNumber = currentPOs.find(p => p.id === poId)?.poNumber || poId;
+                    const errorMessage = `PO ${poNumber}: ${errorData.message || response.statusText}`;
+                    console.error(errorMessage);
+                    cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
+                } else {
+                     successfullyDeletedIds.push(poId);
+                }
+            } catch (error: any) {
+                allSuccessful = false;
+                const poNumber = currentPOs.find(p => p.id === poId)?.poNumber || poId;
+                const errorMessage = `PO ${poNumber} (local error): ${error.message}`;
+                console.error(errorMessage, error);
+                cumulativeError = cumulativeError ? `${cumulativeError}; ${errorMessage}` : errorMessage;
+            }
+        }
+        if(successfullyDeletedIds.length > 0){
+            set(state => ({
+                purchaseOrders: state.purchaseOrders.filter(po => !successfullyDeletedIds.includes(po.id)),
+            }));
+        }
+        set({ isLoading: false, error: cumulativeError || null, lastUpdated: new Date() });
+        return allSuccessful;
       },
 
       getPurchaseOrderById: (poId: string) => {
@@ -188,76 +254,19 @@ export const usePurchaseOrderStore = create(
       },
       getPendingPurchaseOrdersCount: () => {
         return get().purchaseOrders.filter(po => {
-            const status = getDisplayValue(po.status);
+            const status = getDisplayValue(po.status) as PurchaseOrderStatus; // Ensure display value is used for logic
             return status === 'Pending Approval' || status === 'Approved' || status === 'Ordered';
         }).length;
       },
       setPurchaseOrders: (purchaseOrders) => set({ 
-          purchaseOrders: purchaseOrders.map(po => ({ 
-              ...po, 
-              dateGenerated: po.dateGenerated ? new Date(po.dateGenerated) : new Date(), 
-              lastUpdated: po.lastUpdated ? new Date(po.lastUpdated) : new Date(), 
-              dateApproved: po.dateApproved ? new Date(po.dateApproved) : undefined, 
-              dateOrdered: po.dateOrdered ? new Date(po.dateOrdered) : undefined, 
-              dateReceived: po.dateReceived ? new Date(po.dateReceived) : undefined, 
-              dateCancelled: po.dateCancelled ? new Date(po.dateCancelled) : undefined 
-          })).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          purchaseOrders: purchaseOrders.map(processApiPurchaseOrder).sort((a,b) => new Date(b.dateGenerated).getTime() - new Date(a.dateGenerated).getTime()),
+          isLoading: false,
+          error: null,
           lastUpdated: new Date()
       }),
-    }),
-    {
-      name: 'po-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
-        replacer: (key, value) => {
-          if (poDateFields.includes(key) && value instanceof Date) {
-            return value.toISOString();
-          }
-           if (key === 'purchaseOrders' && Array.isArray(value)) {
-            return value.map(po => {
-              const serializedPO = { ...po };
-              poDateFields.forEach(dateKey => {
-                if (po[dateKey] instanceof Date) {
-                  serializedPO[dateKey] = po[dateKey].toISOString();
-                }
-              });
-              return serializedPO;
-            });
-          }
-          return value;
-        },
-        reviver: (key, value) => {
-          if (poDateFields.includes(key) && typeof value === 'string') {
-            const d = new Date(value);
-            if (!isNaN(d.getTime())) return d;
-            if (value === null || value === undefined) return undefined; 
-          }
-          if (key === 'purchaseOrders' && Array.isArray(value)) {
-            return value.map((po: any) => {
-              const revivedPO = { ...po };
-              poDateFields.forEach(dateKey => {
-                if (po[dateKey] && typeof po[dateKey] === 'string') {
-                   const d = new Date(po[dateKey]);
-                   if (!isNaN(d.getTime())) revivedPO[dateKey] = d;
-                   else if (po[dateKey] === null || po[dateKey] === undefined) revivedPO[dateKey] = undefined;
-                   else revivedPO[dateKey] = new Date(0);
-                } else if (!po[dateKey] && (dateKey !== 'dateGenerated' && dateKey !== 'lastUpdated') ) { 
-                    revivedPO[dateKey] = undefined;
-                } else if (!po[dateKey]) {
-                    revivedPO[dateKey] = new Date(0);
-                }
-              });
-              return revivedPO;
-            });
-          }
-          return value;
-        },
-      }),
-      version: 1,
-      migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating po-storage from version ${version}`);
-        return persistedState as PurchaseOrderState;
-      },
-    }
-  )
+    })
 );
 
+if (typeof window !== 'undefined') {
+  usePurchaseOrderStore.getState().fetchPurchaseOrders();
+}
