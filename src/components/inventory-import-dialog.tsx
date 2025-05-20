@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { useInventoryStore, useSettingsStore } from '@/lib/store';
+import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import type { ItemFormValues } from '@/lib/schemas';
 import { itemFormSchema } from '@/lib/schemas';
 import * as Papa from 'papaparse';
@@ -94,9 +94,6 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     error: inventoryError,
   } = useInventoryStore();
 
-  const existingItems = React.useMemo(() => storeExistingItems || [], [storeExistingItems]);
-  const componentLocations = React.useMemo(() => storeLocations || [], [storeLocations]);
-
   const {
     categories: storeCategories,
     units: storeUnits,
@@ -108,10 +105,14 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     isLoading: isLoadingSettings,
     error: settingsError,
   } = useSettingsStore();
+
+  const uiStore = useUIDialogStore();
   
   const componentCategories = React.useMemo(() => storeCategories || [], [storeCategories]);
   const componentUnits = React.useMemo(() => storeUnits || [], [storeUnits]);
   const componentSuppliers = React.useMemo(() => storeSuppliers || [], [storeSuppliers]);
+  const componentLocations = React.useMemo(() => storeLocations || [], [storeLocations]);
+  const existingItems = React.useMemo(() => storeExistingItems || [], [storeExistingItems]);
 
 
   const [file, setFile] = React.useState<File | null>(null);
@@ -130,7 +131,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   const [isPreviewStep, setIsPreviewStep] = React.useState(false);
   const [previewData, setPreviewData] = React.useState<ParsedItem[]>([]);
 
-  const [isLoading, setIsLoading] = React.useState(false);
+  const [internalIsLoading, setInternalIsLoading] = React.useState(false); // Renamed internal loading state
   const [mappingErrors, setMappingErrors] = React.useState<string[]>([]);
 
   React.useEffect(() => {
@@ -142,12 +143,17 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
   }, [isOpen, fetchCategories, fetchUnits, fetchSuppliers, fetchLocations]);
 
+  React.useEffect(() => {
+    // Sync internal loading state with global UI store state for inventory import
+    uiStore.setIsInventoryImportProcessing(internalIsLoading);
+  }, [internalIsLoading, uiStore]);
+
 
   const resetState = () => {
     setFile(null); setFileName(null); setRawParsedRows([]); setFileHeaders([]);
     setUserColumnMappings(initialUserColumnMappings);
     setIsMappingStep(false); setIsPreviewStep(false); setPreviewData([]);
-    setIsLoading(false); setMappingErrors([]);
+    setInternalIsLoading(false); setMappingErrors([]);
   };
 
   const onCloseDialog = () => { resetState(); onClose(); };
@@ -165,7 +171,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   };
 
   const parseFile = (selectedFile: File) => {
-    setIsLoading(true);
+    setInternalIsLoading(true);
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
@@ -199,7 +205,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       } catch (error) {
         toast({ title: "Error Parsing File", description: (error as Error).message, variant: "destructive" });
       } finally {
-        setIsLoading(false);
+        setInternalIsLoading(false);
       }
     };
     reader.readAsText(selectedFile);
@@ -313,17 +319,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         return;
     }
 
-    setIsLoading(true);
+    setInternalIsLoading(true);
     let successCount = 0;
     let errorCount = 0;
     let skippedCount = 0;
     const newlyAddedThisBatchIdentifiers: string[] = [];
     const finalDataForImportProcessing = [...previewData]; 
-
-    const currentCategories = componentCategories || [];
-    const currentUnits = componentUnits || [];
-    const currentSuppliers = componentSuppliers || [];
-    const currentLocations = componentLocations || [];
 
     for (let index = 0; index < finalDataForImportProcessing.length; index++) {
       const itemData = finalDataForImportProcessing[index];
@@ -378,11 +379,11 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       let categoryIdToSave: string | undefined | null = null;
       if (itemData.categoryId) {
         const catNameFromCSV = String(itemData.categoryId);
-        let category = currentCategories.find(c => getDisplayValue(c.name).toLowerCase() === catNameFromCSV.toLowerCase());
+        let category = componentCategories.find(c => getDisplayValue(c.name).toLowerCase() === catNameFromCSV.toLowerCase());
         if (!category) {
             const catResult = await addCategoryToStore({ name: catNameFromCSV });
             if (catResult) category = catResult; else {
-                 currentItemErrors.push(`Failed to find or create category: "${catNameFromCSV}". Error: ${settingsError}`);
+                 currentItemErrors.push(`Failed to find or create category: "${catNameFromCSV}". Error: ${settingsError || 'Unknown error'}`);
             }
         }
         categoryIdToSave = category?.id;
@@ -394,11 +395,11 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       let unitIdToSave: string | undefined | null = null;
       if (itemData.unitId) {
         const unitNameFromCSV = String(itemData.unitId);
-        let unit = currentUnits.find(u => getDisplayValue(u.name).toLowerCase() === unitNameFromCSV.toLowerCase());
+        let unit = componentUnits.find(u => getDisplayValue(u.name).toLowerCase() === unitNameFromCSV.toLowerCase());
         if (!unit) {
             const unitResult = await addUnitToStore({ name: unitNameFromCSV });
             if (unitResult) unit = unitResult; else {
-                currentItemErrors.push(`Failed to find or create unit: "${unitNameFromCSV}". Error: ${settingsError}`);
+                currentItemErrors.push(`Failed to find or create unit: "${unitNameFromCSV}". Error: ${settingsError || 'Unknown error'}`);
             }
         }
         unitIdToSave = unit?.id;
@@ -410,11 +411,11 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       let supplierIdToSave: string | undefined | null = null;
       if (itemData.supplierId) {
         const supplierNameFromCSV = String(itemData.supplierId);
-        let supplier = currentSuppliers.find(s => getDisplayValue(s.name).toLowerCase() === supplierNameFromCSV.toLowerCase());
+        let supplier = componentSuppliers.find(s => getDisplayValue(s.name).toLowerCase() === supplierNameFromCSV.toLowerCase());
         if (!supplier) {
             const supResult = await addSupplierToStore({ name: supplierNameFromCSV });
             if (supResult) supplier = supResult; else {
-                 currentItemErrors.push(`Failed to find or create supplier: "${supplierNameFromCSV}". Error: ${settingsError}`);
+                 currentItemErrors.push(`Failed to find or create supplier: "${supplierNameFromCSV}". Error: ${settingsError || 'Unknown error'}`);
             }
         }
         supplierIdToSave = supplier?.id;
@@ -423,11 +424,11 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       let locationIdToSave: string | undefined | null = null;
       if (itemData.locationId) {
         const locNameFromCSV = String(itemData.locationId);
-        let location = currentLocations.find(l => getDisplayValue(l.name).toLowerCase() === locNameFromCSV.toLowerCase());
+        let location = componentLocations.find(l => getDisplayValue(l.name).toLowerCase() === locNameFromCSV.toLowerCase());
         if (!location) {
             const locResult = await addLocationToStore({ name: locNameFromCSV, description: `Imported with item: ${getDisplayValue(itemData.name)}` });
             if (locResult) location = locResult; else {
-                 currentItemErrors.push(`Failed to find or create location: "${locNameFromCSV}". Error: ${inventoryError}`);
+                 currentItemErrors.push(`Failed to find or create location: "${locNameFromCSV}". Error: ${inventoryError || 'Unknown error'}`);
             }
         }
         locationIdToSave = location?.id;
@@ -492,7 +493,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
 
     setPreviewData(finalDataForImportProcessing); 
-    setIsLoading(false);
+    setInternalIsLoading(false);
 
     if (successCount > 0) {
       toast({ title: "Import Processed", description: `${successCount} item(s) processed successfully (added or updated).` });
@@ -553,14 +554,14 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         {!isMappingStep && !isPreviewStep && (
             <div className="grid gap-4 py-4">
             <Label htmlFor="inventory-file-upload">Upload CSV File</Label>
-            <Input id="inventory-file-upload" type="file" accept=".csv" onChange={handleFileChange} disabled={isLoading} />
+            <Input id="inventory-file-upload" type="file" accept=".csv" onChange={handleFileChange} disabled={internalIsLoading} />
             {fileName && <p className="text-sm text-muted-foreground">Selected file: {fileName}</p>}
             </div>
         )}
         
-        {isLoading && <div className="flex justify-center items-center py-10 flex-grow min-h-0"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing, please wait...</p></div>}
+        {internalIsLoading && <div className="flex justify-center items-center py-10 flex-grow min-h-0"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing, please wait...</p></div>}
 
-        {isMappingStep && !isLoading && fileHeaders.length > 0 && (
+        {isMappingStep && !internalIsLoading && fileHeaders.length > 0 && (
           <div className="flex-grow flex flex-col min-h-0 space-y-4 py-4">
             <h3 className="text-lg font-semibold">Map Your File Columns</h3>
             <p className="text-sm text-muted-foreground">
@@ -588,12 +589,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                 </div>
             </ScrollArea>
             <div className="pt-4 flex justify-end flex-shrink-0">
-                <Button onClick={handleConfirmMapping} disabled={!allRequiredFieldsMapped || isLoading}>Confirm Mappings &amp; Preview</Button>
+                <Button onClick={handleConfirmMapping} disabled={!allRequiredFieldsMapped || internalIsLoading}>Confirm Mappings &amp; Preview</Button>
             </div>
           </div>
         )}
 
-        {isPreviewStep && !isLoading && previewData.length > 0 && (
+        {isPreviewStep && !internalIsLoading && previewData.length > 0 && (
           <div className="flex-grow flex flex-col min-h-0 space-y-2 py-4">
             <h3 className="text-lg font-semibold">Reconciliation Preview</h3>
             <p className="text-sm text-muted-foreground">Review data. Rows with errors (red) or potential duplicates (yellow) need attention. Resolve duplicates before importing.</p>
@@ -677,13 +678,13 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                  </ScrollArea>
             )}
             <div className="pt-4 flex justify-end flex-shrink-0"> 
-                <Button onClick={handleImportConfirm} disabled={isLoading || previewData.length === 0 || !allDuplicatesResolved || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._duplicateResolutionAction === 'skip_import' || (item._isPotentialDuplicate && !item._duplicateResolutionAction))}>
-                    {isLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => ((!item._importErrors || item._importErrors.length === 0) || (item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import' && (item._duplicateResolutionAction !== 'map_to_existing' || item._selectedExistingItemId) ) ) && !((item._importErrors && item._importErrors.length > 0) && !(item._isPotentialDuplicate && (item._duplicateResolutionAction === 'import_as_new' || item._duplicateResolutionAction === 'map_to_existing')))).length} valid)`}
+                <Button onClick={handleImportConfirm} disabled={internalIsLoading || previewData.length === 0 || !allDuplicatesResolved || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._duplicateResolutionAction === 'skip_import' || (item._isPotentialDuplicate && !item._duplicateResolutionAction))}>
+                    {internalIsLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => ((!item._importErrors || item._importErrors.length === 0) || (item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import' && (item._duplicateResolutionAction !== 'map_to_existing' || item._selectedExistingItemId) ) ) && !((item._importErrors && item._importErrors.length > 0) && !(item._isPotentialDuplicate && (item._duplicateResolutionAction === 'import_as_new' || item._duplicateResolutionAction === 'map_to_existing')))).length} valid)`}
                 </Button>
             </div>
           </div>
         )}
-         {isPreviewStep && !isLoading && previewData.length === 0 && (
+         {isPreviewStep && !internalIsLoading && previewData.length === 0 && (
             <div className="py-10 text-center text-muted-foreground flex-grow min-h-0">
                 <p>No data rows were found/parsed. Check file or mappings.</p>
             </div>
@@ -696,4 +697,3 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     </Dialog>
   );
 }
-

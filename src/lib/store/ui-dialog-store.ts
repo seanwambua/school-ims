@@ -40,9 +40,9 @@ interface UIDialogState {
   editingRequisitionId: string | null;
   openEditRequisitionDialog: (requisitionId: string) => void;
   closeEditRequisitionDialog: () => void;
-  isRequisitionImportDialogOpen: boolean; // New
-  openRequisitionImportDialog: () => void; // New
-  closeRequisitionImportDialog: () => void; // New
+  isRequisitionImportDialogOpen: boolean; 
+  openRequisitionImportDialog: () => void; 
+  closeRequisitionImportDialog: () => void; 
 
 
   // Purchase Order Dialogs
@@ -70,6 +70,8 @@ interface UIDialogState {
   isInventoryImportDialogOpen: boolean;
   openInventoryImportDialog: () => void;
   closeInventoryImportDialog: () => void;
+  isInventoryImportProcessing: boolean; // New state for inventory import
+  setIsInventoryImportProcessing: (isLoading: boolean) => void; // New action
 
   // Fulfillment Import Dialog
   isFulfillmentImportDialogOpen: boolean;
@@ -152,10 +154,11 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   isInventoryImportDialogOpen: false,
   openInventoryImportDialog: () => set({ isInventoryImportDialogOpen: true }),
   closeInventoryImportDialog: () => set({ isInventoryImportDialogOpen: false }),
+  isInventoryImportProcessing: false, // Initial state
+  setIsInventoryImportProcessing: (isLoading) => set({ isInventoryImportProcessing: isLoading }), // Action
 
   // Fulfillment Import Dialog
   isFulfillmentImportDialogOpen: false,
   openFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: true }),
   closeFulfillmentImportDialog: () => set({ isFulfillmentImportDialogOpen: false }),
 }));
-

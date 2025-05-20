@@ -57,7 +57,7 @@ import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation, Category, Unit, Supplier, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types"; // Adjusted types
+import type { Item, StorageLocation, Category, Unit, Supplier, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types"; 
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
@@ -65,19 +65,16 @@ import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dial
 import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
 import { getEncryptionStatus, ENCRYPTION_PREFIX } from '@/lib/localStorageEncryptionService';
 import { motion as fm } from "framer-motion";
-// Removed Image import as it's no longer used for background
 
 
 const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
     name: "", description: "", quantity: 0,
     reorderPoint: 0,
-    // Relational IDs
     categoryId: "",
     unitId: "",
-    locationId: "", // This will be the ID
+    locationId: "", 
     supplierId: "",
-    // location: "" // Keep this for form handling if location is selected by name // This field is no longer in ItemFormValues
 };
 
 const pageVariants = {
@@ -95,24 +92,22 @@ const pageVariants = {
 export default function InventoryPage() {
   const { toast } = useToast();
   const {
-    items: storeItems, locations: storeLocationsFromInventoryStore, // Renamed to avoid conflict
+    items: storeItems, locations: storeLocationsFromInventoryStore, 
     addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems,
     deleteItem: deleteItemFromStore, deleteMultipleItems,
-    addLocation: addLocationToInventoryStore, deleteLocation: deleteLocationFromInventoryStore, // Renamed
-    updateLocation: updateLocationInInventoryStore, // Renamed
+    addLocation: addLocationToInventoryStore, deleteLocation: deleteLocationFromInventoryStore, 
+    updateLocation: updateLocationInInventoryStore, 
     getLocationById, getItemById, deleteMultipleLocations,
-    fetchItems, fetchLocations, isLoading: isLoadingInventory, error: inventoryError
+    fetchItems, fetchLocations, isLoading: isLoadingInventoryStore, error: inventoryError // Renamed isLoading
   } = useInventoryStore();
 
-  // Fetch categories, units, suppliers from settings store for dropdowns
   const {
     categories, units, suppliers,
     fetchCategories, fetchUnits, fetchSuppliers,
-    addCategory, addUnit, addSupplier,
-    // getCategoryById, getUnitById, getSupplierById // Not directly used here but good for store
   } = useSettingsStore();
 
   const uiStore = useUIDialogStore();
+  const isInventoryImportProcessing = useUIDialogStore(state => state.isInventoryImportProcessing); // Get specific loading state
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isClient, setIsClient] = React.useState(false);
@@ -130,10 +125,10 @@ export default function InventoryPage() {
   React.useEffect(() => {
     setIsClient(true);
     fetchItems();
-    fetchLocations(); // Fetch locations for the inventory store
-    fetchCategories(); // Fetch categories for settings store
-    fetchUnits(); // Fetch units for settings store
-    fetchSuppliers(); // Fetch suppliers for settings store
+    fetchLocations(); 
+    fetchCategories(); 
+    fetchUnits(); 
+    fetchSuppliers(); 
   }, [fetchItems, fetchLocations, fetchCategories, fetchUnits, fetchSuppliers]);
 
   const addItemForm = useForm<ItemFormValues>({
@@ -178,12 +173,10 @@ export default function InventoryPage() {
           description: getDisplayValue(currentItem.description),
           quantity: currentItem.quantity,
           reorderPoint: currentItem.reorderPoint || 0,
-          // Use IDs for relational fields
           categoryId: currentItem.categoryId || "",
           unitId: currentItem.unitId || "",
           locationId: currentItem.locationId || "",
           supplierId: currentItem.supplierId || "",
-          // location: currentItem.location?.name || "", // This field is no longer in ItemFormValues
         });
       }
     } else if (!uiStore.isEditItemDialogOpen) {
@@ -286,7 +279,7 @@ export default function InventoryPage() {
   };
 
   const handleAddLocationSubmit = async (values: LocationFormValues) => {
-    const newLocation = await addLocationToInventoryStore(values); // Use renamed store action
+    const newLocation = await addLocationToInventoryStore(values); 
     if (newLocation) {
       toast({ title: "Location Added", description: `"${getDisplayValue(newLocation.name)}" has been added.` });
       uiStore.closeAddLocationDialog();
@@ -314,7 +307,7 @@ export default function InventoryPage() {
           setLocationToDeleteId(null);
           return;
       }
-      const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id); // Use renamed
+      const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id); 
       if (success) {
         toast({ title: "Location Deleted", description: `"${getDisplayValue(locationAboutToBeDeleted.name)}" has been removed.` });
       } else {
@@ -338,7 +331,7 @@ export default function InventoryPage() {
     if (!locationToEdit || !uiStore.editingLocationId) {
         return;
     }
-    const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values); // Use renamed
+    const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values); 
     if(success) {
         const updatedLoc = getLocationById(uiStore.editingLocationId);
         toast({ title: "Location Updated", description: `"${getDisplayValue(updatedLoc?.name)}" has been updated.` });
@@ -459,7 +452,7 @@ export default function InventoryPage() {
       Location: item.location ? getDisplayValue(item.location.name) : '',
       Supplier: item.supplier ? getDisplayValue(item.supplier.name) : '',
       Description: getDisplayValue(item.description) || '',
-      'Last Updated': safeFormatDate(item.updatedAt), // Changed from lastUpdated
+      'Last Updated': safeFormatDate(item.updatedAt), 
     }));
 
     const now = new Date();
@@ -479,8 +472,8 @@ export default function InventoryPage() {
     try {
       const dataToExport = storeItems.map(item => ({
         ...item,
-        createdAt: item.createdAt.toISOString(), // Serialize dates
-        updatedAt: item.updatedAt.toISOString(), // Serialize dates
+        createdAt: item.createdAt.toISOString(), 
+        updatedAt: item.updatedAt.toISOString(), 
       }));
       const jsonString = JSON.stringify(dataToExport, null, 2);
 
@@ -512,7 +505,10 @@ export default function InventoryPage() {
     }
   }
 
-  if (isLoadingInventory && !isClient) {
+  // Combine loading states
+  const pageIsLoading = isLoadingInventoryStore || isInventoryImportProcessing;
+
+  if (isLoadingInventoryStore && !isClient) { // Only show full page skeleton on initial server render if store is loading
     return (
       <div className="flex flex-col gap-6 md:gap-8 w-full">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -550,7 +546,7 @@ export default function InventoryPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-             <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto">
+             <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto" disabled={pageIsLoading}>
               <PlusCircle className="mr-2 h-4 w-4" /> Add Item
           </Button>
         </div>
@@ -558,7 +554,6 @@ export default function InventoryPage() {
 
       <Card>
         <CardHeader className="relative">
-            {/* Removed background image */}
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>Overview of all items currently in your inventory.</CardDescription>
         </CardHeader>
@@ -571,36 +566,36 @@ export default function InventoryPage() {
                   value={searchTerm}
                   onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                   className="pl-10 w-full"
-                  disabled={isLoadingInventory && isClient}
+                  disabled={pageIsLoading && isClient}
                 />
               </div>
               <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
                   {selectedItemIds.length > 0 && isClient && (
                     <>
-                      <Button variant="outline" onClick={uiStore.openBatchEditItemDialog} className="w-full xs:w-auto">
+                      <Button variant="outline" onClick={uiStore.openBatchEditItemDialog} className="w-full xs:w-auto" disabled={pageIsLoading}>
                         <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
                       </Button>
-                      <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full xs:w-auto">
+                      <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full xs:w-auto" disabled={pageIsLoading}>
                         <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
                       </Button>
                     </>
                   )}
-                  <Button onClick={uiStore.openInventoryImportDialog} variant="outline" className="w-full xs:w-auto">
+                  <Button onClick={uiStore.openInventoryImportDialog} variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
                     <Upload className="mr-2 h-4 w-4" /> Import Items
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="w-full xs:w-auto">
+                      <Button variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
                         <FileDown className="mr-2 h-4 w-4" /> Export Options
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={handleExportDecryptedInventoryCSV}>
+                      <DropdownMenuItem onSelect={handleExportDecryptedInventoryCSV} disabled={pageIsLoading}>
                         <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={handleExportEncryptedInventoryJSON}>
+                      <DropdownMenuItem onSelect={handleExportEncryptedInventoryJSON} disabled={pageIsLoading}>
                          <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -610,13 +605,13 @@ export default function InventoryPage() {
             {inventoryError && <p className="text-destructive text-center mb-4">Error: {inventoryError}</p>}
             <InventoryItemsTable
               items={currentDisplayItems}
-              isLoading={isLoadingInventory && isClient}
+              isLoading={isLoadingInventoryStore && isClient} // Use specific store loading for table
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
               startIndex={startIndex}
               onEditItem={handleOpenEditItemDialogInternal}
             />
-            {isClient && totalItemPages > 1 && !isLoadingInventory && (
+            {isClient && totalItemPages > 1 && !isLoadingInventoryStore && ( // Use specific store loading
                 <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                     <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
                         Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
@@ -626,7 +621,7 @@ export default function InventoryPage() {
                             variant="outline"
                             size="sm"
                             onClick={handlePreviousPage}
-                            disabled={currentPage === 1 || (isLoadingInventory && isClient)}
+                            disabled={currentPage === 1 || (isLoadingInventoryStore && isClient)}
                         >
                             <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
                         </Button>
@@ -634,7 +629,7 @@ export default function InventoryPage() {
                             variant="outline"
                             size="sm"
                             onClick={handleNextPage}
-                            disabled={currentPage === totalItemPages || (isLoadingInventory && isClient)}
+                            disabled={currentPage === totalItemPages || (isLoadingInventoryStore && isClient)}
                         >
                             <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
                         </Button>
@@ -661,11 +656,11 @@ export default function InventoryPage() {
                  </div>
                  <div className="flex gap-2 w-full sm:w-auto pt-2 sm:pt-0">
                     {selectedLocationIds.length > 0 && isClient && (
-                        <Button variant="destructive" size="sm" onClick={() => setIsBatchDeleteLocationDialogOpen(true)} className="w-full sm:w-auto">
+                        <Button variant="destructive" size="sm" onClick={() => setIsBatchDeleteLocationDialogOpen(true)} className="w-full sm:w-auto" disabled={pageIsLoading}>
                             <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
                         </Button>
                     )}
-                    <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal}>
+                    <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal} disabled={pageIsLoading}>
                         <PlusCircle className="mr-2 h-4 w-4" /> Add Location
                     </Button>
                  </div>
@@ -679,7 +674,7 @@ export default function InventoryPage() {
                                     checked={selectAllLocationsCheckedState}
                                     onCheckedChange={handleSelectAllLocations}
                                     aria-label="Select all locations"
-                                    disabled={!isClient || locationsForDisplay.length === 0 || (isLoadingInventory && isClient)}
+                                    disabled={!isClient || locationsForDisplay.length === 0 || (isLoadingInventoryStore && isClient)}
                                 />
                             </TableHead>
                             <TableHead className="w-[50px]">No.</TableHead>
@@ -689,7 +684,7 @@ export default function InventoryPage() {
                          </TableRow>
                      </TableHeader>
                      <TableBody>
-                         {isLoadingInventory && isClient ? (
+                         {isLoadingInventoryStore && isClient ? (
                             Array(3).fill(null).map((_,index) => (
                               <TableRow key={`skel-loc-${index}`}>
                                 <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
@@ -716,20 +711,21 @@ export default function InventoryPage() {
                                     <TableCell className="text-right">
                                          <DropdownMenu>
                                              <DropdownMenuTrigger asChild>
-                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                <Button aria-haspopup="true" size="icon" variant="ghost" disabled={pageIsLoading}>
                                                  <MoreHorizontal className="h-4 w-4" />
                                                  <span className="sr-only">Toggle location menu for {getDisplayValue(location.name)}</span>
                                                 </Button>
                                              </DropdownMenuTrigger>
                                              <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                 <DropdownMenuItem onClick={() => handleOpenEditLocationDialogInternal(location.id)}>
+                                                 <DropdownMenuItem onClick={() => handleOpenEditLocationDialogInternal(location.id)} disabled={pageIsLoading}>
                                                     <FileEdit className="mr-2 h-4 w-4" />
                                                     Edit
                                                  </DropdownMenuItem>
                                                 <DropdownMenuItem
                                                   onSelect={() => handleDeleteLocationConfirmation(location.id)}
                                                   className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                                                  disabled={pageIsLoading}
                                                 >
                                                     <Trash2 className="mr-2 h-4 w-4" />
                                                     Delete
@@ -765,15 +761,12 @@ export default function InventoryPage() {
                 units={units}
                 locations={locationsForDisplay}
                 suppliers={suppliers}
-                // addCategory={addCategory} // Removed direct add functions, handled via select dialog
-                // addUnit={addUnit}
-                // addSupplier={addSupplier}
                 isEditing={false}
               />
               <DialogFooter className="pt-6">
                 <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                <Button type="submit" disabled={addItemForm.formState.isSubmitting || (isLoadingInventory && isClient)}>
-                  {addItemForm.formState.isSubmitting || (isLoadingInventory && isClient) ? "Adding..." : "Add Item"}
+                <Button type="submit" disabled={addItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient)}>
+                  {addItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient) ? "Adding..." : "Add Item"}
                 </Button>
               </DialogFooter>
             </form>
@@ -796,17 +789,14 @@ export default function InventoryPage() {
                               units={units}
                               locations={locationsForDisplay}
                               suppliers={suppliers}
-                              // addCategory={addCategory} // Removed
-                              // addUnit={addUnit}         // Removed
-                              // addSupplier={addSupplier} // Removed
                               isEditing={true}
                           />
                           <DialogFooter className="pt-6">
                               <DialogClose asChild>
                                   <Button type="button" variant="outline">Cancel</Button>
                               </DialogClose>
-                              <Button type="submit" disabled={editItemForm.formState.isSubmitting || (isLoadingInventory && isClient)}>
-                                  {editItemForm.formState.isSubmitting || (isLoadingInventory && isClient) ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                              <Button type="submit" disabled={editItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient)}>
+                                  {editItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient) ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
                               </Button>
                           </DialogFooter>
                       </form>
@@ -869,8 +859,8 @@ export default function InventoryPage() {
                     <DialogClose asChild>
                       <Button type="button" variant="outline">Cancel</Button>
                     </DialogClose>
-                    <Button type="submit" disabled={addLocationForm.formState.isSubmitting || isLoadingInventory}>
-                      {addLocationForm.formState.isSubmitting || isLoadingInventory ? "Adding..." : "Add Location"}
+                    <Button type="submit" disabled={addLocationForm.formState.isSubmitting || isLoadingInventoryStore}>
+                      {addLocationForm.formState.isSubmitting || isLoadingInventoryStore ? "Adding..." : "Add Location"}
                     </Button>
                   </DialogFooter>
                 </form>
@@ -919,8 +909,8 @@ export default function InventoryPage() {
                       <DialogClose asChild>
                           <Button type="button" variant="outline">Cancel</Button>
                       </DialogClose>
-                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting || isLoadingInventory}>
-                          {editLocationForm.formState.isSubmitting || isLoadingInventory ? "Saving..." : "Save Changes"}
+                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting || isLoadingInventoryStore}>
+                          {editLocationForm.formState.isSubmitting || isLoadingInventoryStore ? "Saving..." : "Save Changes"}
                       </Button>
                       </DialogFooter>
                   </form>
@@ -942,8 +932,8 @@ export default function InventoryPage() {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                   <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
-                      {isLoadingInventory ? "Deleting..." : "Delete"}
+                  <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventoryStore}>
+                      {isLoadingInventoryStore ? "Deleting..." : "Delete"}
                   </AlertDialogAction>
                   </AlertDialogFooter>
               </AlertDialogContent>
@@ -960,8 +950,8 @@ export default function InventoryPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
-                  {isLoadingInventory ? "Deleting..." : "Delete Items"}
+              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventoryStore}>
+                  {isLoadingInventoryStore ? "Deleting..." : "Delete Items"}
               </AlertDialogAction>
               </AlertDialogFooter>
           </AlertDialogContent>
@@ -978,8 +968,8 @@ export default function InventoryPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventory}>
-                  {isLoadingInventory ? "Deleting..." : "Delete Locations"}
+              <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventoryStore}>
+                  {isLoadingInventoryStore ? "Deleting..." : "Delete Locations"}
               </AlertDialogAction>
               </AlertDialogFooter>
           </AlertDialogContent>

@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { Skeleton } from './ui/skeleton';
 import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
 import { Progress } from "@/components/ui/progress";
-import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore, useAuditLogStore } from '@/lib/store';
+import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore, useAuditLogStore, useUIDialogStore } from '@/lib/store';
 import { useUser, SignOutButton } from '@clerk/nextjs';
 
 export function UserNav() {
@@ -36,15 +36,28 @@ export function UserNav() {
 
   const fetchInventoryItems = useInventoryStore(state => state.fetchItems);
   const fetchInventoryLocations = useInventoryStore(state => state.fetchLocations);
+  const isInventoryStoreLoading = useInventoryStore(state => state.isLoading);
+
   const fetchSettingsCategories = useSettingsStore(state => state.fetchCategories);
   const fetchSettingsUnits = useSettingsStore(state => state.fetchUnits);
   const fetchSettingsSuppliers = useSettingsStore(state => state.fetchSuppliers);
   const fetchSettingsStaff = useSettingsStore(state => state.fetchStaffMembers);
   const fetchSettingsGrades = useSettingsStore(state => state.fetchGrades);
+  const isSettingsStoreLoading = useSettingsStore(state => state.isLoading);
+
   const fetchRequisitions = useRequisitionStore(state => state.fetchRequisitions);
+  const isRequisitionStoreLoading = useRequisitionStore(state => state.isLoading);
+
   const fetchFulfillments = useFulfillmentStore(state => state.fetchFulfillments);
+  const isFulfillmentStoreLoading = useFulfillmentStore(state => state.isLoading);
+
   const fetchPurchaseOrders = usePurchaseOrderStore(state => state.fetchPurchaseOrders);
+  const isPurchaseOrderStoreLoading = usePurchaseOrderStore(state => state.isLoading);
+  
   const fetchAuditLogs = useAuditLogStore(state => state.fetchLogs);
+  const isAuditLogStoreLoading = useAuditLogStore(state => state.isLoading);
+
+  const isInventoryImportProcessing = useUIDialogStore(state => state.isInventoryImportProcessing);
 
 
   React.useEffect(() => {
@@ -94,11 +107,14 @@ export function UserNav() {
   };
 
   const handleRefreshAllData = async () => {
-    if (isProcessingEncryption || isRefreshingData) return;
+    if (isProcessingEncryption || isRefreshingData || isInventoryImportProcessing) return;
     setIsRefreshingData(true);
     toast({ title: "Refreshing Data", description: "Fetching latest data from the server..." });
 
     try {
+      // Store current inventory items before fetch for rudimentary conflict check
+      // const localInventoryBeforeFetch = useInventoryStore.getState().items;
+
       await Promise.all([
         fetchInventoryItems(),
         fetchInventoryLocations(),
@@ -112,6 +128,25 @@ export function UserNav() {
         fetchPurchaseOrders(),
         fetchAuditLogs(),
       ]);
+
+      // Rudimentary conflict check example (can be expanded)
+      // const cloudInventory = useInventoryStore.getState().items;
+      // if (localInventoryBeforeFetch.length > 0 && cloudInventory.length > 0) {
+      //   const firstLocalItem = localInventoryBeforeFetch[0];
+      //   const firstCloudItem = cloudInventory.find(item => item.id === firstLocalItem.id);
+      //   if (firstCloudItem && firstLocalItem.quantity !== firstCloudItem.quantity) {
+      //     const userConfirmed = window.confirm(
+      //       `Data for item '${getDisplayValue(firstCloudItem.name)}' differs. Cloud has quantity: ${firstCloudItem.quantity}, Local had: ${firstLocalItem.quantity}. Overwrite local with cloud version?`
+      //     );
+      //     if (userConfirmed) {
+      //       console.log("User chose to use cloud data. Store is already updated by fetch.");
+      //     } else {
+      //       console.log("User chose to keep local data (Note: Store currently reflects cloud data due to fetch implementation). Further logic needed to truly revert or push local.");
+      //       // TODO: Implement actual revert or push local to server logic if needed
+      //     }
+      //   }
+      // }
+
       toast({ title: "Data Refreshed", description: "All data has been updated from the server." });
     } catch (error: any) {
       console.error("Failed to refresh data:", error);
@@ -152,6 +187,14 @@ export function UserNav() {
       </Button>
     );
   }
+  
+  const anyStoreLoading = 
+    isInventoryStoreLoading || 
+    isSettingsStoreLoading ||
+    isRequisitionStoreLoading ||
+    isFulfillmentStoreLoading ||
+    isPurchaseOrderStoreLoading ||
+    isAuditLogStoreLoading;
 
   return (
     <>
@@ -189,7 +232,7 @@ export function UserNav() {
           <DropdownMenuSeparator />
           <DropdownMenuItem 
             onSelect={(e) => { e.preventDefault(); handleRefreshAllData(); }} 
-            disabled={isRefreshingData || isProcessingEncryption || !isClient}
+            disabled={isRefreshingData || isProcessingEncryption || !isClient || isInventoryImportProcessing || anyStoreLoading}
           >
             <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshingData ? 'animate-spin' : ''}`} />
             <span>{isRefreshingData ? "Refreshing..." : "Refresh Data"}</span>
@@ -210,8 +253,12 @@ export function UserNav() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <SignOutButton>
-                <Button variant="ghost" className="w-full justify-start px-2 py-1.5">
+            <SignOutButton redirectUrl="/sign-in">
+                {/* Clerk's SignOutButton internally handles the click and navigation.
+                    If we need to reset stores *before* Clerk navigates, we'd need a more custom approach.
+                    For now, we rely on the page reload after sign-out to clear client-side Zustand state.
+                */}
+                <Button variant="ghost" className="w-full justify-start px-2 py-1.5 h-auto text-sm">
                     <LogOut className="mr-2 h-4 w-4" />
                     <span>Log out</span>
                 </Button>
