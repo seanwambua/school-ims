@@ -3,7 +3,7 @@ import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 import * as Papa from 'papaparse';
 import { format, isValid, parseISO } from "date-fns";
-import { ZUSTAND_STORE_KEYS } from './localStorageEncryptionService'; // Import store keys
+import { ZUSTAND_STORE_KEYS } from './localStorageEncryptionService'; 
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -15,7 +15,7 @@ export function generateId(prefix: string): string {
   return `${prefix}-${Date.now()}-${idCounter}-${Math.random().toString(36).substring(2, 9)}`;
 }
 
-export function exportDataToCSV(data: Record<string, any>[], filename: string): void {
+export function exportDataToCSV(data: Record<string, string | number | boolean | null | undefined>[], filename: string): void {
   if (!Array.isArray(data)) {
     console.error("Data provided to exportDataToCSV is not an array. Data:", data);
     return;
@@ -65,16 +65,11 @@ export function downloadTextFile(content: string, filename: string, contentType:
   }
 }
 
-// Mock encryption/decryption are now no-ops as encryption is removed.
 export function mockEncrypt(text: string): string {
-  // console.warn("mockEncrypt called, but encryption is disabled. Returning plain text.");
   return text;
 }
 
 export function mockDecrypt(cipherText: string): string | null {
-  // console.warn("mockDecrypt called, but encryption is disabled. Returning plain text.");
-  // We return the text as is, assuming it's not actually encrypted.
-  // If it had the prefix, it would have been stripped by the caller.
   return cipherText;
 }
 
@@ -93,8 +88,6 @@ export const safeFormatDate = (dateInput: Date | string | undefined | null, date
   return isValid(dateObj) ? format(dateObj, dateFormat) : '';
 };
 
-// getDisplayValue and prepareValueForStorage are simplified as encryption is removed.
-// getDisplayValue will still attempt to decrypt if it finds an old 'enc::' prefix for backward compatibility.
 export const ENCRYPTION_PREFIX = 'enc::';
 
 export function getDisplayValue(value: string | undefined | null): string {
@@ -104,10 +97,10 @@ export function getDisplayValue(value: string | undefined | null): string {
     const stringValue = String(value);
     if (stringValue.startsWith(ENCRYPTION_PREFIX)) {
         const encryptedPart = stringValue.substring(ENCRYPTION_PREFIX.length);
-        const decrypted = mockDecrypt(encryptedPart); // mockDecrypt now returns plain text
+        const decrypted = mockDecrypt(encryptedPart); 
         if (decrypted === null) {
             console.warn(`Simulated decryption failed for value: ${stringValue}. Displaying as is.`);
-            return stringValue; // Or a placeholder like "[Decryption Error]"
+            return stringValue; 
         }
         return decrypted;
     }
@@ -117,13 +110,12 @@ export function getDisplayValue(value: string | undefined | null): string {
 export function prepareValueForStorage(plainValue: string | undefined | null): string | undefined {
     if (plainValue === undefined || plainValue === null) return undefined;
     const valueStr = String(plainValue).trim();
-    // Encryption is disabled, so just return the trimmed string.
     return valueStr === '' ? undefined : valueStr;
 }
 
 export function prepareOptionalValueForStorage(plainValue: string | undefined | null): string | undefined | null {
     if (plainValue === undefined || plainValue === null || String(plainValue).trim() === '') {
-        return null; // Prisma often expects null for optional empty strings that are not just empty string
+        return null; 
     }
     return String(plainValue).trim();
 }
@@ -149,7 +141,5 @@ export function backupAllStoreData(): void {
     console.log("LocalStorage data backup initiated. Filename:", filename);
   } catch (error) {
     console.error("Error during localStorage backup:", error);
-    // Optionally inform the user with a toast
-    // toast({ title: "Backup Error", description: "Could not backup local data.", variant: "destructive"});
   }
 }

@@ -70,8 +70,8 @@ interface UIDialogState {
   isInventoryImportDialogOpen: boolean;
   openInventoryImportDialog: () => void;
   closeInventoryImportDialog: () => void;
-  isInventoryImportProcessing: boolean; // New state for inventory import
-  setIsInventoryImportProcessing: (isLoading: boolean) => void; // New action
+  isInventoryImportProcessing: boolean; 
+  setIsInventoryImportProcessing: (isLoading: boolean) => void; 
 
   // Fulfillment Import Dialog
   isFulfillmentImportDialogOpen: boolean;
@@ -141,11 +141,11 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   // Fulfillment Dialog
   isAddFulfillmentDialogOpen: false,
   fulfillingRequisitionId: null,
-  openAddFulfillmentDialog: (requisitionId) => set( state => ({ 
+  openAddFulfillmentDialog: (requisitionId) => set(() => ({ // Removed unused 'state'
     isAddFulfillmentDialogOpen: true, 
     fulfillingRequisitionId: requisitionId || null 
   })),
-  closeAddFulfillmentDialog: () => set( state => ({ 
+  closeAddFulfillmentDialog: () => set(() => ({ // Removed unused 'state'
     isAddFulfillmentDialogOpen: false, 
     fulfillingRequisitionId: null 
   })),
@@ -154,8 +154,8 @@ export const useUIDialogStore = create<UIDialogState>((set) => ({
   isInventoryImportDialogOpen: false,
   openInventoryImportDialog: () => set({ isInventoryImportDialogOpen: true }),
   closeInventoryImportDialog: () => set({ isInventoryImportDialogOpen: false }),
-  isInventoryImportProcessing: false, // Initial state
-  setIsInventoryImportProcessing: (isLoading) => set({ isInventoryImportProcessing: isLoading }), // Action
+  isInventoryImportProcessing: false, 
+  setIsInventoryImportProcessing: (isLoading) => set({ isInventoryImportProcessing: isLoading }), 
 
   // Fulfillment Import Dialog
   isFulfillmentImportDialogOpen: false,

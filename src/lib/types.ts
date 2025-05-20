@@ -16,7 +16,8 @@ import type {
     AuditLogEntry as PrismaAuditLogEntry,
     RequisitionStatus as PrismaRequisitionStatus,
     FulfillmentType as PrismaFulfillmentType,
-    PurchaseOrderStatus as PrismaPurchaseOrderStatus
+    PurchaseOrderStatus as PrismaPurchaseOrderStatus,
+    Prisma // Import Prisma namespace for JsonValue
 } from '@prisma/client';
 
 
@@ -29,13 +30,13 @@ export type { PrismaPurchaseOrderStatus as PurchaseOrderStatus };
 // Extend Prisma types if needed, or use them directly if they are sufficient.
 // For example, if you need to add client-side-only fields or transform fields.
 
-export interface Category extends PrismaCategory {}
-export interface Unit extends PrismaUnit {}
-export interface Supplier extends PrismaSupplier {}
-export interface StorageLocation extends PrismaStorageLocation {}
+export type Category = PrismaCategory;
+export type Unit = PrismaUnit;
+export type Supplier = PrismaSupplier;
+export type StorageLocation = PrismaStorageLocation;
 
 export interface Item extends Omit<PrismaItem, 'location' | 'category' | 'unit' | 'supplier'> {
-  location?: StorageLocation | null; // Make relation optional to match schema
+  location?: StorageLocation | null; 
   category?: Category | null;
   unit?: Unit | null;
   supplier?: Supplier | null;
@@ -43,11 +44,11 @@ export interface Item extends Omit<PrismaItem, 'location' | 'category' | 'unit' 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'categoryId' | 'unitId' | 'locationId' | 'supplierId' | 'reorderPoint'>> {}
 
 
-export interface StaffMember extends PrismaStaffMember {}
-export interface Grade extends PrismaGrade {}
+export type StaffMember = PrismaStaffMember;
+export type Grade = PrismaGrade;
 
 export interface RequisitionItem extends Omit<PrismaRequisitionItem, 'inventoryItem' | 'requisition'> {
-  inventoryItem?: Item | null; // For potential client-side population
+  inventoryItem?: Item | null; 
 }
 
 export interface Requisition extends Omit<PrismaRequisition, 'items' | 'requestedByStaff' | 'requestedByGrade' | 'approvedBy' | 'fulfillments'> {
@@ -55,17 +56,16 @@ export interface Requisition extends Omit<PrismaRequisition, 'items' | 'requeste
   requestedByStaff?: StaffMember | null;
   requestedByGrade?: Grade | null;
   approvedBy?: StaffMember | null;
-  // fulfillments are usually handled separately or as IDs
 }
 
 export interface FulfillmentItem extends Omit<PrismaFulfillmentItem, 'inventoryItem' | 'fulfillment'> {
-  inventoryItem: Item; // Typically, you'd want the full item details here for display
+  inventoryItem: Item; 
 }
 export interface Fulfillment extends Omit<PrismaFulfillment, 'items' | 'issuedToStaff' | 'issuedToGrade' | 'issuedBy' | 'requisition'> {
   items: FulfillmentItem[];
   issuedToStaff?: StaffMember | null;
   issuedToGrade?: Grade | null;
-  issuedBy: StaffMember; // Assuming issuedBy is always a staff member and populated
+  issuedBy: StaffMember; 
   requisition?: Requisition | null;
 }
 
@@ -105,10 +105,9 @@ export type AuditLogActionType =
 
 export type AuditLogStatus = 'success' | 'failure' | 'pending' | 'info';
 
-// This can extend or map PrismaAuditLogEntry
 export interface AuditLogEntry extends Omit<PrismaAuditLogEntry, 'previousState' | 'newState'> {
-  previousState?: Record<string, any> | any[] | null; // Prisma's Json type can be mapped like this
-  newState?: Record<string, any> | any[] | null;
+  previousState?: Prisma.JsonValue | null; 
+  newState?: Prisma.JsonValue | null;
 }
 
 
@@ -121,6 +120,3 @@ export interface RequisitionSummaryItem {
   reorderPoint: number;
   fulfillableBySystemFCFS: number; 
 }
-
-
-    
