@@ -11,16 +11,34 @@ export async function GET(request: NextRequest) {
     const purchaseOrders = await prisma.purchaseOrder.findMany({
       orderBy: { dateGenerated: 'desc' },
       include: {
-        items: { include: { inventoryItem: true } },
+        items: { 
+          include: { 
+            inventoryItem: {
+              include: { unit: true, category: true } // Include unit and category for display
+            } 
+          } 
+        },
         supplier: true,
-        createdBy: true, // Assuming you want createdBy staff details
-        approvedBy: true, // Assuming you want approvedBy staff details
+        createdBy: true, 
+        approvedBy: true, 
       },
     });
     return NextResponse.json(purchaseOrders);
   } catch (error: any) {
     console.error('API Error fetching purchase orders:', error);
-    return NextResponse.json({ message: 'Failed to fetch purchase orders', error: error.message }, { status: 500 });
+    let errorMessage = 'Failed to fetch purchase orders';
+    let statusCode = 500;
+
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      errorMessage = `Database error fetching purchase orders. Code: ${error.code}`;
+      if (error.code === 'P2021' || error.code === 'P2022') {
+         errorMessage = `Database schema error: One or more tables required for purchase orders might be missing. Ensure migrations are run.`;
+      }
+    } else if (error instanceof Prisma.PrismaClientInitializationError) {
+      errorMessage = 'Database connection failed. Cannot fetch purchase orders.';
+      statusCode = 503;
+    }
+    return NextResponse.json({ message: errorMessage, detail: error.message }, { status: statusCode });
   }
 }
 
@@ -31,10 +49,15 @@ export async function POST(request: NextRequest) {
     if (!clerkId) {
       return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
     }
-    // Find StaffMember ID based on Clerk ID if you have a mapping
-    // For now, using clerkId directly or a placeholder if no StaffMember link
+    
     const staffUser = await prisma.staffMember.findFirst({ where: { userId: clerkId } });
-    const staffIdForAction = staffUser?.id || clerkId; // Fallback to clerkId if no staff mapping
+    if (!staffUser) {
+      // Fallback or error if no staff member is linked to the Clerk user
+      // For now, let's allow using Clerk ID directly, but ideally, this should be a staff member
+      console.warn(`No StaffMember found for Clerk ID ${clerkId}. Using Clerk ID for createdBy.`);
+      // return NextResponse.json({ message: 'Authenticated user is not linked to a staff member record.' }, { status: 403 });
+    }
+    const staffIdForAction = staffUser?.id || clerkId; 
 
     const body = await request.json();
     const validation = purchaseOrderFormSchema.safeParse(body);
@@ -45,18 +68,12 @@ export async function POST(request: NextRequest) {
 
     const { supplierId, notes, items } = validation.data;
 
-    const itemsToCreate = await Promise.all(items.map(async (item) => {
-      let inventoryItemData: Prisma.PurchaseOrderItemCreateinventoryItemInput | undefined = undefined;
-      if (item.itemId) {
-        inventoryItemData = { connect: { id: item.itemId } };
-      }
-      return {
-        itemName: item.itemName,
-        itemDescription: item.description,
-        itemUnit: item.unit,
-        quantity: item.quantity,
-        inventoryItem: inventoryItemData,
-      };
+    const itemsToCreate = items.map(item => ({
+      itemName: item.itemName,
+      itemDescription: item.description,
+      itemUnit: item.unit,
+      quantity: item.quantity,
+      inventoryItemId: item.itemId || undefined, // Connect if itemId is present
     }));
 
     const newPurchaseOrder = await prisma.purchaseOrder.create({
@@ -64,9 +81,9 @@ export async function POST(request: NextRequest) {
         poNumber: `PO-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`,
         supplierId: supplierId || null,
         notes,
-        status: 'Draft', // Default status
-        createdById: staffIdForAction, // Link to the staff member who created it
-        userId: clerkId, // Store Clerk User ID
+        status: 'Draft', 
+        createdById: staffIdForAction, 
+        userId: clerkId, 
         items: {
           create: itemsToCreate,
         },
@@ -81,14 +98,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(newPurchaseOrder, { status: 201 });
   } catch (error: any) {
     console.error('API Error creating purchase order:', error);
+    let errorMessage = 'Failed to create purchase order';
+    let statusCode = 500;
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {
-        return NextResponse.json({ message: 'Purchase order number conflict or other unique field violation.', error: error.message }, { status: 409 });
+        errorMessage = 'Purchase order number conflict or other unique field violation.';
+        statusCode = 409;
+      } else if (error.code === 'P2025') { 
+        errorMessage = 'Failed to create PO. A related record (e.g., Supplier, Item, Staff creator) was not found.';
+        statusCode = 400;
+      } else {
+         errorMessage = `Database error creating PO. Code: ${error.code}`;
       }
-      if (error.code === 'P2025') { // Related record not found
-        return NextResponse.json({ message: 'Failed to create PO. A related record (e.g., Supplier, Item) was not found.', error: error.message }, { status: 400 });
-      }
+    } else if (error instanceof Prisma.PrismaClientInitializationError) {
+        errorMessage = 'Database connection failed. Cannot create PO.';
+        statusCode = 503;
     }
-    return NextResponse.json({ message: 'Failed to create purchase order', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: errorMessage, detail: error.message }, { status: statusCode });
   }
 }
+
