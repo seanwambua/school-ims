@@ -25,8 +25,8 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup } from '@/components/ui/select';
 import { AlertCircle, CheckCircle, HelpCircle, AlertTriangle, Edit3 } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import type { Item, StorageLocation } from '@/lib/types';
+import { cn, getDisplayValue, prepareOptionalValueForStorage, prepareValueForStorage } from '@/lib/utils';
+import type { Item, StorageLocation, Category as CategoryType, Unit as UnitType, Supplier as SupplierType } from '@/lib/types';
 
 interface InventoryImportDialogProps {
   isOpen: boolean;
@@ -38,7 +38,7 @@ type ParsedItem = Partial<ItemFormValues> & {
   _importErrors?: string[];
   _rowIndex?: number;
   _isPotentialDuplicate?: boolean;
-  _existingDuplicateDetails?: { id: string, name: string, description?: string };
+  _existingDuplicateDetails?: { id: string; name: string; description?: string | null }; // Ensure description can be null
   _duplicateResolutionAction?: 'import_as_new' | 'map_to_existing' | 'skip_import' | null;
   _selectedExistingItemId?: string | null;
 };
@@ -48,15 +48,15 @@ const DEFAULT_HEADER_MAPPING_SUGGESTIONS: Record<string, keyof ItemFormValues> =
   'Name': 'name',
   'Item Name': 'name',
   'Product Name': 'name',
-  'Category': 'category',
-  'Type': 'category',
+  'Category': 'categoryId', // Expecting categoryId for mapping consistency
+  'Type': 'categoryId',
   'Quantity': 'quantity',
   'Qty': 'quantity',
   'Stock': 'quantity',
   'Current Stock': 'quantity',
   'Items In Stock': 'quantity',
-  'Unit': 'unit',
-  'Measurement': 'unit',
+  'Unit': 'unitId', // Expecting unitId
+  'Measurement': 'unitId',
   'Reorder Point': 'reorderPoint',
   'Min Stock': 'reorderPoint',
   'Restock Number': 'reorderPoint',
@@ -64,32 +64,50 @@ const DEFAULT_HEADER_MAPPING_SUGGESTIONS: Record<string, keyof ItemFormValues> =
   'Description': 'description',
   'Item Description': 'description',
   'Details': 'description',
-  'Location': 'location',
-  'Storage Location': 'location',
-  'Supplier': 'supplier',
-  'Vendor': 'supplier',
+  'Location': 'locationId', // Expecting locationId
+  'Storage Location': 'locationId',
+  'Supplier': 'supplierId', // Expecting supplierId
+  'Vendor': 'supplierId',
 };
 
 const MAPPABLE_APP_FIELDS: Array<{ key: keyof ItemFormValues; label: string; required: boolean; description?: string }> = [
     { key: 'name', label: 'Item Name', required: true, description: "The primary name of the inventory item." },
     { key: 'description', label: 'Item Description', required: false, description: "Optional: A brief description of the item." },
-    { key: 'category', label: 'Category', required: true, description: "The category the item belongs to (e.g., Stationery, Electronics)." },
+    { key: 'categoryId', label: 'Category', required: true, description: "The category the item belongs to (e.g., Stationery, Electronics). This should be the Category Name from your CSV." },
     { key: 'quantity', label: 'Quantity (Items In Stock)', required: true, description: "The current stock quantity (must be a whole number)." },
-    { key: 'unit', label: 'Unit', required: true, description: "The unit of measurement (e.g., pcs, box, kg)." },
+    { key: 'unitId', label: 'Unit', required: true, description: "The unit of measurement (e.g., pcs, box, kg). This should be the Unit Name from your CSV." },
     { key: 'reorderPoint', label: 'Reorder Point (Restock Number)', required: false, description: "Optional: Minimum stock level before reordering. Defaults to 0." },
-    { key: 'location', label: 'Location', required: false, description: "Optional: The storage location of the item." },
-    { key: 'supplier', label: 'Supplier', required: false, description: "Optional: The supplier of the item." },
+    { key: 'locationId', label: 'Location', required: false, description: "Optional: The storage location name. If new, it will be created." },
+    { key: 'supplierId', label: 'Supplier', required: false, description: "Optional: The supplier name. If new, it will be created." },
 ];
 
 
 export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialogProps) {
   const { toast } = useToast();
-  const { addItem: addItemToStore, items: storeExistingItems, updateItem, addLocation: addLocationToStore } = useInventoryStore();
+  const {
+    addItem: addItemToStore,
+    items: storeExistingItems,
+    updateItem,
+    addLocation: addLocationToStore,
+    locations: storeLocations, // Get locations from inventory store
+  } = useInventoryStore();
+
   const existingItems = React.useMemo(() => storeExistingItems || [], [storeExistingItems]);
-  const locations = useInventoryStore(state => state.locations);
+  const locations = React.useMemo(() => storeLocations || [], [storeLocations]);
 
+  const {
+    categories: storeCategories,
+    units: storeUnits,
+    suppliers: storeSuppliers,
+    addCategory: addCategoryToStore,
+    addUnit: addUnitToStore,
+    addSupplier: addSupplierToStore,
+  } = useSettingsStore();
+  
+  const categories = React.useMemo(() => storeCategories || [], [storeCategories]);
+  const units = React.useMemo(() => storeUnits || [], [storeUnits]);
+  const suppliers = React.useMemo(() => storeSuppliers || [], [storeSuppliers]);
 
-  const { categories, units, suppliers, addCategory, addUnit, addSupplier } = useSettingsStore();
 
   const [file, setFile] = React.useState<File | null>(null);
   const [fileName, setFileName] = React.useState<string | null>(null);
@@ -174,7 +192,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     reader.readAsText(selectedFile);
   };
 
-  const getItemIdentifier = (name?: string, description?: string) => {
+  const getItemIdentifier = (name?: string | null, description?: string | null) => {
     return `${(name || '').trim().toLowerCase()}|||${(description || '').trim().toLowerCase()}`;
   };
 
@@ -194,44 +212,44 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
     setMappingErrors([]);
 
-    const currentStoreItemIdentifiers = new Map(existingItems.map(item => [getItemIdentifier(item.name, item.description), item]));
+    const currentStoreItemIdentifiers = new Map(existingItems.map(item => [getItemIdentifier(getDisplayValue(item.name), getDisplayValue(item.description)), item]));
 
     const dataForPreview: ParsedItem[] = rawParsedRows.map((row, rowIndex) => {
       const mappedRow: ParsedItem = { _originalRow: row, _importErrors: [], _rowIndex: rowIndex, _duplicateResolutionAction: null, _selectedExistingItemId: null };
       MAPPABLE_APP_FIELDS.forEach(appField => {
         const fileHeader = userColumnMappings[appField.key];
-        if (fileHeader && row && typeof row === 'object' && Object.prototype.hasOwnProperty.call(row, fileHeader)) {
-          let value: any = row[fileHeader];
-          if (appField.key === 'quantity' || appField.key === 'reorderPoint') {
-            const numValue = Number(value);
-            if (value === null || value === undefined || String(value).trim() === "" && appField.key === 'reorderPoint') {
-                value = appField.key === 'reorderPoint' ? 0 : 0;
-            } else if (isNaN(numValue) || numValue < 0) {
-              mappedRow._importErrors?.push(`${appField.label} ('${value}') must be a non-negative number.`);
+        // Get value from row if header is mapped and exists in row, otherwise undefined
+        let value: any = (fileHeader && row && typeof row === 'object' && Object.prototype.hasOwnProperty.call(row, fileHeader)) ? row[fileHeader] : undefined;
+
+        if (appField.key === 'quantity' || appField.key === 'reorderPoint') {
+          const numValue = Number(value);
+          if (value === null || value === undefined || String(value).trim() === "" && appField.key === 'reorderPoint') {
               value = appField.key === 'reorderPoint' ? 0 : 0;
-            } else {
-              value = Math.floor(numValue);
-            }
-          } else if (value === null || value === undefined) {
-            value = "";
+          } else if (isNaN(numValue) || numValue < 0) {
+            mappedRow._importErrors?.push(`${appField.label} ('${value}') must be a non-negative number.`);
+            value = appField.key === 'reorderPoint' ? 0 : 0;
           } else {
-            value = String(value).trim();
+            value = Math.floor(numValue);
           }
-          (mappedRow as any)[appField.key] = value;
-        } else if (appField.required) {
-            mappedRow._importErrors?.push(`Missing value for required field: ${appField.label}.`);
-        } else if (appField.key === 'reorderPoint') {
-             (mappedRow as any)[appField.key] = 0; // Ensure reorderPoint has a default if not mapped and optional
+        } else if (value === null || value === undefined) {
+          value = "";
+        } else {
+          value = String(value).trim();
+        }
+        (mappedRow as any)[appField.key] = value;
+        
+        if (appField.required && String(value).trim() === "") { // Check after processing if required value is empty
+             mappedRow._importErrors?.push(`Value for required field "${appField.label}" is missing or empty.`);
         }
       });
 
-      if (mappedRow.name) {
-        const itemIdentifier = getItemIdentifier(mappedRow.name, mappedRow.description);
+      if (getDisplayValue(mappedRow.name)) {
+        const itemIdentifier = getItemIdentifier(getDisplayValue(mappedRow.name), getDisplayValue(mappedRow.description));
         const existingDup = currentStoreItemIdentifiers.get(itemIdentifier);
         if (existingDup) {
             mappedRow._isPotentialDuplicate = true;
-            mappedRow._existingDuplicateDetails = { id: existingDup.id, name: existingDup.name, description: existingDup.description };
-            mappedRow._importErrors?.push(`Potential duplicate of '${existingDup.name}'. Choose an action.`);
+            mappedRow._existingDuplicateDetails = { id: existingDup.id, name: getDisplayValue(existingDup.name), description: getDisplayValue(existingDup.description) };
+            mappedRow._importErrors?.push(`Potential duplicate of '${getDisplayValue(existingDup.name)}'. Choose an action.`);
         }
       }
       return mappedRow;
@@ -256,7 +274,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             if (action === 'map_to_existing' && !selectedId) {
                  updatedItem._importErrors?.push("Please select an existing item to map to.");
             } else if (!action && item._isPotentialDuplicate) {
-                 updatedItem._importErrors?.push(`Potential duplicate of '${item._existingDuplicateDetails?.name || 'item'}'. Choose an action.`);
+                 updatedItem._importErrors?.push(`Potential duplicate of '${getDisplayValue(item._existingDuplicateDetails?.name) || 'item'}'. Choose an action.`);
             }
             return updatedItem;
         }
@@ -264,7 +282,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }));
   };
 
-  const handleImportConfirm = () => {
+  const handleImportConfirm = async () => {
     if (previewData.length === 0) {
       toast({ title: "No Data to Import", description: "No data available in preview.", variant: "destructive" });
       return;
@@ -289,10 +307,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     const newlyAddedThisBatchIdentifiers: string[] = [];
     const finalDataForImportProcessing = [...previewData];
 
-    finalDataForImportProcessing.forEach((itemData, index) => {
+    for (let index = 0; index < finalDataForImportProcessing.length; index++) {
+      const itemData = finalDataForImportProcessing[index];
       let currentItemErrors: string[] = [...(itemData._importErrors || [])].filter(err => !err.startsWith("Potential duplicate") && !err.startsWith("Please resolve"));
 
       const itemToValidate: Partial<ItemFormValues> = { ...itemData };
+      // Clean up internal fields before validation
       delete itemToValidate._originalRow; delete itemToValidate._importErrors; delete itemToValidate._rowIndex;
       delete itemToValidate._isPotentialDuplicate; delete itemToValidate._existingDuplicateDetails;
       delete itemToValidate._duplicateResolutionAction; delete itemToValidate._selectedExistingItemId;
@@ -300,65 +320,133 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       if (itemData._isPotentialDuplicate) {
         if (itemData._duplicateResolutionAction === 'skip_import') {
           skippedCount++;
-          return;
+          continue;
         }
         if (itemData._duplicateResolutionAction === 'map_to_existing') {
           if (!itemData._selectedExistingItemId) {
             currentItemErrors.push("No existing item selected for mapping.");
             errorCount++;
             finalDataForImportProcessing[index]._importErrors = currentItemErrors;
-            return;
+            continue;
           }
           const existingItemToUpdate = existingItems.find(i => i.id === itemData._selectedExistingItemId);
           if (!existingItemToUpdate) {
             currentItemErrors.push(`Selected existing item (ID: ${itemData._selectedExistingItemId}) not found.`);
             errorCount++;
             finalDataForImportProcessing[index]._importErrors = currentItemErrors;
-            return;
+            continue;
           }
           const quantityToAdd = Number(itemData.quantity);
-          if (isNaN(quantityToAdd) || quantityToAdd <= 0) {
-            currentItemErrors.push("Quantity to add must be a positive number for mapping.");
+          if (isNaN(quantityToAdd) || quantityToAdd < 0) { // Allow 0 for stock update if needed
+            currentItemErrors.push("Quantity to add must be a non-negative number for mapping.");
           } else {
              try {
-                updateItem(existingItemToUpdate.id, { quantity: existingItemToUpdate.quantity + quantityToAdd });
+                await updateItem(existingItemToUpdate.id, { quantity: existingItemToUpdate.quantity + quantityToAdd });
                 successCount++;
-                // logAuditEvent('IMPORT_ITEM_MAPPED_UPDATE', `Updated stock for mapped item "${existingItemToUpdate.name}" (ID: ${existingItemToUpdate.id}) by ${quantityToAdd} via import.`, 'success', undefined, existingItemToUpdate.id, {quantity: existingItemToUpdate.quantity}, {quantity: existingItemToUpdate.quantity + quantityToAdd}); // Audit logging disabled
+                // logAuditEvent('IMPORT_ITEM_MAPPED_UPDATE', `Updated stock for mapped item "${getDisplayValue(existingItemToUpdate.name)}" (ID: ${existingItemToUpdate.id}) by ${quantityToAdd} via import.`, 'success', undefined, existingItemToUpdate.id, {quantity: existingItemToUpdate.quantity}, {quantity: existingItemToUpdate.quantity + quantityToAdd}); // Audit logging disabled
              } catch (e: any) {
-                currentItemErrors.push(`Failed to update item "${existingItemToUpdate.name}": ${e.message}`);
+                currentItemErrors.push(`Failed to update item "${getDisplayValue(existingItemToUpdate.name)}": ${e.message}`);
              }
           }
           if (currentItemErrors.length > 0) { errorCount++; finalDataForImportProcessing[index]._importErrors = currentItemErrors; }
-          return;
+          continue;
         }
       }
 
-      // Ensure reorderPoint is 0 if undefined, null, or empty string
       if (itemToValidate.reorderPoint === undefined || itemToValidate.reorderPoint === null || String(itemToValidate.reorderPoint).trim() === "") {
         itemToValidate.reorderPoint = 0;
       }
-      const validation = itemFormSchema.safeParse(itemToValidate);
+      
+      // Resolve category, unit, supplier, location names to IDs
+      let categoryId = itemData.categoryId; // This is the name from CSV
+      let unitId = itemData.unitId; // This is the name from CSV
+      let supplierId = itemData.supplierId; // Name from CSV
+      let locationId = itemData.locationId; // Name from CSV
+
+      // Category
+      if (itemData.categoryId) {
+        let category = categories.find(c => getDisplayValue(c.name).toLowerCase() === String(itemData.categoryId).toLowerCase());
+        if (!category) {
+            const catResult = await addCategoryToStore({ name: String(itemData.categoryId) });
+            if (catResult) category = catResult; else {
+                 currentItemErrors.push(`Failed to find or create category: "${itemData.categoryId}".`);
+            }
+        }
+        categoryId = category?.id;
+      }
+      if (!categoryId && MAPPABLE_APP_FIELDS.find(f => f.key === 'categoryId')?.required) {
+         currentItemErrors.push(`Category ID is required for item "${itemData.name}".`);
+      }
+
+      // Unit
+      if (itemData.unitId) {
+        let unit = units.find(u => getDisplayValue(u.name).toLowerCase() === String(itemData.unitId).toLowerCase());
+        if (!unit) {
+            const unitResult = await addUnitToStore({ name: String(itemData.unitId) });
+            if (unitResult) unit = unitResult; else {
+                currentItemErrors.push(`Failed to find or create unit: "${itemData.unitId}".`);
+            }
+        }
+        unitId = unit?.id;
+      }
+      if (!unitId && MAPPABLE_APP_FIELDS.find(f => f.key === 'unitId')?.required) {
+         currentItemErrors.push(`Unit ID is required for item "${itemData.name}".`);
+      }
+
+      // Supplier (Optional)
+      if (itemData.supplierId) {
+        let supplier = suppliers.find(s => getDisplayValue(s.name).toLowerCase() === String(itemData.supplierId).toLowerCase());
+        if (!supplier) {
+            const supResult = await addSupplierToStore({ name: String(itemData.supplierId) });
+            if (supResult) supplier = supResult; else {
+                 currentItemErrors.push(`Failed to find or create supplier: "${itemData.supplierId}".`);
+            }
+        }
+        supplierId = supplier?.id;
+      }
+
+      // Location (Optional)
+      if (itemData.locationId) {
+        let location = locations.find(l => getDisplayValue(l.name).toLowerCase() === String(itemData.locationId).toLowerCase());
+        if (!location) {
+            const locResult = await addLocationToStore({ name: String(itemData.locationId), description: `Imported with ${itemData.name}` });
+            if (locResult) location = locResult; else {
+                 currentItemErrors.push(`Failed to find or create location: "${itemData.locationId}".`);
+            }
+        }
+        locationId = location?.id;
+      }
+
+      const finalItemPayload: ItemFormValues = {
+        ...itemToValidate,
+        name: itemToValidate.name!, // Name is required by schema and mapping check
+        categoryId: categoryId!, // CategoryId is required
+        unitId: unitId!, // UnitId is required
+        supplierId: supplierId || null,
+        locationId: locationId || null,
+      };
+
+      const validation = itemFormSchema.safeParse(finalItemPayload);
       if (!validation.success) {
         validation.error.errors.forEach(err => currentItemErrors.push(`${err.path.join('.') || 'Item'}: ${err.message}`));
       }
 
-      if (currentItemErrors.length > 0 && !(itemData._isPotentialDuplicate && itemData._duplicateResolutionAction === 'skip_import')) { // Don't double count errors for skipped items
+      if (currentItemErrors.length > 0 && !(itemData._isPotentialDuplicate && itemData._duplicateResolutionAction === 'skip_import')) {
         errorCount++;
         finalDataForImportProcessing[index]._importErrors = currentItemErrors;
-        return;
+        continue;
       }
 
       const validatedData = validation.data as ItemFormValues;
       const itemIdentifier = getItemIdentifier(validatedData.name, validatedData.description);
 
-      // Final check for duplicates in store or this batch, unless explicitly importing as new
       if ( !(itemData._isPotentialDuplicate && itemData._duplicateResolutionAction === 'import_as_new')) {
-        if (existingItems.some(existing => getItemIdentifier(existing.name, existing.description) === itemIdentifier)) {
+        if (existingItems.some(existing => getItemIdentifier(getDisplayValue(existing.name), getDisplayValue(existing.description)) === itemIdentifier)) {
             if(!finalDataForImportProcessing[index]._importErrors?.some(e => e.includes("already exists in store"))) {
                 finalDataForImportProcessing[index]._importErrors = [...(finalDataForImportProcessing[index]._importErrors || []), `Item "${validatedData.name}" with description "${validatedData.description || ''}" already exists in store.`];
             }
             skippedCount++;
-            return;
+            continue;
         }
       }
        if (newlyAddedThisBatchIdentifiers.includes(itemIdentifier)) {
@@ -366,83 +454,31 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
             finalDataForImportProcessing[index]._importErrors = [...(finalDataForImportProcessing[index]._importErrors || []), `Item "${validatedData.name}" with description "${validatedData.description || ''}" is duplicated in this import file.`];
          }
         skippedCount++;
-        return;
-      }
-
-
-      // Handle new category, unit, location, supplier
-      let settingsEntityError = false;
-      if (validatedData.category) {
-        const categoryExists = categories.some(cat => cat.toLowerCase() === validatedData.category!.toLowerCase());
-        if (!categoryExists) {
-          const catResult = addCategory(validatedData.category);
-          if (!catResult.success && !(catResult.message && catResult.message.toLowerCase().includes("already exist"))) { // Adjusted check
-            currentItemErrors.push(`Category "${validatedData.category}": ${catResult.message || "Failed to add."}`);
-            settingsEntityError = true;
-          }
-        }
-      }
-
-      if (validatedData.unit) {
-        const unitExists = units.some(u => u.toLowerCase() === validatedData.unit!.toLowerCase());
-        if (!unitExists) {
-          const unitResult = addUnit(validatedData.unit);
-          if (!unitResult.success && !(unitResult.message && unitResult.message.toLowerCase().includes("already exist"))) { // Adjusted check
-            currentItemErrors.push(`Unit "${validatedData.unit}": ${unitResult.message || "Failed to add."}`);
-            settingsEntityError = true;
-          }
-        }
-      }
-      
-      // Access locations from inventoryStore directly
-      const currentLocations = useInventoryStore.getState().locations;
-      if (validatedData.location) {
-        const locationExists = currentLocations.some(loc => loc.name.toLowerCase() === validatedData.location!.toLowerCase());
-        if (!locationExists) {
-          const locResult = addLocationToStore({ name: validatedData.location, description: `Imported with ${validatedData.name}` });
-          const nowExistsAfterAttempt = useInventoryStore.getState().locations.some(l => l.name.toLowerCase() === validatedData.location!.toLowerCase());
-          if (!locResult && !nowExistsAfterAttempt) {
-            currentItemErrors.push(`Location "${validatedData.location}": Failed to add (possibly invalid name).`);
-            settingsEntityError = true;
-          }
-        }
-      }
-
-      if (validatedData.supplier) {
-        const supplierExists = suppliers.some(sup => sup.toLowerCase() === validatedData.supplier!.toLowerCase());
-        if (!supplierExists) {
-          const supResult = addSupplier(validatedData.supplier);
-          if (!supResult.success && !(supResult.message && supResult.message.toLowerCase().includes("already exist"))) { // Adjusted check
-            currentItemErrors.push(`Supplier "${validatedData.supplier}": ${supResult.message || "Failed to add."}`);
-            settingsEntityError = true;
-          }
-        }
-      }
-
-
-      if (settingsEntityError) {
-        errorCount++;
-        finalDataForImportProcessing[index]._importErrors = currentItemErrors;
-        // logAuditEvent('IMPORT_ITEMS_FAILURE', `Failed to process item "${validatedData.name}" due to settings entity errors: ${currentItemErrors.join(', ')}`, 'failure', undefined, undefined, validatedData); // Audit logging disabled
-        return;
+        continue;
       }
 
       try {
-        const newItem = addItemToStore(validatedData);
-        successCount++;
-        newlyAddedThisBatchIdentifiers.push(itemIdentifier);
-        finalDataForImportProcessing[index]._importErrors = []; // Clear errors on success for this item
-        // logAuditEvent('IMPORT_ITEMS_SUCCESS', `Imported item "${newItem.name}" (ID: ${newItem.id})`, 'success', undefined, newItem.id, undefined, validatedData); // Audit logging disabled
-
+        const newItem = await addItemToStore(validatedData);
+        if (newItem) {
+            successCount++;
+            newlyAddedThisBatchIdentifiers.push(itemIdentifier);
+            finalDataForImportProcessing[index]._importErrors = []; 
+            // logAuditEvent('IMPORT_ITEMS_SUCCESS', `Imported item "${newItem.name}" (ID: ${newItem.id})`, 'success', undefined, newItem.id, undefined, validatedData); // Audit logging disabled
+        } else {
+             errorCount++;
+             currentItemErrors.push(`Failed to add item "${validatedData.name}" to store: ${useInventoryStore.getState().error || "Unknown store error"}`);
+             finalDataForImportProcessing[index]._importErrors = currentItemErrors;
+             // logAuditEvent('IMPORT_ITEMS_FAILURE', `Failed to add item "${validatedData.name}" during import: Store error.`, 'failure', undefined, undefined, validatedData); // Audit logging disabled
+        }
       } catch (e: any) {
         errorCount++;
-        currentItemErrors.push(`Failed to add item to store: ${e.message}`);
+        currentItemErrors.push(`Failed to add item "${validatedData.name}" to store: ${e.message}`);
         finalDataForImportProcessing[index]._importErrors = currentItemErrors;
         // logAuditEvent('IMPORT_ITEMS_FAILURE', `Failed to add item "${validatedData.name}" during import: ${e.message}`, 'failure', undefined, undefined, validatedData); // Audit logging disabled
       }
-    });
+    }
 
-    setPreviewData(finalDataForImportProcessing); // Update preview data with any new errors
+    setPreviewData(finalDataForImportProcessing); 
     setIsLoading(false);
 
     if (successCount > 0) {
@@ -527,7 +563,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
           <div className="flex-grow flex flex-col min-h-0 space-y-2 py-4">
             <h3 className="text-lg font-semibold">Reconciliation Preview</h3>
             <p className="text-sm text-muted-foreground">Review data. Rows with errors (red) or potential duplicates (yellow) need attention. Resolve duplicates before importing.</p>
-            <ScrollArea className="flex-grow border rounded-md">
+            <ScrollArea className="flex-grow border rounded-md"> {/* Primary scroll area for the table */}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -553,7 +589,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                         {item._isPotentialDuplicate ? (
                           <div className="space-y-1">
                             <Badge variant="outline" className="text-xs border-yellow-500 text-yellow-600 dark:border-yellow-400 dark:text-yellow-300 mb-1">
-                                <AlertTriangle className="inline h-3 w-3 mr-1"/>Potentially matches: {item._existingDuplicateDetails?.name}
+                                <AlertTriangle className="inline h-3 w-3 mr-1"/>Potentially matches: {getDisplayValue(item._existingDuplicateDetails?.name)}
                             </Badge>
                             <Select value={item._duplicateResolutionAction || ""} onValueChange={(value) => handleDuplicateResolutionChange(index, value as ParsedItem['_duplicateResolutionAction'])}>
                                 <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Resolve duplicate..." /></SelectTrigger>
@@ -568,7 +604,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                                     <SelectTrigger className="h-8 text-xs mt-1"><SelectValue placeholder="Select existing item to map" /></SelectTrigger>
                                     <SelectContent>
                                         <SelectGroup>
-                                        {existingItems.map(exItem => <SelectItem key={exItem.id} value={exItem.id}>{exItem.name} (ID: ...{exItem.id.slice(-4)})</SelectItem>)}
+                                        {existingItems.map(exItem => <SelectItem key={exItem.id} value={exItem.id}>{getDisplayValue(exItem.name)} (ID: ...{exItem.id.slice(-4)})</SelectItem>)}
                                         </SelectGroup>
                                         {existingItems.length === 0 && <SelectItem value="NO_EXISTING_ITEMS_MAP_INV_IMP" disabled>No existing items in inventory</SelectItem>}
                                     </SelectContent>
@@ -587,12 +623,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
               </Table>
             </ScrollArea>
             {(previewData.some(item => item._importErrors && item._importErrors.length > 0)) && (
-                 <ScrollArea className="mt-2 p-2 border rounded-md max-h-28 bg-muted/30 dark:bg-muted/10">
+                 <ScrollArea className="mt-2 p-2 border rounded-md max-h-28 bg-muted/30 dark:bg-muted/10 flex-shrink-0"> {/* Added flex-shrink-0 */}
                     <p className="text-sm font-semibold text-destructive mb-1">Error &amp; Resolution Details:</p>
                     {previewData.filter(item => item._importErrors && item._importErrors.length > 0).slice(0, 10).map((item) => (
                        item._importErrors && item._importErrors.length > 0 && (
                            <div key={`err-${item._rowIndex}`} className={cn("text-xs mb-0.5", item._isPotentialDuplicate && !item._duplicateResolutionAction ? "text-yellow-700 dark:text-yellow-400" : "text-destructive")}>
-                               <span className="font-medium">Row { (item._rowIndex ?? 0) + 2 }</span> ({item.name || 'Unknown Item'}): {item._importErrors.join(', ')}
+                               <span className="font-medium">Row { (item._rowIndex ?? 0) + 2 }</span> ({getDisplayValue(item.name) || 'Unknown Item'}): {item._importErrors.join(', ')}
                            </div>
                        )
                     ))}
@@ -601,7 +637,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                     )}
                  </ScrollArea>
             )}
-            <div className="pt-4 flex justify-end">
+            <div className="pt-4 flex justify-end"> {/* This is the footer for the preview step */}
                 <Button onClick={handleImportConfirm} disabled={isLoading || previewData.length === 0 || !allDuplicatesResolved || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._duplicateResolutionAction === 'skip_import' || (item._isPotentialDuplicate && !item._duplicateResolutionAction))}>
                     {isLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => ((!item._importErrors || item._importErrors.length === 0) || (item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import' && (item._duplicateResolutionAction !== 'map_to_existing' || item._selectedExistingItemId) ) ) && !((item._importErrors && item._importErrors.length > 0) && !(item._isPotentialDuplicate && (item._duplicateResolutionAction === 'import_as_new' || item._duplicateResolutionAction === 'map_to_existing')))).length} valid)`}
                 </Button>
