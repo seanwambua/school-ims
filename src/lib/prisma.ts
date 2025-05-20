@@ -10,6 +10,7 @@ declare global {
 const prisma =
   global.prisma ||
   new PrismaClient({
+    // You can enable logging for development to see queries, errors, etc.
     // log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
 
