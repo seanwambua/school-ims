@@ -1,6 +1,7 @@
 
 import { create } from 'zustand';
-import type { StaffMember, Grade, Category, Unit, Supplier } from '@prisma/client';
+import type { StaffMember as PrismaStaffMember, Grade as PrismaGrade, Category as PrismaCategory, Unit as PrismaUnit, Supplier as PrismaSupplier } from '@prisma/client';
+import type { StaffMember, Grade, Category, Unit, Supplier } from '@/lib/types';
 import type { StaffFormValues, GradeFormValues, SimpleNameFormValues } from '@/lib/schemas';
 import { getDisplayValue } from '../utils';
 import { processApiCategory, processApiUnit, processApiSupplier, processApiStaff, processApiGrade } from '../api/apiUtils';
@@ -32,7 +33,7 @@ interface SettingsState {
   updateSupplier: (supplierId: string, supplierData: SimpleNameFormValues) => Promise<boolean>;
   deleteSupplier: (supplierId: string) => Promise<boolean>;
   getSupplierById: (supplierId: string) => Supplier | undefined;
-  
+
   fetchStaffMembers: () => Promise<void>;
   addStaffMember: (staffData: StaffFormValues) => Promise<StaffMember | null>;
   updateStaffMember: (staffId: string, staffData: Partial<StaffFormValues>) => Promise<boolean>;
@@ -92,10 +93,10 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiCategory(newCategory);
           set(state => ({ categories: [...state.categories, processed].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return processed;
-        } catch (error: any) { 
-            console.error("Error adding category:", error); 
+        } catch (error: any) {
+            console.error("Error adding category:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return null; 
+            return null;
         }
       },
       updateCategory: async (categoryId, categoryData) => {
@@ -114,10 +115,10 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiCategory(updatedCategory);
           set(state => ({ categories: state.categories.map(c => c.id === categoryId ? processed : c).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error updating category:", error); 
+        } catch (error: any) {
+            console.error("Error updating category:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
       deleteCategory: async (categoryId) => {
@@ -130,15 +131,15 @@ export const useSettingsStore = create<SettingsState>(
           }
           set(state => ({ categories: state.categories.filter(c => c.id !== categoryId), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error deleting category:", error); 
+        } catch (error: any) {
+            console.error("Error deleting category:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
       getCategoryById: (categoryId: string) => get().categories.find(c => c.id === categoryId),
 
-      fetchUnits: async () => { 
+      fetchUnits: async () => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch('/api/settings/units');
@@ -152,7 +153,7 @@ export const useSettingsStore = create<SettingsState>(
           set({ isLoading: false, error: error.message, lastUpdated: new Date() });
         }
       },
-      addUnit: async (unitData) => { 
+      addUnit: async (unitData) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch('/api/settings/units', {
@@ -165,13 +166,13 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiUnit(newUnit);
           set(state => ({ units: [...state.units, processed].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return processed;
-        } catch (error: any) { 
-            console.error("Error adding unit:", error); 
+        } catch (error: any) {
+            console.error("Error adding unit:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return null; 
+            return null;
         }
       },
-      updateUnit: async (unitId, unitData) => { 
+      updateUnit: async (unitId, unitData) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch(`/api/settings/units/${unitId}`, {
@@ -184,28 +185,28 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiUnit(updatedUnit);
           set(state => ({ units: state.units.map(u => u.id === unitId ? processed : u).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error updating unit:", error); 
+        } catch (error: any) {
+            console.error("Error updating unit:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
-      deleteUnit: async (unitId) => { 
+      deleteUnit: async (unitId) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch(`/api/settings/units/${unitId}`, { method: 'DELETE' });
           if (!response.ok) { const errData = await response.json().catch(() => ({ message: 'Failed to delete unit' })); throw new Error(errData.message || 'Failed to delete unit');}
           set(state => ({ units: state.units.filter(u => u.id !== unitId), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error deleting unit:", error); 
+        } catch (error: any) {
+            console.error("Error deleting unit:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
       getUnitById: (unitId: string) => get().units.find(u => u.id === unitId),
 
-      fetchSuppliers: async () => { 
+      fetchSuppliers: async () => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch('/api/settings/suppliers');
@@ -219,7 +220,7 @@ export const useSettingsStore = create<SettingsState>(
           set({ isLoading: false, error: error.message, lastUpdated: new Date() });
         }
       },
-      addSupplier: async (supplierData) => { 
+      addSupplier: async (supplierData) => {
         set({ isLoading: true, error: null });
          try {
           const response = await fetch('/api/settings/suppliers', {
@@ -232,13 +233,13 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiSupplier(newSupplier);
           set(state => ({ suppliers: [...state.suppliers, processed].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return processed;
-        } catch (error: any) { 
+        } catch (error: any) {
             console.error("Error adding supplier:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return null; 
+            return null;
         }
       },
-      updateSupplier: async (supplierId, supplierData) => { 
+      updateSupplier: async (supplierId, supplierData) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch(`/api/settings/suppliers/${supplierId}`, {
@@ -251,27 +252,27 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiSupplier(updatedSupplier);
           set(state => ({ suppliers: state.suppliers.map(s => s.id === supplierId ? processed : s).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error updating supplier:", error); 
+        } catch (error: any) {
+            console.error("Error updating supplier:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
-      deleteSupplier: async (supplierId) => { 
+      deleteSupplier: async (supplierId) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch(`/api/settings/suppliers/${supplierId}`, { method: 'DELETE' });
           if (!response.ok) { const errData = await response.json().catch(() => ({ message: 'Failed to delete supplier' })); throw new Error(errData.message || 'Failed to delete supplier');}
           set(state => ({ suppliers: state.suppliers.filter(s => s.id !== supplierId), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error deleting supplier:", error); 
+        } catch (error: any) {
+            console.error("Error deleting supplier:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
       getSupplierById: (supplierId: string) => get().suppliers.find(s => s.id === supplierId),
-      
+
       fetchStaffMembers: async () => {
         set({ isLoading: true, error: null });
         try {
@@ -299,10 +300,10 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiStaff(newStaff);
           set(state => ({ staffMembers: [...state.staffMembers, processed].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return processed;
-        } catch (error: any) { 
-            console.error("Error adding staff member:", error); 
+        } catch (error: any) {
+            console.error("Error adding staff member:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return null; 
+            return null;
         }
       },
       updateStaffMember: async (staffId, staffData) => {
@@ -318,10 +319,10 @@ export const useSettingsStore = create<SettingsState>(
           const processed = processApiStaff(updatedStaff);
           set(state => ({ staffMembers: state.staffMembers.map(s => s.id === staffId ? processed : s).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error updating staff member:", error); 
+        } catch (error: any) {
+            console.error("Error updating staff member:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
       deleteStaffMember: async (staffId) => {
@@ -331,10 +332,10 @@ export const useSettingsStore = create<SettingsState>(
           if (!response.ok) { const errData = await response.json().catch(() => ({ message: 'Failed to delete staff member' })); throw new Error(errData.message || 'Failed to delete staff member');}
           set(state => ({ staffMembers: state.staffMembers.filter(s => s.id !== staffId), isLoading: false, error: null, lastUpdated: new Date() }));
           return true;
-        } catch (error: any) { 
-            console.error("Error deleting staff member:", error); 
+        } catch (error: any) {
+            console.error("Error deleting staff member:", error);
             set({isLoading: false, error: error.message, lastUpdated: new Date()});
-            return false; 
+            return false;
         }
       },
       deleteMultipleStaffMembers: async (staffIds) => {
@@ -357,8 +358,8 @@ export const useSettingsStore = create<SettingsState>(
             cumulativeError += (cumulativeError ? "; " : "") + `Error deleting staff ID ${staffId}: ${error.message}`;
           }
         }
-        if(successfullyDeletedIds.length > 0){
-           set(state => ({ staffMembers: state.staffMembers.filter(s => !successfullyDeletedIds.includes(s.id))}));
+         if(successfullyDeletedIds.length > 0){
+            set(state => ({ staffMembers: state.staffMembers.filter(s => !successfullyDeletedIds.includes(s.id))}));
         }
         set({ isLoading: false, error: cumulativeError || null, lastUpdated: new Date() });
         return allSuccessful;
@@ -379,7 +380,7 @@ export const useSettingsStore = create<SettingsState>(
           set({ isLoading: false, error: error.message, lastUpdated: new Date() });
         }
       },
-      addGrade: async (gradeData) => { 
+      addGrade: async (gradeData) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch('/api/settings/grades', {
@@ -390,11 +391,11 @@ export const useSettingsStore = create<SettingsState>(
           if (!response.ok) { const errData = await response.json().catch(() => ({ message: 'Failed to add grade' })); throw new Error(errData.message || 'Failed to add grade');}
           const newGrade = await response.json();
           const processed = processApiGrade(newGrade);
-          set(state => ({ 
-            grades: [...state.grades, processed].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), 
-            isLoading: false, 
+          set(state => ({
+            grades: [...state.grades, processed].sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
+            isLoading: false,
             error: null,
-            lastUpdated: new Date() 
+            lastUpdated: new Date()
           }));
           return processed;
         } catch (error: any) {
@@ -403,7 +404,7 @@ export const useSettingsStore = create<SettingsState>(
           return null;
         }
       },
-      updateGrade: async (gradeId, gradeData) => { 
+      updateGrade: async (gradeId, gradeData) => {
         set({ isLoading: true, error: null });
         try {
           const response = await fetch(`/api/settings/grades/${gradeId}`, {
@@ -414,11 +415,11 @@ export const useSettingsStore = create<SettingsState>(
           if (!response.ok) { const errData = await response.json().catch(() => ({ message: 'Failed to update grade' })); throw new Error(errData.message || 'Failed to update grade');}
           const updatedGrade = await response.json();
           const processed = processApiGrade(updatedGrade);
-          set(state => ({ 
-            grades: state.grades.map(g => g.id === gradeId ? processed : g).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), 
-            isLoading: false, 
+          set(state => ({
+            grades: state.grades.map(g => g.id === gradeId ? processed : g).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))),
+            isLoading: false,
             error: null,
-            lastUpdated: new Date() 
+            lastUpdated: new Date()
           }));
           return true;
         } catch (error: any) {
@@ -467,16 +468,16 @@ export const useSettingsStore = create<SettingsState>(
         return allSuccessful;
       },
       getGradeById: (gradeId: string) => get().grades.find(g => g.id === gradeId),
-        
-      setSettings: (settings) => set(state => ({ 
-        ...state, 
-        ...settings, 
+
+      setSettings: (settings) => set(state => ({
+        ...state,
+        ...settings,
         categories: settings.categories ? settings.categories.map(processApiCategory).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))) : state.categories,
         units: settings.units ? settings.units.map(processApiUnit).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))) : state.units,
         suppliers: settings.suppliers ? settings.suppliers.map(processApiSupplier).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))) : state.suppliers,
         staffMembers: settings.staffMembers ? settings.staffMembers.map(processApiStaff).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))) : state.staffMembers,
         grades: settings.grades ? settings.grades.map(processApiGrade).sort((a,b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))) : state.grades,
-        lastUpdated: new Date() 
+        lastUpdated: new Date()
       })),
     })
 );
@@ -488,3 +489,5 @@ if (typeof window !== 'undefined') {
   useSettingsStore.getState().fetchStaffMembers();
   useSettingsStore.getState().fetchGrades();
 }
+
+    

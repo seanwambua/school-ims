@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, FileDown, Eye, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types';
+import type { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types';
 import { ClientOnlyDate } from '@/components/client-only-date';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -31,9 +31,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { motion as fm } from "framer-motion";
-import { useAuditLogStore } from '@/lib/store/audit-log-store'; 
-// Removed unused DropdownMenuSeparator import as it's not used
-// import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu"; 
+import { useAuditLogStore } from '@/lib/store/audit-log-store';
 
 const LOGS_PER_PAGE = 15;
 
@@ -51,56 +49,44 @@ const pageVariants = {
 
 export default function AuditLogPage() {
   const { toast } = useToast();
-  const { logs: allLogsFromStore, totalLogCount, isLoading: storeIsLoading, error, fetchLogs, clearLogs } = useAuditLogStore();
-  
+  const { logs: allLogsFromStore, isLoading: storeIsLoading, error, fetchLogs } = useAuditLogStore();
+
   const [isClient, setIsClient] = React.useState(false);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [actionFilter, setActionFilter] = React.useState<AuditLogActionType | 'all'>('all');
-  const [statusFilter, setStatusFilter] = React.useState<AuditLogStatus | 'all'>('all');
+  const [actionFilter, setActionFilter] = React.useState<string>('all'); // Use string for 'all'
+  const [statusFilter, setStatusFilter] = React.useState<string>('all'); // Use string for 'all'
   const [userFilter, setUserFilter] = React.useState('');
 
   const [viewingLog, setViewingLog] = React.useState<AuditLogEntry | null>(null);
   const [isViewLogDialogOpen, setIsViewLogDialogOpen] = React.useState(false);
-  const [isLoading, setIsLoading] = React.useState(true); // Local loading state
 
   const loadLogs = React.useCallback(async () => {
-    setIsLoading(true);
     const filters: any = {};
     if (actionFilter !== 'all') filters.action = actionFilter;
     if (statusFilter !== 'all') filters.status = statusFilter;
-    if (userFilter) filters.user = userFilter;
+    if (userFilter) filters.user = userFilter; // Assuming user is identified by a string (email or ID)
     if (searchTerm) filters.searchTerm = searchTerm;
-
-    // In a real app, fetchLogs would be async and update storeIsLoading
-    // For now, we simulate it and use local isLoading
-    // Simulating a fetch from the store
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 500); // Simulate fetch delay
-  }, [actionFilter, statusFilter, userFilter, searchTerm]);
+    await fetchLogs(filters);
+  }, [actionFilter, statusFilter, userFilter, searchTerm, fetchLogs]);
 
   React.useEffect(() => {
     setIsClient(true);
     loadLogs();
-  }, [loadLogs]); 
+  }, [loadLogs]);
 
   React.useEffect(() => {
-    setCurrentPage(1);
+    setCurrentPage(1); // Reset to first page on filter change
   }, [searchTerm, actionFilter, statusFilter, userFilter]);
 
   const filteredLogs = React.useMemo(() => {
+    // Filtering is now primarily done by the API via fetchLogs(filters).
+    // Client-side filtering might still be useful if API doesn't support all granular filters
+    // or if you want to further refine results on the client.
+    // For now, assume API handles primary filtering.
     if (!isClient) return [];
-    return allLogsFromStore.filter(log => {
-        const matchesSearch = searchTerm === '' || 
-            log.details.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (log.targetId && log.targetId.toLowerCase().includes(searchTerm.toLowerCase()));
-        const matchesAction = actionFilter === 'all' || log.action === actionFilter;
-        const matchesStatus = statusFilter === 'all' || log.status === statusFilter;
-        const matchesUser = userFilter === '' || log.user.toLowerCase().includes(userFilter.toLowerCase());
-        return matchesSearch && matchesAction && matchesStatus && matchesUser;
-    });
-  }, [isClient, allLogsFromStore, searchTerm, actionFilter, statusFilter, userFilter]);
+    return allLogsFromStore; // Display whatever logs the store has (fetched by API)
+  }, [isClient, allLogsFromStore]);
 
 
   const uniqueUsers = React.useMemo(() => {
@@ -114,7 +100,7 @@ export default function AuditLogPage() {
     const actions = new Set(allLogsFromStore.map(log => log.action));
     return Array.from(actions).sort();
   }, [isClient, allLogsFromStore]);
-  
+
   const currentLogsToDisplay = React.useMemo(() => {
     const startIndex = (currentPage - 1) * LOGS_PER_PAGE;
     return filteredLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
@@ -149,7 +135,7 @@ export default function AuditLogPage() {
   };
 
   return (
-    <fm.div 
+    <fm.div
       className="flex flex-col gap-6 md:gap-8 w-full"
       variants={pageVariants}
       initial="hidden"
@@ -158,8 +144,8 @@ export default function AuditLogPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl sm:text-3xl font-bold">Audit Log Trail</h1>
         <div className="flex gap-2">
-          <Button onClick={loadLogs} variant="outline" className="w-full sm:w-auto" disabled={isLoading}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Refresh Logs
+          <Button onClick={loadLogs} variant="outline" className="w-full sm:w-auto" disabled={storeIsLoading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${storeIsLoading ? 'animate-spin' : ''}`} /> Refresh Logs
           </Button>
           <Button onClick={handleExportLogs} variant="outline" className="w-full sm:w-auto">
             <FileDown className="mr-2 h-4 w-4" /> Export Logs
@@ -179,16 +165,16 @@ export default function AuditLogPage() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full"
-              disabled={isLoading}
+              disabled={storeIsLoading}
             />
-            <Select value={actionFilter} onValueChange={(value) => setActionFilter(value as AuditLogActionType | 'all')} disabled={isLoading}>
+            <Select value={actionFilter} onValueChange={(value) => setActionFilter(value)} disabled={storeIsLoading}>
               <SelectTrigger className="w-full"><SelectValue placeholder="Filter by action" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Actions</SelectItem>
                 {uniqueActions.map(action => <SelectItem key={action} value={action}>{action}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as AuditLogStatus | 'all')} disabled={isLoading}>
+            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value)} disabled={storeIsLoading}>
               <SelectTrigger className="w-full"><SelectValue placeholder="Filter by status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
@@ -203,7 +189,7 @@ export default function AuditLogPage() {
               value={userFilter}
               onChange={(e) => setUserFilter(e.target.value)}
               className="w-full"
-              disabled={isLoading}
+              disabled={storeIsLoading}
             />
           </div>
           {error && <p className="text-destructive text-center mb-4">Error fetching logs: {error}</p>}
@@ -221,11 +207,11 @@ export default function AuditLogPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading && isClient ? (
+                {storeIsLoading && isClient ? (
                   Array(LOGS_PER_PAGE).fill(null).map((_, index) => (
                     <TableRow key={`skel-log-${index}`}><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-48 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow>
                   ))
-                ) : !isLoading && isClient && currentLogsToDisplay.length === 0 ? (
+                ) : !storeIsLoading && isClient && currentLogsToDisplay.length === 0 ? (
                   <TableRow><TableCell colSpan={7} className="h-24 text-center">No audit logs found matching your criteria.</TableCell></TableRow>
                 ) : isClient ? (
                   currentLogsToDisplay.map((log, index) => (
@@ -239,16 +225,16 @@ export default function AuditLogPage() {
               </TableBody>
             </Table>
           </div>
-          {isClient && totalPages > 1 && !isLoading && (
+          {isClient && totalPages > 1 && !storeIsLoading && (
             <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
               <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
                 Page {currentPage} of {totalPages} (Total: {filteredLogs.length} logs)
               </span>
               <div className="flex space-x-2">
-                <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1 || isLoading}>
+                <Button variant="outline" size="sm" onClick={handlePreviousPage} disabled={currentPage === 1 || storeIsLoading}>
                   <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
                 </Button>
-                <Button variant="outline" size="sm" onClick={handleNextPage} disabled={currentPage === totalPages || isLoading}>
+                <Button variant="outline" size="sm" onClick={handleNextPage} disabled={currentPage === totalPages || storeIsLoading}>
                   <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
                 </Button>
               </div>
@@ -304,3 +290,5 @@ export default function AuditLogPage() {
     </fm.div>
   );
 }
+
+    
