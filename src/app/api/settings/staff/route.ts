@@ -43,5 +43,8 @@ export async function POST(request: NextRequest) {
     });
     
     return NextResponse.json(newStaffMember, { status: 201 });
-  } catch (error: any)
-```
+  } catch (error: any){
+    console.error('API Error creating staff member:', error);
+    return NextResponse.json({ message: 'Failed to create staff member', error: error.message }, { status: 500 });
+  }
+}

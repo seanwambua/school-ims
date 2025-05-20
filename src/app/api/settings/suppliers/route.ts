@@ -37,4 +37,6 @@ export async function POST(request: NextRequest) {
     if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
         return NextResponse.json({ message: 'Supplier name already exists.', error: error.message }, { status: 409 });
     }
-    return NextResponse.json({ message: 'Failed to create supplier', error: error.message }, { status: 5
+    return NextResponse.json({ message: 'Failed to create supplier', error: error.message }, { status: 500 });
+  }
+}
