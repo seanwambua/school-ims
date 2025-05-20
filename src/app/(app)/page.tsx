@@ -1,20 +1,20 @@
 
 'use client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button"; 
-import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck, PackageSearch } from "lucide-react"; 
+import { Button, buttonVariants } from "@/components/ui/button";
+import { FilePlus, PackageOpen, ShoppingCart, AlertTriangle, FileText, Truck, PackageSearch } from "lucide-react";
 import Link from "next/link";
 import { FulfillmentHistoryChart } from "@/components/fulfillment-history-chart";
 import * as React from 'react';
 import { useInventoryStore, useRequisitionStore, usePurchaseOrderStore, useFulfillmentStore } from "@/lib/store";
 import type { Item, Requisition, PurchaseOrder, Fulfillment } from "@/lib/types";
 import { isSameDay, isValid, parseISO } from "date-fns";
-import { cn, getDisplayValue } from "@/lib/utils"; 
-import { Skeleton } from "@/components/ui/skeleton"; 
+import { cn, getDisplayValue } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 // import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { useToast } from "@/hooks/use-toast";
-import { motion as fm } from "framer-motion"; 
-import Image from "next/image";
+import { motion as fm } from "framer-motion";
+// Removed Image import as it's no longer used for background
 
 
 // Helper function to count fulfillments by period
@@ -30,9 +30,9 @@ const countFulfillmentsByPeriod = (fulfillments: Fulfillment[], startDate: Date,
       if (!isValid(fulfillmentDate)) return false;
       return fulfillmentDate >= startDate && fulfillmentDate <= endDate;
     }).reduce((sum, fulfillment) => {
-        const quantity = Array.isArray(fulfillment.items) 
-          ? fulfillment.items.reduce((itemSum, item) => itemSum + (Number(item.quantityIssued) || 0), 0) 
-          : 0; 
+        const quantity = Array.isArray(fulfillment.items)
+          ? fulfillment.items.reduce((itemSum, item) => itemSum + (Number(item.quantityIssued) || 0), 0)
+          : 0;
         return sum + quantity;
     }, 0);
   } catch(e: any) {
@@ -75,7 +75,7 @@ export default function DashboardPage() {
   React.useEffect(() => {
     if (dashboardError && isClient) {
       toast({ title: "Dashboard Error", description: dashboardError, variant: "destructive"});
-      setDashboardError(null); 
+      setDashboardError(null);
     }
   }, [dashboardError, isClient, toast]);
 
@@ -99,7 +99,7 @@ export default function DashboardPage() {
       const lowStockItems = inventoryItems.filter(item => item && typeof item.quantity === 'number' && typeof item.reorderPoint === 'number' && item.quantity <= item.reorderPoint).length;
       const pendingRequisitions = requisitions.filter(req => req && (getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Approved')).length;
       const pendingPOs = purchaseOrders.filter(po => po && (getDisplayValue(po.status) === 'Pending Approval' || getDisplayValue(po.status) === 'Approved' || getDisplayValue(po.status) === 'Ordered')).length;
-      
+
       const today = new Date();
       const impromptuFulfillmentsToday = fulfillments.filter(fulfillment => {
         if (!fulfillment || getDisplayValue(fulfillment.type) !== 'Impromptu' || !fulfillment.dateIssued) return false;
@@ -112,7 +112,7 @@ export default function DashboardPage() {
           .filter(po => po && getDisplayValue(po.status) === 'Ordered')
           .forEach(po => {
               (po.items || []).forEach(item => {
-                  if (item.itemId) orderedPOItemRefs.add(item.itemId);
+                  if (item.inventoryItemId) orderedPOItemRefs.add(item.inventoryItemId);
                   else if (item.itemName) {
                     const invItem = inventoryItems.find(i => getDisplayValue(i.name).toLowerCase() === getDisplayValue(item.itemName).toLowerCase());
                     if (invItem) orderedPOItemRefs.add(invItem.id);
@@ -138,13 +138,13 @@ export default function DashboardPage() {
   }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, dashboardError]);
 
   const fulfillmentData = React.useMemo(() => {
-    if (!isClient || !Array.isArray(fulfillments)) { 
+    if (!isClient || !Array.isArray(fulfillments)) {
       return { term: [], quarterly: [], halfYearly: [], yearly: [] };
     }
     try {
       const now = new Date();
       const currentYear = now.getFullYear();
-      
+
       return {
         term: [
           { period: `Term 1 ${currentYear}`, issues: countFulfillmentsByPeriod(fulfillments, new Date(currentYear, 0, 1), new Date(currentYear, 3, 30)) },
@@ -168,10 +168,10 @@ export default function DashboardPage() {
       };
     } catch (error: any) {
         console.error(`Error preparing fulfillment chart data: ${error.message}`, { fulfillmentsCount: fulfillments?.length, error });
-        if (isClient && !chartError) { 
+        if (isClient && !chartError) {
           setChartError("Could not load fulfillment history data. Please try refreshing.");
         }
-        return { term: [], quarterly: [], halfYearly: [], yearly: [] }; 
+        return { term: [], quarterly: [], halfYearly: [], yearly: [] };
     }
   }, [isClient, fulfillments, chartError]);
 
@@ -185,8 +185,8 @@ const recentActivities = React.useMemo(() => {
             icon: PackageOpen,
             iconBg: 'bg-green-100', iconColor: 'text-green-800', darkIconBg: 'dark:bg-green-900', darkIconColor: 'dark:text-green-300',
             text: `Item '${getDisplayValue(item.name)}' stock at ${item.quantity}.`,
-            time: formatDateForActivity(item.lastUpdated),
-            date: getDateForSort(item.lastUpdated)
+            time: formatDateForActivity(item.updatedAt), // Changed from lastUpdated
+            date: getDateForSort(item.updatedAt)      // Changed from lastUpdated
         })),
         ...(requisitions || []).map(req => ({
             id: `req-${req.id}`,
@@ -204,36 +204,41 @@ const recentActivities = React.useMemo(() => {
             time: formatDateForActivity(po.dateGenerated),
             date: getDateForSort(po.dateGenerated)
         })),
-        ...(fulfillments || []).flatMap(fulfillment => { 
+        ...(fulfillments || []).flatMap(fulfillment => {
           if (!Array.isArray(fulfillment.items) || fulfillment.items.length === 0) {
+            // This case should ideally not happen if data is structured correctly
             const itemName = (fulfillment as any).itemName || 'Unknown Item';
             const quantityIssued = (fulfillment as any).quantityIssued || 0;
+            const recipientName = fulfillment.issuedToStaff?.name || fulfillment.issuedToGrade?.name || 'Unknown Recipient';
             return [{
               id: `fulfill-${fulfillment.id}-single`,
               icon: Truck,
               iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
-              text: `Item '${getDisplayValue(itemName)}' fulfilled (${quantityIssued} units) to ${getDisplayValue(fulfillment.issuedTo.name)}.`,
+              text: `Item '${getDisplayValue(itemName)}' fulfilled (${quantityIssued} units) to ${getDisplayValue(recipientName)}.`,
               time: formatDateForActivity(fulfillment.dateIssued),
               date: getDateForSort(fulfillment.dateIssued)
             }];
           }
-          return fulfillment.items.map((item, index) => ({
-            id: `fulfill-${fulfillment.id}-item-${index}`,
-            icon: Truck,
-            iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
-            text: `Item '${getDisplayValue(item.itemName)}' fulfilled (${item.quantityIssued} units) to ${getDisplayValue(fulfillment.issuedTo.name)}.`,
-            time: formatDateForActivity(fulfillment.dateIssued),
-            date: getDateForSort(fulfillment.dateIssued)
-          }));
+          return fulfillment.items.map((item, index) => {
+            const recipientName = fulfillment.issuedToStaff?.name || fulfillment.issuedToGrade?.name || 'Unknown Recipient';
+            return {
+                id: `fulfill-${fulfillment.id}-item-${index}`,
+                icon: Truck,
+                iconBg: 'bg-yellow-100', iconColor: 'text-yellow-800', darkIconBg: 'dark:bg-yellow-900', darkIconColor: 'dark:text-yellow-300',
+                text: `Item '${getDisplayValue(item.itemName)}' fulfilled (${item.quantityIssued} units) to ${getDisplayValue(recipientName)}.`,
+                time: formatDateForActivity(fulfillment.dateIssued),
+                date: getDateForSort(fulfillment.dateIssued)
+            };
+          });
         }),
       ];
       return allActivities.sort((a,b) => b.date.getTime() - a.date.getTime()).slice(0,5);
     } catch (error: any) {
       console.error(`Error loading recent activities: ${error.message}`, { inventoryItemsCount: inventoryItems?.length, requisitionsCount: requisitions?.length, fulfillmentsCount: fulfillments?.length, error });
-      if (isClient && !activityError) { 
+      if (isClient && !activityError) {
         setActivityError("Could not load recent activities. Please try refreshing.");
       }
-      return []; 
+      return [];
     }
   }, [isClient, inventoryItems, requisitions, purchaseOrders, fulfillments, activityError]);
 
@@ -242,7 +247,7 @@ const ClientOnlyRecentActivity = () => {
   if (!isClient) {
     return (
        <ul className="space-y-3 text-sm text-muted-foreground">
-          {Array(3).fill(null).map((_, index) => ( 
+          {Array(3).fill(null).map((_, index) => (
              <li key={`skeleton-recent-${index}`} className="flex items-center gap-2">
                 <Skeleton className="p-1 rounded-full w-5 h-5" />
                 <Skeleton className="h-4 w-3/4 rounded" />
@@ -257,7 +262,7 @@ const ClientOnlyRecentActivity = () => {
         {recentActivities.map(activity => (
            <li key={activity.id} className="flex items-center gap-2">
               <span className={cn(activity.iconBg, activity.iconColor, 'p-1 rounded-full', activity.darkIconBg, activity.darkIconColor)}>
-                 <activity.icon className="h-4 w-4"/> 
+                 <activity.icon className="h-4 w-4"/>
               </span>
               <span className="truncate">{activity.text} <span className="text-xs">({activity.time})</span></span>
            </li>
@@ -294,7 +299,7 @@ const ClientOnlyRecentActivity = () => {
 
 
   return (
-    <fm.div 
+    <fm.div
       className="flex flex-col gap-6 md:gap-8 text-pretty md:text-center w-full"
       initial="hidden"
       animate="visible"
@@ -315,7 +320,7 @@ const ClientOnlyRecentActivity = () => {
                 <CardTitle className="text-sm font-medium">{item.title}</CardTitle>
                 <item.icon className={cn("h-4 w-4 text-muted-foreground", item.color === "text-destructive" && "text-destructive")} />
               </CardHeader>
-              <CardContent className="pt-2"> 
+              <CardContent className="pt-2">
                 <div className={cn("text-2xl font-bold", item.color)}>
                     {isClient ? summaryData[item.valueKey as keyof typeof summaryData] : <Skeleton className="h-8 w-12 inline-block" />}
                 </div>
@@ -335,16 +340,8 @@ const ClientOnlyRecentActivity = () => {
                <CardTitle>Quick Actions</CardTitle>
                <CardDescription>Common tasks at your fingertips.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col space-y-2 pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
-              <div className="relative aspect-video w-full mb-4 rounded-md overflow-hidden shadow-md">
-                <Image 
-                  src="https://placehold.co/600x400.png" 
-                  alt="Organized school supplies" 
-                  layout="fill" 
-                  objectFit="cover"
-                  data-ai-hint="organized supplies" 
-                />
-              </div>
+            <CardContent className="flex flex-col space-y-2 pt-2 px-4 pb-4 sm:px-6 sm:pb-6">
+              {/* Removed background image */}
               <Link href="/requisitions" className={cn(buttonVariants({ variant: 'default' }), "w-full justify-start")}>
                 <FilePlus className="mr-2 h-4 w-4" /> New Requisition
               </Link>
@@ -361,7 +358,7 @@ const ClientOnlyRecentActivity = () => {
                <CardTitle>Recent Activity</CardTitle>
                  <CardDescription>Latest inventory movements and updates.</CardDescription>
             </CardHeader>
-            <CardContent className="pt-2 px-4 pb-4 sm:px-6 sm:pb-6"> 
+            <CardContent className="pt-2 px-4 pb-4 sm:px-6 sm:pb-6">
               <ClientOnlyRecentActivity />
             </CardContent>
          </Card>
@@ -373,7 +370,7 @@ const ClientOnlyRecentActivity = () => {
               <CardTitle>Fulfillment History</CardTitle>
               <CardDescription>Overview of item fulfillment over selected periods.</CardDescription>
             </CardHeader>
-            <CardContent className="p-4 sm:p-6"> 
+            <CardContent className="p-4 sm:p-6">
               {isClient ? (
                 Object.values(fulfillmentData).some(arr => arr.length > 0) || fulfillments.length > 0 ? (
                   <FulfillmentHistoryChart data={fulfillmentData} />

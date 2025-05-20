@@ -39,11 +39,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { Skeleton } from '@/components/ui/skeleton';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { motion as fm } from "framer-motion"; 
+import { motion as fm } from "framer-motion";
 import { StaffManagementSection } from '@/components/management/StaffManagementSection';
 import { GradesManagementSection } from '@/components/management/GradesManagementSection';
 import { getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
-import Image from "next/image";
+// Removed Image import
 
 
 type SettingType = 'category' | 'unit' | 'supplier';
@@ -53,10 +53,10 @@ interface EditableNameListProps {
   title: string;
   description: string;
   itemType: SettingType;
-  items: string[]; 
-  onAdd: (name: string, type: SettingType) => { success: boolean, message?: string };
-  onUpdate: (oldName: string, newName: string, type: SettingType) => { success: boolean, message?: string };
-  onDelete: (name: string, type: SettingType) => void;
+  items: Array<{id: string, name: string}>; // Now expects objects with id and name
+  onAdd: (name: string, type: SettingType) => Promise<{ id: string, name: string} | null >; // Adjusted to return promise
+  onUpdate: (id: string, newName: string, type: SettingType) => Promise<boolean>; // Adjusted to return promise
+  onDelete: (id: string, type: SettingType) => Promise<boolean>; // Adjusted to return promise
   isLoading: boolean;
 }
 
@@ -64,7 +64,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   title,
   description,
   itemType,
-  items, 
+  items,
   onAdd,
   onUpdate,
   onDelete,
@@ -72,18 +72,18 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 }) => {
   const { toast } = useToast();
   const {
-    isAddItemDialogOpen: isFormDialogOpen, 
+    isAddItemDialogOpen: isFormDialogOpen,
     openAddItemDialog: openFormDialog,
     closeAddItemDialog: closeFormDialog,
-    editingItemId: currentEditingName, 
+    editingItemId: currentEditingId, // Changed from currentEditingName to currentEditingId
     openEditItemDialog: openEditDialog,
   } = useUIDialogStore();
 
   const [dialogMode, setDialogMode] = React.useState<'add' | 'edit' | null>(null);
-  const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null); 
+  const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null);
 
   const [alertOpen, setAlertOpen] = React.useState(false);
-  const [nameToDelete, setNameToDelete] = React.useState<string | null>(null);
+  const [itemToDelete, setItemToDelete] = React.useState<{id: string, name: string} | null>(null); // Store whole item for display
 
   const form = useForm<SimpleNameFormValues>({
     resolver: zodResolver(simpleNameSchema(itemType)),
@@ -92,73 +92,82 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
 
   React.useEffect(() => {
     if (activeDialogType === itemType) {
-      if (dialogMode === 'edit' && currentEditingName) {
-        form.reset({ name: currentEditingName }); 
+      if (dialogMode === 'edit' && currentEditingId) {
+        const itemToEdit = items.find(item => item.id === currentEditingId);
+        form.reset({ name: itemToEdit ? getDisplayValue(itemToEdit.name) : "" });
       } else if (dialogMode === 'add') {
         form.reset({ name: "" });
       }
     }
-  }, [dialogMode, currentEditingName, activeDialogType, itemType, form]);
+  }, [dialogMode, currentEditingId, activeDialogType, itemType, form, items]);
 
-  const handleOpenDialog = (name?: string) => {
-    setActiveDialogType(itemType); 
-    if (name) {
+  const handleOpenDialog = (itemId?: string) => { // Takes itemId now
+    setActiveDialogType(itemType);
+    if (itemId) {
       setDialogMode('edit');
-      openEditDialog(name); 
+      openEditDialog(itemId);
     } else {
       setDialogMode('add');
-      form.reset({ name: "" }); 
+      form.reset({ name: "" });
       openFormDialog();
     }
   };
 
   const handleCloseDialog = () => {
     setDialogMode(null);
-    setActiveDialogType(null); 
-    closeFormDialog(); 
+    setActiveDialogType(null);
+    closeFormDialog();
     form.reset({ name: "" });
   };
 
-  const handleSubmit = (values: SimpleNameFormValues) => {
-    let result: { success: boolean, message?: string } | undefined;
-    const trimmedName = values.name.trim(); 
-    const valueToStore = prepareValueForStorage(trimmedName)!;
+  const handleSubmit = async (values: SimpleNameFormValues) => {
+    const trimmedName = values.name.trim();
+    let success = false;
+    let message: string | undefined;
 
-    if (dialogMode === 'edit' && currentEditingName) {
-      result = onUpdate(currentEditingName, valueToStore, itemType);
+    if (dialogMode === 'edit' && currentEditingId) {
+      success = await onUpdate(currentEditingId, trimmedName, itemType);
+      message = success ? `"${trimmedName}" updated.` : useSettingsStore.getState().error || "Failed to update.";
     } else if (dialogMode === 'add') {
-      result = onAdd(valueToStore, itemType);
+      const result = await onAdd(trimmedName, itemType);
+      success = !!result;
+      message = success ? `"${trimmedName}" added.` : useSettingsStore.getState().error || "Failed to add.";
     }
 
-    if (result?.success) {
-      toast({ title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} ${dialogMode === 'edit' ? 'Updated' : 'Added'}`, description: result.message || `"${trimmedName}" processed.` });
+    if (success) {
+      toast({ title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} ${dialogMode === 'edit' ? 'Updated' : 'Added'}`, description: message });
       handleCloseDialog();
     } else {
-      form.setError("name", {type: "manual", message: result?.message || "An unknown error occurred."})
-      toast({ title: "Error", description: result?.message || "An unknown error occurred.", variant: "destructive" });
+      form.setError("name", {type: "manual", message: message || "An unknown error occurred."})
+      toast({ title: "Error", description: message || "An unknown error occurred.", variant: "destructive" });
     }
   };
 
-  const openDeleteConfirmation = (name: string) => {
-    setNameToDelete(name); 
+  const openDeleteConfirmation = (item: {id: string, name: string}) => { // Takes item object
+    setItemToDelete(item);
     setAlertOpen(true);
   };
 
   const closeDeleteConfirmation = () => {
     setAlertOpen(false);
-    setNameToDelete(null);
+    setItemToDelete(null);
   };
 
-  const executeDelete = () => {
-    if (nameToDelete) {
-      onDelete(nameToDelete, itemType); 
-      toast({ title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} Deleted`, description: `"${nameToDelete}" removed.`, variant: "destructive" });
+  const executeDelete = async () => {
+    if (itemToDelete) {
+      const success = await onDelete(itemToDelete.id, itemType);
+      if (success) {
+        toast({ title: `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} Deleted`, description: `"${getDisplayValue(itemToDelete.name)}" removed.`, variant: "default" });
+      } else {
+         toast({ title: "Error Deleting", description: useSettingsStore.getState().error || `Failed to delete ${itemType}.`, variant: "destructive" });
+      }
     }
     closeDeleteConfirmation();
   };
-  
+
   const isThisListDialogActive = isFormDialogOpen && activeDialogType === itemType;
-  const displayItems = items.filter(item => typeof item === 'string' && item.trim() !== "");
+  const displayItems = items.filter(item => item && typeof item.id === 'string' && item.id.trim() !== "" && typeof item.name === 'string' && item.name.trim() !== "");
+
 
   return (
     <Card className="h-full flex flex-col">
@@ -171,15 +180,15 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           <PlusCircle className="mr-2 h-4 w-4" />Add
         </Button>
       </CardHeader>
-      <CardContent className="flex-grow overflow-hidden"> 
-        <ScrollArea className="h-full max-h-[200px] sm:max-h-[250px] md:max-h-[300px] pr-3"> 
+      <CardContent className="flex-grow overflow-hidden">
+        <ScrollArea className="h-full max-h-[200px] sm:max-h-[250px] md:max-h-[300px] pr-3">
           <div className="space-y-2">
             {isLoading ? (
               Array(3).fill(null).map((_, index) => (
                 <div key={`skel-${itemType}-${index}`} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><Skeleton className="h-5 w-2/3 rounded-md" /><div className="space-x-1"><Skeleton className="h-8 w-8 rounded-md" /><Skeleton className="h-8 w-8 rounded-md" /></div></div>
               ))
-            ) : displayItems.length > 0 ? displayItems.map((item) => ( 
-              <div key={item} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{item}</span><div className="space-x-1 shrink-0"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item)} aria-label={`Edit ${item}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${item}`}><Trash2 className="h-4 w-4" /></Button></div></div>
+            ) : displayItems.length > 0 ? displayItems.map((item) => (
+              <div key={item.id} className="flex items-center justify-between p-2 border rounded-md bg-muted/50"><span className="truncate pr-2 max-w-[calc(100%-6rem)] sm:max-w-[calc(100%-7rem)]">{getDisplayValue(item.name)}</span><div className="space-x-1 shrink-0"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(item.id)} aria-label={`Edit ${getDisplayValue(item.name)}`}><Edit className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10 h-8 w-8" onClick={() => openDeleteConfirmation(item)} aria-label={`Delete ${getDisplayValue(item.name)}`}><Trash2 className="h-4 w-4" /></Button></div></div>
             )) : <p className="text-sm text-muted-foreground text-center py-4">No {itemType}s defined. Add one to get started.</p>}
           </div>
         </ScrollArea>
@@ -190,7 +199,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
             <DialogHeader>
               <DialogTitle>{dialogMode === 'edit' ? 'Edit' : 'Add New'} {itemType.charAt(0).toUpperCase() + itemType.slice(1)}</DialogTitle>
               <DialogDescription>
-                {dialogMode === 'edit' && currentEditingName ? `Update the name for "${currentEditingName}".` : `Enter the name for the new ${itemType}.`}
+                {dialogMode === 'edit' && currentEditingId ? `Update the name for "${getDisplayValue(items.find(i=>i.id === currentEditingId)?.name || "")}".` : `Enter the name for the new ${itemType}.`}
               </DialogDescription>
             </DialogHeader>
             <Form {...form}>
@@ -219,13 +228,13 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
           </DialogContent>
         </Dialog>
 
-      {nameToDelete && (
+      {itemToDelete && (
         <AlertDialog open={alertOpen} onOpenChange={(isOpen) => { if (!isOpen) closeDeleteConfirmation(); else setAlertOpen(true); }}>
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
               <AlertDialogDescription>
-                Deleting {itemType} "{nameToDelete}" might affect existing records. This action cannot be undone.
+                Deleting {itemType} "{getDisplayValue(itemToDelete.name)}" might affect existing records. This action cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -266,27 +275,23 @@ export default function SettingsPage() {
     categories: storeCategories, addCategory, updateCategory, deleteCategory,
     units: storeUnits, addUnit, updateUnit, deleteUnit,
     suppliers: storeSuppliers, addSupplier, updateSupplier, deleteSupplier,
+    fetchCategories, fetchUnits, fetchSuppliers, // Add fetch functions here
+    isLoading: isLoadingSettings,
   } = useSettingsStore();
 
   const [isClient, setIsClient] = React.useState(false);
 
   React.useEffect(() => {
     setIsClient(true);
-  }, []);
+    // Fetch initial data for categories, units, and suppliers
+    fetchCategories();
+    fetchUnits();
+    fetchSuppliers();
+  }, [fetchCategories, fetchUnits, fetchSuppliers]);
 
-  const displayCategories = React.useMemo(() => isClient ? storeCategories.map(cat => getDisplayValue(cat)) : [], [isClient, storeCategories]);
-  const displayUnits = React.useMemo(() => isClient ? storeUnits.map(unit => getDisplayValue(unit)) : [], [isClient, storeUnits]);
-  const displaySuppliers = React.useMemo(() => isClient ? storeSuppliers.map(sup => getDisplayValue(sup)) : [], [isClient, storeSuppliers]);
-
-
-  const commonActions = {
-    category: { add: addCategory, update: updateCategory, delete: deleteCategory },
-    unit: { add: addUnit, update: updateUnit, delete: deleteUnit },
-    supplier: { add: addSupplier, update: updateSupplier, delete: deleteSupplier },
-  };
 
   return (
-    <fm.div 
+    <fm.div
       className="flex flex-col gap-6 md:gap-8 w-full"
       variants={pageVariants}
       initial="hidden"
@@ -298,7 +303,7 @@ export default function SettingsPage() {
           <Card>
               <CardHeader><CardTitle>Manage Staff Members</CardTitle><CardDescription>Add, edit, or remove staff members.</CardDescription></CardHeader>
               <CardContent className="flex justify-center items-center py-6 relative aspect-video">
-                <Image src="https://placehold.co/300x200.png" alt="Staff management illustration" layout="fill" objectFit="cover" className="rounded-md opacity-70" data-ai-hint="team collaboration meeting" />
+                 {/* Removed background image */}
               </CardContent>
               <CardFooter>
                 <Popover>
@@ -315,7 +320,7 @@ export default function SettingsPage() {
           <Card>
               <CardHeader><CardTitle>Manage Grades/Classes</CardTitle><CardDescription>Add, edit, or remove grades or classes.</CardDescription></CardHeader>
               <CardContent className="flex justify-center items-center py-6 relative aspect-video">
-                 <Image src="https://placehold.co/300x200.png" alt="Grades management illustration" layout="fill" objectFit="cover" className="rounded-md opacity-70" data-ai-hint="classroom students education" />
+                 {/* Removed background image */}
               </CardContent>
               <CardFooter>
                 <Popover>
@@ -335,33 +340,33 @@ export default function SettingsPage() {
           title="Item Categories"
           description="Manage categories for inventory items."
           itemType="category"
-          items={displayCategories}
-          onAdd={(name, type) => commonActions[type].add(name)} 
-          onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)} 
-          onDelete={(name, type) => commonActions[type].delete(name)} 
-          isLoading={!isClient}
+          items={storeCategories}
+          onAdd={(name, type) => addCategory({ name })}
+          onUpdate={(id, newName, type) => updateCategory(id, { name: newName })}
+          onDelete={(id, type) => deleteCategory(id)}
+          isLoading={!isClient || isLoadingSettings}
         />
 
         <EditableNameList
           title="Item Units"
           description="Manage units of measurement for items."
           itemType="unit"
-          items={displayUnits}
-          onAdd={(name, type) => commonActions[type].add(name)}
-          onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
-          onDelete={(name, type) => commonActions[type].delete(name)}
-          isLoading={!isClient}
+          items={storeUnits}
+          onAdd={(name, type) => addUnit({ name })}
+          onUpdate={(id, newName, type) => updateUnit(id, { name: newName })}
+          onDelete={(id, type) => deleteUnit(id)}
+          isLoading={!isClient || isLoadingSettings}
         />
 
         <EditableNameList
           title="Suppliers"
           description="Manage list of suppliers."
           itemType="supplier"
-          items={displaySuppliers}
-          onAdd={(name, type) => commonActions[type].add(name)}
-          onUpdate={(oldName, newName, type) => commonActions[type].update(oldName, newName)}
-          onDelete={(name, type) => commonActions[type].delete(name)}
-          isLoading={!isClient}
+          items={storeSuppliers}
+          onAdd={(name, type) => addSupplier({ name })}
+          onUpdate={(id, newName, type) => updateSupplier(id, { name: newName })}
+          onDelete={(id, type) => deleteSupplier(id)}
+          isLoading={!isClient || isLoadingSettings}
         />
       </div>
     </fm.div>

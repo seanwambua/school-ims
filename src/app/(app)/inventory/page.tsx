@@ -65,19 +65,19 @@ import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dial
 import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
 import { getEncryptionStatus, ENCRYPTION_PREFIX } from '@/lib/localStorageEncryptionService';
 import { motion as fm } from "framer-motion";
-import Image from "next/image";
+// Removed Image import as it's no longer used for background
 
 
 const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
     name: "", description: "", quantity: 0,
-    reorderPoint: 0, 
+    reorderPoint: 0,
     // Relational IDs
-    categoryId: "", 
+    categoryId: "",
     unitId: "",
     locationId: "", // This will be the ID
     supplierId: "",
-    location: "" // Keep this for form handling if location is selected by name
+    // location: "" // Keep this for form handling if location is selected by name // This field is no longer in ItemFormValues
 };
 
 const pageVariants = {
@@ -105,10 +105,10 @@ export default function InventoryPage() {
   } = useInventoryStore();
 
   // Fetch categories, units, suppliers from settings store for dropdowns
-  const { 
-    categories, units, suppliers, 
+  const {
+    categories, units, suppliers,
     fetchCategories, fetchUnits, fetchSuppliers,
-    addCategory, addUnit, addSupplier, 
+    addCategory, addUnit, addSupplier,
     // getCategoryById, getUnitById, getSupplierById // Not directly used here but good for store
   } = useSettingsStore();
 
@@ -176,14 +176,14 @@ export default function InventoryPage() {
         editItemForm.reset({
           name: getDisplayValue(currentItem.name),
           description: getDisplayValue(currentItem.description),
-          quantity: currentItem.quantity, 
-          reorderPoint: currentItem.reorderPoint || 0, 
+          quantity: currentItem.quantity,
+          reorderPoint: currentItem.reorderPoint || 0,
           // Use IDs for relational fields
           categoryId: currentItem.categoryId || "",
           unitId: currentItem.unitId || "",
           locationId: currentItem.locationId || "",
           supplierId: currentItem.supplierId || "",
-          location: currentItem.location?.name || "", // Keep for potential display in form if needed
+          // location: currentItem.location?.name || "", // This field is no longer in ItemFormValues
         });
       }
     } else if (!uiStore.isEditItemDialogOpen) {
@@ -207,12 +207,7 @@ export default function InventoryPage() {
   };
 
   const handleAddItemSubmit = async (values: ItemFormValues) => {
-    // API now expects IDs for category, unit, supplier, location
-    // The form should provide these IDs.
-    // The 'location' field in values might be the name if a new location was created via form,
-    // but the API for creating item might expect locationId or handle name resolution.
-    // For now, assuming values.locationId, values.categoryId etc. are correctly populated with IDs.
-    const newItem = await addItemToStore(values); 
+    const newItem = await addItemToStore(values);
     if (newItem) {
         toast({
           title: "Item Added",
@@ -238,8 +233,7 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
     }
-    
-    // Similar to addItemSubmit, values should contain IDs for relations
+
     const success = await updateItemInStore(uiStore.editingItemId, values);
     if (success) {
       const updatedItem = getItemById(uiStore.editingItemId);
@@ -264,7 +258,6 @@ export default function InventoryPage() {
     }
 
     const updatesToApply: BatchItemUpdatesType = {};
-    // When using IDs, the values from the form (e.g., values.categoryId) are already the IDs.
     if (values.updateCategory && values.categoryId) updatesToApply.categoryId = values.categoryId;
     if (values.updateUnit && values.unitId) updatesToApply.unitId = values.unitId;
     if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId;
@@ -357,7 +350,6 @@ export default function InventoryPage() {
 
   const itemsForDisplay = React.useMemo(() => {
     if (!isClient) return [];
-    // Assuming storeItems now includes populated category, unit, supplier, location objects
     return storeItems.map(item => ({
       ...item,
       name: getDisplayValue(item.name),
@@ -371,7 +363,7 @@ export default function InventoryPage() {
 
   const locationsForDisplay = React.useMemo(() => {
     if(!isClient) return [];
-    return storeLocationsFromInventoryStore.map(loc => ({ // Use storeLocationsFromInventoryStore
+    return storeLocationsFromInventoryStore.map(loc => ({
         ...loc,
         name: getDisplayValue(loc.name),
         description: getDisplayValue(loc.description),
@@ -424,8 +416,6 @@ export default function InventoryPage() {
   };
 
   const handleBatchDeleteLocation = async () => {
-     const locationsToDeleteDetails = selectedLocationIds.map(id => getLocationById(id)).filter(Boolean);
-     // API will handle check for items in location, but good to double check client side if possible
      const success = await deleteMultipleLocations(selectedLocationIds);
     if (success) {
         toast({
@@ -456,11 +446,11 @@ export default function InventoryPage() {
   };
 
   const handleExportDecryptedInventoryCSV = () => {
-    if (storeItems.length === 0) { // Use raw storeItems for export source
+    if (storeItems.length === 0) {
       toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
       return;
     }
-    const dataToExport = storeItems.map(item => ({ // Map over raw storeItems
+    const dataToExport = storeItems.map(item => ({
       Name: getDisplayValue(item.name),
       Category: item.category ? getDisplayValue(item.category.name) : '',
       Quantity: item.quantity,
@@ -469,7 +459,7 @@ export default function InventoryPage() {
       Location: item.location ? getDisplayValue(item.location.name) : '',
       Supplier: item.supplier ? getDisplayValue(item.supplier.name) : '',
       Description: getDisplayValue(item.description) || '',
-      'Last Updated': safeFormatDate(item.lastUpdated),
+      'Last Updated': safeFormatDate(item.updatedAt), // Changed from lastUpdated
     }));
 
     const now = new Date();
@@ -487,17 +477,14 @@ export default function InventoryPage() {
       return;
     }
     try {
-      // If encryption is handled at API/DB level, this export should fetch encrypted data or
-      // export the current store state (which should reflect DB, possibly unencrypted if API decrypts)
-      // For mock encryption, this would re-encrypt.
-      // Assuming direct export of current storeItems, and mockEncrypt for demonstration.
       const dataToExport = storeItems.map(item => ({
         ...item,
-        lastUpdated: item.lastUpdated.toISOString(), 
+        createdAt: item.createdAt.toISOString(), // Serialize dates
+        updatedAt: item.updatedAt.toISOString(), // Serialize dates
       }));
       const jsonString = JSON.stringify(dataToExport, null, 2);
-      
-      const stringToExport = mockEncrypt(jsonString); 
+
+      const stringToExport = mockEncrypt(jsonString);
 
       const now = new Date();
       const dateString = now.toISOString().split('T')[0];
@@ -525,7 +512,7 @@ export default function InventoryPage() {
     }
   }
 
-  if (isLoadingInventory && !isClient) { 
+  if (isLoadingInventory && !isClient) {
     return (
       <div className="flex flex-col gap-6 md:gap-8 w-full">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -538,14 +525,14 @@ export default function InventoryPage() {
               <Skeleton className="h-4 w-1/2 mt-2 rounded-md" />
             </CardHeader>
             <CardContent>
-                <Skeleton className="h-10 w-full mb-6 rounded-md" /> 
-                <Skeleton className="h-96 w-full rounded-md" /> 
+                <Skeleton className="h-10 w-full mb-6 rounded-md" />
+                <Skeleton className="h-96 w-full rounded-md" />
             </CardContent>
         </Card>
          <Card>
             <CardHeader><Skeleton className="h-6 w-1/4 rounded-md" /><Skeleton className="h-4 w-1/2 mt-2 rounded-md" /></CardHeader>
             <CardContent>
-                <Skeleton className="h-48 w-full rounded-md" /> 
+                <Skeleton className="h-48 w-full rounded-md" />
             </CardContent>
         </Card>
       </div>
@@ -571,16 +558,7 @@ export default function InventoryPage() {
 
       <Card>
         <CardHeader className="relative">
-            <div className="absolute top-4 right-4 h-32 w-48 rounded-md overflow-hidden opacity-20 dark:opacity-10">
-                 <Image 
-                    src="https://placehold.co/300x200.png" 
-                    alt="Abstract inventory background" 
-                    layout="fill" 
-                    objectFit="cover" 
-                    data-ai-hint="inventory items warehouse"
-                    className="pointer-events-none"
-                 />
-            </div>
+            {/* Removed background image */}
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>Overview of all items currently in your inventory.</CardDescription>
         </CardHeader>
@@ -663,7 +641,7 @@ export default function InventoryPage() {
                     </div>
                 </div>
             )}
-             {!isClient && filteredAndSortedItems.length === 0 && storeItems.length > 0 && totalItemPages > 1 && ( 
+             {!isClient && filteredAndSortedItems.length === 0 && storeItems.length > 0 && totalItemPages > 1 && (
                 <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
                     <Skeleton className="h-5 w-20 rounded-md" />
                     <div className="flex space-x-2">
@@ -783,14 +761,13 @@ export default function InventoryPage() {
             <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
               <ItemForm
                 form={addItemForm}
-                // Pass fetched and processed categories, units, suppliers, locations
-                categories={categories.map(c => ({id: c.id, name: getDisplayValue(c.name)}))} 
-                units={units.map(u => ({id: u.id, name: getDisplayValue(u.name)}))}
-                locations={locationsForDisplay} 
-                suppliers={suppliers.map(s => ({id: s.id, name: getDisplayValue(s.name)}))}
-                addCategory={addCategory} 
-                addUnit={addUnit}
-                addSupplier={addSupplier}
+                categories={categories}
+                units={units}
+                locations={locationsForDisplay}
+                suppliers={suppliers}
+                // addCategory={addCategory} // Removed direct add functions, handled via select dialog
+                // addUnit={addUnit}
+                // addSupplier={addSupplier}
                 isEditing={false}
               />
               <DialogFooter className="pt-6">
@@ -815,13 +792,13 @@ export default function InventoryPage() {
                       <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
                           <ItemForm
                               form={editItemForm}
-                              categories={categories.map(c => ({id: c.id, name: getDisplayValue(c.name)}))}
-                              units={units.map(u => ({id: u.id, name: getDisplayValue(u.name)}))}
+                              categories={categories}
+                              units={units}
                               locations={locationsForDisplay}
-                              suppliers={suppliers.map(s => ({id: s.id, name: getDisplayValue(s.name)}))}
-                              addCategory={addCategory}
-                              addUnit={addUnit}
-                              addSupplier={addSupplier}
+                              suppliers={suppliers}
+                              // addCategory={addCategory} // Removed
+                              // addUnit={addUnit}         // Removed
+                              // addSupplier={addSupplier} // Removed
                               isEditing={true}
                           />
                           <DialogFooter className="pt-6">
@@ -846,10 +823,10 @@ export default function InventoryPage() {
         form={batchEditItemForm}
         onSubmit={handleBatchEditItemSubmit}
         selectedItemCount={selectedItemIds.length}
-        inventoryLocations={locationsForDisplay} // Pass display-ready locations
-        categories={categories} // Pass raw categories from settings store
-        units={units} // Pass raw units
-        suppliers={suppliers} // Pass raw suppliers
+        inventoryLocations={locationsForDisplay}
+        categories={categories}
+        units={units}
+        suppliers={suppliers}
       />
 
       <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
@@ -882,7 +859,7 @@ export default function InventoryPage() {
                       <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
                         <FormLabel className="sm:text-right">Description</FormLabel>
                         <FormControl className="sm:col-span-3">
-                          <Input placeholder="Optional details" {...field} />
+                          <Input placeholder="Optional details" {...field} value={field.value ?? ''} />
                         </FormControl>
                          <FormMessage className="sm:col-span-3 sm:col-start-2" />
                       </FormItem>
@@ -932,7 +909,7 @@ export default function InventoryPage() {
                           <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
                           <FormLabel className="sm:text-right">Description</FormLabel>
                           <FormControl className="sm:col-span-3">
-                              <Input {...field} />
+                              <Input {...field} value={field.value ?? ''}/>
                           </FormControl>
                            <FormMessage className="sm:col-span-3 sm:col-start-2" />
                           </FormItem>
@@ -1016,5 +993,3 @@ export default function InventoryPage() {
     </fm.div>
   );
 }
-
-    

@@ -10,7 +10,7 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator, 
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
     DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
@@ -59,12 +59,13 @@ import { purchaseOrderFormSchema, type PurchaseOrderFormValues } from '@/lib/sch
 import { PurchaseOrderForm } from '@/components/purchase-order-form';
 import Link from 'next/link';
 import { motion } from "framer-motion";
-import Image from "next/image";
+// Removed Image import
+
 
 const ITEMS_PER_PAGE = 10;
 
 const defaultPurchaseOrderFormValues: PurchaseOrderFormValues = {
-    supplier: "",
+    supplierId: null, // Changed from supplier string
     notes: "",
     items: [{ itemName: "", quantity: 1, description: "", unit: "" }],
 };
@@ -122,25 +123,25 @@ export default function PurchaseOrdersPage() {
 
     React.useEffect(() => {
       setIsClient(true);
-    }, []); 
+    }, []);
 
      React.useEffect(() => {
         if (editingPurchaseOrderId && isEditPurchaseOrderDialogOpen) {
             const poData = getPurchaseOrderById(editingPurchaseOrderId);
             if (poData) {
                 editPOForm.reset({
-                    supplier: getDisplayValue(poData.supplier) || "",
+                    supplierId: poData.supplierId || null,
                     notes: getDisplayValue(poData.notes) || "",
                     items: (poData.items || []).map(item => ({
-                        itemId: item.itemId,
+                        itemId: item.inventoryItemId, // Prisma uses inventoryItemId
                         itemName: getDisplayValue(item.itemName),
                         quantity: item.quantity,
-                        description: getDisplayValue(item.description) || "",
-                        unit: getDisplayValue(item.unit) || "",
+                        description: getDisplayValue(item.itemDescription) || "",
+                        unit: getDisplayValue(item.itemUnit) || "",
                     })),
                 });
             }
-        } else if (!isEditPurchaseOrderDialogOpen) { 
+        } else if (!isEditPurchaseOrderDialogOpen) {
             editPOForm.reset(defaultPurchaseOrderFormValues);
         }
     }, [editingPurchaseOrderId, isEditPurchaseOrderDialogOpen, getPurchaseOrderById, editPOForm]);
@@ -153,7 +154,7 @@ export default function PurchaseOrdersPage() {
             const searchTermLower = searchTerm.toLowerCase();
             const matchesSearch = searchTermLower === '' ||
                 getDisplayValue(po.poNumber).toLowerCase().includes(searchTermLower) ||
-                (getDisplayValue(po.supplier) && getDisplayValue(po.supplier).toLowerCase().includes(searchTermLower)) ||
+                (po.supplier && getDisplayValue(po.supplier.name).toLowerCase().includes(searchTermLower)) ||
                 (po.items || []).some(item => getDisplayValue(item.itemName).toLowerCase().includes(searchTermLower));
 
             const matchesStatus = statusFilter === 'all' || getDisplayValue(po.status) === statusFilter;
@@ -172,7 +173,7 @@ export default function PurchaseOrdersPage() {
     const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => { setSearchTerm(event.target.value); setCurrentPage(1); };
     const handleStatusChange = (value: string) => { setStatusFilter(value as PurchaseOrderStatus | 'all'); setCurrentPage(1); };
 
-    const getStatusBadgeVariant = (status: PurchaseOrderStatus) => {
+    const getStatusBadgeVariant = (status: PurchaseOrderStatus | undefined) => {
         switch (getDisplayValue(status)) {
             case 'Draft': return 'secondary';
             case 'Pending Approval': return 'outline';
@@ -189,25 +190,13 @@ export default function PurchaseOrdersPage() {
         openAddPurchaseOrderDialog();
     };
 
-    const handleAddPOSubmit = (values: PurchaseOrderFormValues) => {
-        const orderItems: PurchaseOrderItem[] = values.items.map(item => ({
-            itemId: item.itemId, 
-            itemName: prepareValueForStorage(item.itemName)!, 
-            quantity: item.quantity, 
-            description: prepareOptionalValueForStorage(item.description), 
-            unit: prepareOptionalValueForStorage(item.unit),
-        }));
-        try {
-            addPurchaseOrder({ 
-                supplier: prepareOptionalValueForStorage(values.supplier), 
-                notes: prepareOptionalValueForStorage(values.notes), 
-                items: orderItems, 
-                createdBy: prepareValueForStorage("staff-current-user-mock")! 
-            });
+    const handleAddPOSubmit = async (values: PurchaseOrderFormValues) => {
+        const newPO = await addPurchaseOrder(values);
+        if (newPO) {
             toast({ title: "Purchase Order Created", description: "The new purchase order has been saved as a draft." });
             closeAddPurchaseOrderDialog();
-        } catch (error: any) {
-            toast({ title: "Error", description: "Failed to create purchase order. Please try again.", variant: "destructive" });
+        } else {
+            toast({ title: "Error", description: usePurchaseOrderStore.getState().error || "Failed to create purchase order.", variant: "destructive" });
         }
     };
 
@@ -224,99 +213,64 @@ export default function PurchaseOrdersPage() {
         }
     };
 
-    const handleEditPOSubmit = (values: PurchaseOrderFormValues) => {
+    const handleEditPOSubmit = async (values: PurchaseOrderFormValues) => {
         if (!editingPurchaseOrderId) {
              toast({ title: "Error", description: "Cannot update PO, original ID not found.", variant: "destructive" });
             return;
         }
-        const poToEdit = getPurchaseOrderById(editingPurchaseOrderId);
-        if(!poToEdit) {
-            toast({ title: "Error", description: "Cannot update PO, original data not found.", variant: "destructive" });
-            return;
-        }
-
-        const orderItems: PurchaseOrderItem[] = values.items.map(item => ({
-            itemId: item.itemId, 
-            itemName: prepareValueForStorage(item.itemName)!, 
-            quantity: item.quantity, 
-            description: prepareOptionalValueForStorage(item.description), 
-            unit: prepareOptionalValueForStorage(item.unit),
-        }));
-        try {
-            updatePurchaseOrder({ 
-                ...poToEdit, 
-                supplier: prepareOptionalValueForStorage(values.supplier), 
-                notes: prepareOptionalValueForStorage(values.notes), 
-                items: orderItems, 
-                status: prepareValueForStorage(getDisplayValue(poToEdit.status) === 'Pending Approval' ? 'Pending Approval' : 'Draft') as PurchaseOrderStatus 
-            });
-            toast({ title: "Purchase Order Updated", description: `Purchase Order ${getDisplayValue(poToEdit.poNumber)} has been updated.` });
+        const success = await updatePurchaseOrder(editingPurchaseOrderId, values);
+        if(success) {
+            const poToEdit = getPurchaseOrderById(editingPurchaseOrderId);
+            toast({ title: "Purchase Order Updated", description: `Purchase Order ${getDisplayValue(poToEdit?.poNumber)} has been updated.` });
             closeEditPurchaseOrderDialog();
-        } catch (error: any) {
-             toast({ title: "Error", description: "Failed to update purchase order. Please try again.", variant: "destructive" });
+        } else {
+             toast({ title: "Error", description: usePurchaseOrderStore.getState().error || "Failed to update purchase order.", variant: "destructive" });
         }
     };
 
 
-    const handleSinglePOStatusUpdate = (poId: string, status: PurchaseOrderStatus) => {
-        const po = getPurchaseOrderById(poId);
-        if (!po) return;
-        
-        const userMessages: Record<PurchaseOrderStatus, string> = {
-            'Approved': `Purchase Order ${getDisplayValue(po.poNumber)} is now Approved.`,
-            'Ordered': `Purchase Order ${getDisplayValue(po.poNumber)} marked as Ordered.`,
-            'Received': `Items for PO ${getDisplayValue(po.poNumber)} received and stock updated/added.`,
-            'Cancelled': `Purchase Order ${getDisplayValue(po.poNumber)} has been Cancelled.`,
-            'Draft': `Purchase Order ${getDisplayValue(po.poNumber)} status reverted to Draft.`,
-            'Pending Approval': `Purchase Order ${getDisplayValue(po.poNumber)} set to Pending Approval.`
+    const handleSinglePOStatusUpdate = async (poId: string, status: PurchaseOrderStatus) => {
+        const success = await updatePurchaseOrderStatus(poId, status, "staff-current-user-mock"); // Placeholder for actual admin user ID
+        if (success) {
+            const po = getPurchaseOrderById(poId);
+            toast({title: `PO ${status}`, description: `Purchase Order ${getDisplayValue(po?.poNumber)} status updated to ${status}.`, variant: status === 'Cancelled' ? "destructive" : "default"});
+        } else {
+            toast({title: "Status Update Failed", description: usePurchaseOrderStore.getState().error || "Failed to update PO status.", variant: "destructive"});
         }
-        const toastVariant = status === 'Cancelled' ? "destructive" : "default";
-
-        if (status === 'Received') { 
-             (po.items || []).forEach(orderItem => {
-                let stockItem = getInventoryItemById(orderItem.itemId || '');
-                if (!stockItem && orderItem.itemId) { stockItem = inventoryItems.find(i => i.id === orderItem.itemId); }
-                else if (!stockItem) { stockItem = inventoryItems.find(i => getDisplayValue(i.name).toLowerCase() === getDisplayValue(orderItem.itemName).toLowerCase()); }
-
-                if (stockItem) {
-                    updateInventoryItem(stockItem.id, { quantity: stockItem.quantity + orderItem.quantity });
-                } else {
-                    const newItemForInventory: ItemFormValues = { 
-                        name: prepareValueForStorage(getDisplayValue(orderItem.itemName))!, 
-                        description: prepareOptionalValueForStorage(getDisplayValue(orderItem.description)), 
-                        category: prepareValueForStorage("Default")!, 
-                        quantity: orderItem.quantity, 
-                        unit: prepareOptionalValueForStorage(getDisplayValue(orderItem.unit) || "Units")!, 
-                        reorderPoint: 10, 
-                        location: prepareOptionalValueForStorage(""), 
-                        supplier: prepareOptionalValueForStorage(getDisplayValue(po.supplier)) 
-                    };
-                    addInventoryItem(newItemForInventory);
-                }
-            });
-        }
-        updatePurchaseOrderStatus(poId, prepareValueForStorage(status) as PurchaseOrderStatus, prepareValueForStorage("staff-current-user-mock"));
-        toast({title: `PO ${status}`, description: userMessages[status], variant: toastVariant});
     };
 
 
     const handleDeleteDraftConfirmation = (poId: string) => { setPurchaseOrderToDeleteId(poId); setIsDeletePurchaseOrderAlertDialogOpen(true); };
-    const executeDeleteDraft = () => { if (poAboutToBeDeleted) { deletePurchaseOrder(poAboutToBeDeleted.id); 
-      toast({title: "Draft Deleted", description: `PO Draft ${getDisplayValue(poAboutToBeDeleted.poNumber)} has been deleted.`}); setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null); }};
-    
-    const executeBatchDeletePO = () => {
-        const deletablePOs = selectedPOIds.filter(id => { 
-            const po = getPurchaseOrderById(id); 
-            return po && (getDisplayValue(po.status) === 'Draft' || getDisplayValue(po.status) === 'Cancelled'); 
+    const executeDeleteDraft = async () => {
+        if (poAboutToBeDeleted) {
+            const success = await deletePurchaseOrder(poAboutToBeDeleted.id);
+            if(success) {
+              toast({title: "Draft Deleted", description: `PO Draft ${getDisplayValue(poAboutToBeDeleted.poNumber)} has been deleted.`});
+            } else {
+              toast({title: "Delete Failed", description: usePurchaseOrderStore.getState().error || "Failed to delete PO draft.", variant: "destructive"});
+            }
+            setIsDeletePurchaseOrderAlertDialogOpen(false);
+            setPurchaseOrderToDeleteId(null);
+        }
+    };
+
+    const executeBatchDeletePO = async () => {
+        const deletablePOs = selectedPOIds.filter(id => {
+            const po = getPurchaseOrderById(id);
+            return po && (getDisplayValue(po.status) === 'Draft' || getDisplayValue(po.status) === 'Cancelled');
         });
 
-        if (deletablePOs.length > 0) { 
-            deleteMultiplePurchaseOrders(deletablePOs); 
-            toast({ title: `${deletablePOs.length} Purchase Order(s) Deleted`, description: "Selected draft or cancelled POs have been removed."}); 
-        } else { 
-            toast({ title: "No POs Deleted", description: "Only Draft or Cancelled POs can be batch deleted.", variant: "destructive" }); 
+        if (deletablePOs.length > 0) {
+            const success = await deleteMultiplePurchaseOrders(deletablePOs);
+            if(success) {
+                toast({ title: `${deletablePOs.length} Purchase Order(s) Deleted`, description: "Selected draft or cancelled POs have been removed."});
+            } else {
+                toast({ title: "Batch Delete Failed", description: usePurchaseOrderStore.getState().error || "Failed to delete some POs.", variant: "destructive"});
+            }
+        } else {
+            toast({ title: "No POs Deleted", description: "Only Draft or Cancelled POs can be batch deleted.", variant: "default" });
         }
-        setIsBatchDeletePODialogOpen(false); 
+        setIsBatchDeletePODialogOpen(false);
         setSelectedPOIds([]);
     };
 
@@ -338,23 +292,19 @@ export default function PurchaseOrdersPage() {
         setBatchActionUserMessage(message);
         setIsBatchStatusUpdateDialogOpen(true);
     };
-    
-    const executeBatchStatusUpdate = () => {
+
+    const executeBatchStatusUpdate = async () => {
         if (!batchActionTargetStatus || selectedPOIds.length === 0) return;
-    
-        const updatedCount = batchUpdatePurchaseOrderStatus(selectedPOIds, prepareValueForStorage(batchActionTargetStatus) as PurchaseOrderStatus, prepareValueForStorage("staff-current-user-mock")); 
-    
+
+        const updatedCount = await batchUpdatePurchaseOrderStatus(selectedPOIds, batchActionTargetStatus, "staff-current-user-mock"); // Placeholder for admin user
+
         if (updatedCount > 0) {
             toast({
                 title: "Batch Update Successful",
                 description: `${updatedCount} purchase order(s) were updated to ${batchActionTargetStatus}. ${selectedPOIds.length - updatedCount > 0 ? `${selectedPOIds.length - updatedCount} PO(s) could not be updated (invalid status or already in target status).` : ''}`,
             });
         } else {
-            toast({
-                title: "Batch Update No Action",
-                description: `No purchase orders were updated to ${batchActionTargetStatus}. They might already be in this status or the transition is not allowed for any selected PO.`,
-                variant: "default", 
-            });
+             toast({title: `Batch Update No Action`, description: `No purchase orders were updated to ${batchActionTargetStatus}. They might already be in this status or the transition is not allowed for any selected PO.`, variant: "default"});
         }
         setSelectedPOIds([]);
         setIsBatchStatusUpdateDialogOpen(false);
@@ -362,8 +312,8 @@ export default function PurchaseOrdersPage() {
     };
 
 
-    const handleGenerateDraftPOs = () => {
-        const lowStockItemsList = getLowStockItems(); 
+    const handleGenerateDraftPOs = async () => {
+        const lowStockItemsList = getLowStockItems();
         if (!isClient || lowStockItemsList.length === 0) {
             toast({ title: "No Low Stock Items", description: "There are no items currently below their reorder point." });
             return;
@@ -373,7 +323,7 @@ export default function PurchaseOrdersPage() {
         purchaseOrders.forEach(po => {
             if (getDisplayValue(po.status) !== 'Received' && getDisplayValue(po.status) !== 'Cancelled') {
                 (po.items || []).forEach(item => {
-                    if (item.itemId) openPOItemIds.add(item.itemId);
+                    if (item.inventoryItemId) openPOItemIds.add(item.inventoryItemId);
                 });
             }
         });
@@ -387,7 +337,7 @@ export default function PurchaseOrdersPage() {
 
         const itemsBySupplier: Record<string, InventoryItemType[]> = {};
         itemsToOrder.forEach(item => {
-            const supplierKey = getDisplayValue(item.supplier) || 'NO_SUPPLIER_ASSIGNED';
+            const supplierKey = item.supplierId || 'NO_SUPPLIER_ASSIGNED'; // Use supplierId as key
             if (!itemsBySupplier[supplierKey]) {
                 itemsBySupplier[supplierKey] = [];
             }
@@ -396,48 +346,48 @@ export default function PurchaseOrdersPage() {
 
         let poCreatedCount = 0;
         let itemsAddedToPOCount = 0;
-        Object.entries(itemsBySupplier).forEach(([supplierNameOrKey, supplierItems]) => {
-            const poItems: PurchaseOrderItem[] = supplierItems.map(item => {
+
+        for (const [supplierIdOrKey, supplierItems] of Object.entries(itemsBySupplier)) {
+            const poItems: PurchaseOrderItemSchemaValues[] = supplierItems.map(item => {
                 const reorderPt = typeof item.reorderPoint === 'number' ? item.reorderPoint : 0;
                 const currentQty = typeof item.quantity === 'number' ? item.quantity : 0;
-                const quantityToOrder = Math.max(1, (reorderPt * 2) - currentQty); 
+                const quantityToOrder = Math.max(1, (reorderPt * 2) - currentQty);
                 itemsAddedToPOCount += quantityToOrder;
                 return {
                     itemId: item.id,
-                    itemName: prepareValueForStorage(getDisplayValue(item.name))!,
+                    itemName: getDisplayValue(item.name)!,
                     quantity: quantityToOrder,
-                    description: prepareOptionalValueForStorage(getDisplayValue(item.description)),
-                    unit: prepareOptionalValueForStorage(getDisplayValue(item.unit)),
+                    description: getDisplayValue(item.description),
+                    unit: getDisplayValue(item.unit?.name),
                 };
             });
 
             if (poItems.length > 0) {
-                try {
-                    addPurchaseOrder({
-                        supplier: prepareOptionalValueForStorage(supplierNameOrKey === 'NO_SUPPLIER_ASSIGNED' ? undefined : supplierNameOrKey),
-                        items: poItems,
-                        createdBy: prepareValueForStorage("System Generated")!,
-                        notes: prepareOptionalValueForStorage("Automatically generated for low stock items."),
-                    });
+                const newPO = await addPurchaseOrder({
+                    supplierId: supplierIdOrKey === 'NO_SUPPLIER_ASSIGNED' ? null : supplierIdOrKey,
+                    items: poItems,
+                    notes: "Automatically generated for low stock items.",
+                });
+                if (newPO) {
                     poCreatedCount++;
-                } catch (error: any) {
-                    toast({ title: "Error Generating PO", description: `Could not create PO for supplier ${supplierNameOrKey}.`, variant: "destructive"});
+                } else {
+                    toast({ title: "Error Generating PO", description: `Could not create PO for supplier ID ${supplierIdOrKey}. Error: ${usePurchaseOrderStore.getState().error}`, variant: "destructive"});
                 }
             }
-        });
+        }
 
         if (poCreatedCount > 0) {
             toast({ title: "Draft POs Generated", description: `${poCreatedCount} draft purchase order(s) created, covering ${itemsAddedToPOCount} total item units.` });
-        } else if (itemsToOrder.length > 0) { 
+        } else if (itemsToOrder.length > 0 && poCreatedCount === 0) {
              toast({ title: "No New POs Generated", description: "Could not generate new POs. Please check logs or try manually.", variant: "destructive" });
-        } else { 
+        } else {
             toast({ title: "No Action Needed", description: "All low stock items are already covered or no items are low." });
         }
     };
 
 
     return (
-        <motion.div 
+        <motion.div
           className="flex flex-col gap-6 md:gap-8 w-full"
           variants={pageVariants}
           initial="hidden"
@@ -481,10 +431,10 @@ export default function PurchaseOrdersPage() {
             <div className="flex flex-col sm:flex-row items-center gap-4">
                 <div className="relative w-full sm:max-w-xs md:max-w-sm">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input 
-                        placeholder="Search PO No, Supplier, Item..." 
-                        value={searchTerm} 
-                        onChange={handleSearchChange} 
+                    <Input
+                        placeholder="Search PO No, Supplier, Item..."
+                        value={searchTerm}
+                        onChange={handleSearchChange}
                         className="pl-10 w-full"
                     />
                 </div>
@@ -497,27 +447,18 @@ export default function PurchaseOrdersPage() {
 
             <Card>
                 <CardHeader className="relative">
-                    <div className="absolute top-4 right-4 h-32 w-48 rounded-md overflow-hidden opacity-20 dark:opacity-10">
-                        <Image 
-                            src="https://placehold.co/300x200.png" 
-                            alt="Abstract purchase order background" 
-                            layout="fill" 
-                            objectFit="cover" 
-                            data-ai-hint="logistics shipping boxes"
-                            className="pointer-events-none"
-                        />
-                    </div>
-                    <CardTitle>Purchase Order List</CardTitle> 
-                    <CardDescription>Manage and track all procurement orders.</CardDescription> 
+                    {/* Removed background image */}
+                    <CardTitle>Purchase Order List</CardTitle>
+                    <CardDescription>Manage and track all procurement orders.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader><TableRow><TableHead padding="checkbox" className="w-[40px] sm:w-auto"><Checkbox checked={selectAllPOsCheckedState} onCheckedChange={(checked) => handleSelectAllPOs(Boolean(checked))} aria-label="Select all purchase orders on this page" disabled={!isClient || currentPOs.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>PO No</TableHead><TableHead>Date</TableHead><TableHead>Supplier</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Units</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                             <TableBody>
-                                {!isClient && purchaseOrders.length === 0 ? ( 
+                                {!isClient && purchaseOrders.length === 0 ? (
                                     Array(5).fill(null).map((_, index) => ( <TableRow key={`skeleton-po-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-20 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-24 rounded-full" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
-                                ) : currentPOs.length > 0 ? ( currentPOs.map((po, index) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedPOIds.includes(po.id)} onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))} aria-label={`Select purchase order ${getDisplayValue(po.poNumber)}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{getDisplayValue(po.poNumber)}</TableCell><TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell><TableCell>{getDisplayValue(po.supplier) ?? 'N/A'}</TableCell><TableCell className="hidden md:table-cell">{(po.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantity})`).join(', ').substring(0,50) + ((po.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantity})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell>{(po.items || []).map(item => getDisplayValue(item.unit) || 'N/A').join(', ').substring(0,30) + ((po.items || []).map(item => getDisplayValue(item.unit) || 'N/A').join(', ').length > 30 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">{getDisplayValue(po.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for PO {getDisplayValue(po.poNumber)}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewPODialogInternal(po.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                ) : currentPOs.length > 0 ? ( currentPOs.map((po, index) => ( <TableRow key={po.id} data-state={selectedPOIds.includes(po.id) ? "selected" : ""}><TableCell padding="checkbox"><Checkbox checked={selectedPOIds.includes(po.id)} onCheckedChange={(checked) => handleSelectPO(po.id, Boolean(checked))} aria-label={`Select purchase order ${getDisplayValue(po.poNumber)}`}/></TableCell><TableCell>{startIndex + index + 1}</TableCell><TableCell className="font-medium">{getDisplayValue(po.poNumber)}</TableCell><TableCell><ClientOnlyDate date={po.dateGenerated} /></TableCell><TableCell>{getDisplayValue(po.supplier?.name) ?? 'N/A'}</TableCell><TableCell className="hidden md:table-cell">{(po.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantity})`).join(', ').substring(0,50) + ((po.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantity})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell>{(po.items || []).map(item => getDisplayValue(item.itemUnit) || 'N/A').join(', ').substring(0,30) + ((po.items || []).map(item => getDisplayValue(item.itemUnit) || 'N/A').join(', ').length > 30 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(po.status)} className="whitespace-nowrap">{getDisplayValue(po.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu for PO {getDisplayValue(po.poNumber)}</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewPODialogInternal(po.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
                                         {(getDisplayValue(po.status) === 'Draft' || getDisplayValue(po.status) === 'Pending Approval') && ( <DropdownMenuItem onClick={() => handleOpenEditPODialog(po.id)}><FileEdit className="mr-2 h-4 w-4" /> Edit</DropdownMenuItem> )}
                                         {(getDisplayValue(po.status) === 'Draft' || getDisplayValue(po.status) === 'Pending Approval') && ( <DropdownMenuItem onClick={() => handleSinglePOStatusUpdate(po.id, 'Approved')} className="text-green-600 focus:text-green-700 focus:bg-green-100"><CheckCircle className="mr-2 h-4 w-4" /> Approve PO</DropdownMenuItem> )}
                                         {getDisplayValue(po.status) === 'Approved' && ( <DropdownMenuItem onClick={() => handleSinglePOStatusUpdate(po.id, 'Ordered')}><ShoppingCart className="mr-2 h-4 w-4" /> Mark as Ordered</DropdownMenuItem> )}
@@ -538,7 +479,7 @@ export default function PurchaseOrdersPage() {
                     <DialogHeader><DialogTitle>Create New Purchase Order</DialogTitle><DialogDescription>Fill in the details for the new purchase order.</DialogDescription></DialogHeader>
                     <RHFFormProvider {...addPOForm}>
                         <form onSubmit={addPOForm.handleSubmit(handleAddPOSubmit)}>
-                            <PurchaseOrderForm form={addPOForm} inventoryItems={inventoryItems} suppliers={suppliers.map(getDisplayValue)} units={units.map(getDisplayValue)} addSupplier={addSupplierToStore} addUnit={addUnitToStore} isEditing={false} />
+                            <PurchaseOrderForm form={addPOForm} inventoryItems={inventoryItems} suppliers={suppliers} units={units} addSupplier={addSupplierToStore} addUnit={addUnitToStore} isEditing={false} />
                             <DialogFooter className="pt-6"><DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose><Button type="submit" disabled={addPOForm.formState.isSubmitting}>{addPOForm.formState.isSubmitting ? "Saving..." : "Save as Draft"}</Button></DialogFooter>
                         </form>
                     </RHFFormProvider>
@@ -551,7 +492,7 @@ export default function PurchaseOrdersPage() {
                     {editingPurchaseOrderId && getPurchaseOrderById(editingPurchaseOrderId) ? (
                         <RHFFormProvider {...editPOForm}>
                             <form onSubmit={editPOForm.handleSubmit(handleEditPOSubmit)}>
-                                <PurchaseOrderForm form={editPOForm} inventoryItems={inventoryItems} suppliers={suppliers.map(getDisplayValue)} units={units.map(getDisplayValue)} addSupplier={addSupplierToStore} addUnit={addUnitToStore} isEditing={true}/>
+                                <PurchaseOrderForm form={editPOForm} inventoryItems={inventoryItems} suppliers={suppliers} units={units} addSupplier={addSupplierToStore} addUnit={addUnitToStore} isEditing={true}/>
                                 <DialogFooter className="pt-6"><DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose><Button type="submit" disabled={editPOForm.formState.isSubmitting}>{editPOForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}</Button></DialogFooter>
                             </form>
                         </RHFFormProvider>
@@ -562,16 +503,16 @@ export default function PurchaseOrdersPage() {
             <Dialog open={isViewPurchaseOrderDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) closeViewPurchaseOrderDialog(); }}>
                  <DialogContent className={cn("sm:max-w-3xl po-print-dialog")}> <div className="print-content">
                     <DialogHeader> <DialogTitle>Purchase Order Details: {getDisplayValue(poToView?.poNumber)}</DialogTitle> <DialogDescription> Preview of Purchase Order {getDisplayValue(poToView?.poNumber)}. Generated on <ClientOnlyDate date={poToView?.dateGenerated || new Date()} />. </DialogDescription> </DialogHeader>
-                    {poToView ? ( <div className="grid gap-6 py-4 max-h-[70vh] overflow-y-auto pr-4"> <Card> <CardHeader><CardTitle className="text-lg">Supplier Information</CardTitle></CardHeader> <CardContent className="text-sm space-y-1"> <p><span className="font-semibold">Supplier:</span> {getDisplayValue(poToView.supplier) || 'N/A'}</p> </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Items</CardTitle></CardHeader>
+                    {poToView ? ( <div className="grid gap-6 py-4 max-h-[70vh] overflow-y-auto pr-4"> <Card> <CardHeader><CardTitle className="text-lg">Supplier Information</CardTitle></CardHeader> <CardContent className="text-sm space-y-1"> <p><span className="font-semibold">Supplier:</span> {getDisplayValue(poToView.supplier?.name) || 'N/A'}</p> </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Items</CardTitle></CardHeader>
                     <CardContent>
                         {(poToView.items || []).length > 0 ? (
                         <div className="overflow-x-auto">
-                            <Table> <TableHeader><TableRow><TableHead>Item Name</TableHead><TableHead className="hidden sm:table-cell">Description</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="text-right">Unit</TableHead></TableRow></TableHeader> <TableBody> {(poToView.items || []).map((item, index) => ( <TableRow key={`${getDisplayValue(item.itemName)}-${index}`}> <TableCell className="font-medium">{getDisplayValue(item.itemName)}</TableCell> <TableCell className="hidden sm:table-cell text-muted-foreground">{getDisplayValue(item.description) || '-'}</TableCell> <TableCell className="text-right">{item.quantity}</TableCell> <TableCell className="text-right">{getDisplayValue(item.unit) || 'N/A'}</TableCell> </TableRow> ))} </TableBody> </Table>
+                            <Table> <TableHeader><TableRow><TableHead>Item Name</TableHead><TableHead className="hidden sm:table-cell">Description</TableHead><TableHead className="text-right">Quantity</TableHead><TableHead className="text-right">Unit</TableHead></TableRow></TableHeader> <TableBody> {(poToView.items || []).map((item, index) => ( <TableRow key={`${getDisplayValue(item.itemName)}-${index}`}> <TableCell className="font-medium">{getDisplayValue(item.itemName)}</TableCell> <TableCell className="hidden sm:table-cell text-muted-foreground">{getDisplayValue(item.itemDescription) || '-'}</TableCell> <TableCell className="text-right">{item.quantity}</TableCell> <TableCell className="text-right">{getDisplayValue(item.itemUnit) || 'N/A'}</TableCell> </TableRow> ))} </TableBody> </Table>
                         </div>
                         ) : ( <p className="text-muted-foreground text-center">No items in this purchase order.</p> )}
-                    </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Summary & Notes</CardTitle></CardHeader> <CardContent className="space-y-2 text-sm"> 
-                        <div className="flex justify-between items-center"><span className="font-semibold">Status:</span><Badge variant={getStatusBadgeVariant(poToView.status)}>{getDisplayValue(poToView.status)}</Badge></div> 
-                        <div className="flex justify-between"><span className="font-semibold">Generated By:</span><span>{getDisplayValue(poToView.createdBy)}</span></div> {poToView.dateApproved && <div className="flex justify-between"><span className="font-semibold">Approved By:</span><span>{getDisplayValue(poToView.approvedBy) || 'N/A'} on <ClientOnlyDate date={poToView.dateApproved}/></span></div>} {poToView.dateOrdered && <div className="flex justify-between"><span className="font-semibold">Date Ordered:</span><span><ClientOnlyDate date={poToView.dateOrdered}/></span></div>} {poToView.dateReceived && <div className="flex justify-between"><span className="font-semibold">Date Received:</span><span><ClientOnlyDate date={poToView.dateReceived}/></span></div>} {poToView.dateCancelled && <div className="flex justify-between"><span className="font-semibold">Date Cancelled:</span><span><ClientOnlyDate date={poToView.dateCancelled}/></span></div>} <Separator className="my-2"/> <p><span className="font-semibold">Notes:</span> {getDisplayValue(poToView.notes) || 'No notes provided.'}</p> </CardContent> </Card> </div>
+                    </CardContent> </Card> <Card> <CardHeader><CardTitle className="text-lg">Order Summary & Notes</CardTitle></CardHeader> <CardContent className="space-y-2 text-sm">
+                        <div className="flex justify-between items-center"><span className="font-semibold">Status:</span><Badge variant={getStatusBadgeVariant(poToView.status)}>{getDisplayValue(poToView.status)}</Badge></div>
+                        <div className="flex justify-between"><span className="font-semibold">Generated By:</span><span>{getDisplayValue(poToView.createdBy?.name)}</span></div> {poToView.dateApproved && <div className="flex justify-between"><span className="font-semibold">Approved By:</span><span>{getDisplayValue(poToView.approvedBy?.name) || 'N/A'} on <ClientOnlyDate date={poToView.dateApproved}/></span></div>} {poToView.dateOrdered && <div className="flex justify-between"><span className="font-semibold">Date Ordered:</span><span><ClientOnlyDate date={poToView.dateOrdered}/></span></div>} {poToView.dateReceived && <div className="flex justify-between"><span className="font-semibold">Date Received:</span><span><ClientOnlyDate date={poToView.dateReceived}/></span></div>} {poToView.dateCancelled && <div className="flex justify-between"><span className="font-semibold">Date Cancelled:</span><span><ClientOnlyDate date={poToView.dateCancelled}/></span></div>} <Separator className="my-2"/> <p><span className="font-semibold">Notes:</span> {getDisplayValue(poToView.notes) || 'No notes provided.'}</p> </CardContent> </Card> </div>
                     ) : <div className="py-10 text-center"><p className="text-muted-foreground">Loading purchase order details...</p></div>}
                     <DialogFooter className="pt-4 flex justify-end space-x-2 dialog-footer-print-hidden"> <Button variant="outline" onClick={() => window.print()} className="w-full sm:w-auto"><Printer className="mr-2 h-4 w-4" /> Print PO</Button> <DialogClose asChild><Button type="button" className="w-full sm:w-auto" onClick={closeViewPurchaseOrderDialog}>Close</Button></DialogClose> </DialogFooter>
                 </div></DialogContent>
@@ -579,7 +520,7 @@ export default function PurchaseOrdersPage() {
 
             {poAboutToBeDeleted && ( <AlertDialog open={isDeletePurchaseOrderAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeletePurchaseOrderAlertDialogOpen(isOpen); if (!isOpen) setPurchaseOrderToDeleteId(null);}}> <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete PO draft "{getDisplayValue(poAboutToBeDeleted.poNumber)}".</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeletePurchaseOrderAlertDialogOpen(false); setPurchaseOrderToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteDraft} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog> )}
             <AlertDialog open={isBatchDeletePODialogOpen} onOpenChange={setIsBatchDeletePODialogOpen}> <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Selected Purchase Orders?</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete {selectedPOIds.length} purchase order(s)? This action cannot be undone. Only Draft or Cancelled POs will be deleted.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeBatchDeletePO} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete POs</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-            
+
             <AlertDialog open={isBatchStatusUpdateDialogOpen} onOpenChange={setIsBatchStatusUpdateDialogOpen}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
@@ -588,11 +529,15 @@ export default function PurchaseOrdersPage() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel onClick={() => setIsBatchStatusUpdateDialogOpen(false)}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={executeBatchStatusUpdate}>Confirm Update</AlertDialogAction>
+                        <AlertDialogAction
+                            onClick={executeBatchStatusUpdate}
+                            className={batchActionTargetStatus === 'Cancelled' ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+                        >
+                            Confirm {batchActionTargetStatus ? batchActionTargetStatus.charAt(0).toUpperCase() + batchActionTargetStatus.slice(1) : "Update"}
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </motion.div>
     );
 }
-

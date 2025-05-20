@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload, Lock, Unlock, Search } from "lucide-react"; 
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload, Lock, Unlock, Search } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -54,13 +54,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { requisitionFormSchema, type RequisitionFormValues } from '@/lib/schemas';
-import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form'; 
+import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form';
 import Link from 'next/link';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { motion } from "framer-motion";
-import { RequisitionImportDialog } from '@/components/requisition-import-dialog'; 
-import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils'; 
-import Image from "next/image";
+import { RequisitionImportDialog } from '@/components/requisition-import-dialog';
+import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
+// Removed Image import as it's no longer used for background
 
 
 const ITEMS_PER_PAGE = 10;
@@ -88,7 +88,7 @@ export default function RequisitionsPage() {
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
         isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
         openAddFulfillmentDialog,
-        isRequisitionImportDialogOpen, openRequisitionImportDialog, closeRequisitionImportDialog, 
+        isRequisitionImportDialogOpen, openRequisitionImportDialog, closeRequisitionImportDialog,
     } = useUIDialogStore();
 
     const [currentPage, setCurrentPage] = React.useState(1);
@@ -119,12 +119,12 @@ export default function RequisitionsPage() {
 
     React.useEffect(() => {
       setIsClient(true);
-    }, []); 
+    }, []);
 
-    const requisitionToEditOrAmend = React.useMemo(() => { 
+    const requisitionToEditOrAmend = React.useMemo(() => {
         if (!editingRequisitionId) return null;
         return getRequisitionById(editingRequisitionId);
-    }, [editingRequisitionId, getRequisitionById]); 
+    }, [editingRequisitionId, getRequisitionById]);
 
 
     const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
@@ -135,7 +135,7 @@ export default function RequisitionsPage() {
             const searchNormalized = searchTerm.toLowerCase();
             const matchesSearch = searchTerm === '' ||
                 getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchNormalized) ||
-                getDisplayValue(req.requestedBy.name).toLowerCase().includes(searchNormalized) ||
+                getDisplayValue(req.requestedByStaff?.name || req.requestedByGrade?.name || "").toLowerCase().includes(searchNormalized) ||
                 (req.items || []).some(item => getDisplayValue(item.itemName).toLowerCase().includes(searchNormalized));
 
             const matchesStatus = statusFilter === 'all' || getDisplayValue(req.status) === statusFilter;
@@ -185,35 +185,13 @@ export default function RequisitionsPage() {
         openAddRequisitionDialog();
     };
 
-    const handleAddRequisitionSubmit = (values: RequisitionFormValues) => {
-        const requestedByPlain = values.requesterType === 'Staff'
-            ? staffMembers.find(s => s.id === values.requesterId)
-            : grades.find(g => g.id === values.requesterId);
-
-        if (!requestedByPlain) {
-            toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
-            return;
-        }
-        
-        try {
-            addRequisition({
-                requestedBy: { 
-                    id: requestedByPlain.id, 
-                    name: prepareValueForStorage(getDisplayValue(requestedByPlain.name))!, 
-                    type: values.requesterType as 'Staff' | 'Grade' 
-                },
-                items: values.items.map(item => ({
-                    ...item,
-                    itemName: prepareValueForStorage(item.itemName)!,
-                    itemDescription: prepareOptionalValueForStorage(item.itemDescription),
-                    itemUnit: prepareOptionalValueForStorage(item.itemUnit),
-                })), 
-                reason: prepareOptionalValueForStorage(values.reason),
-            });
+    const handleAddRequisitionSubmit = async (values: RequisitionFormValues) => {
+        const newReq = await addRequisition(values);
+        if (newReq) {
             toast({ title: "Requisition Submitted", description: "Your request has been successfully submitted for approval." });
             closeAddRequisitionDialog();
-        } catch (error: any) {
-            toast({ title: "Error", description: error.message || "Failed to submit requisition. Please try again.", variant: "destructive" });
+        } else {
+            toast({ title: "Error", description: useRequisitionStore.getState().error || "Failed to submit requisition. Please try again.", variant: "destructive" });
         }
     };
 
@@ -228,55 +206,30 @@ export default function RequisitionsPage() {
                 });
                 return;
             }
-            openEditRequisitionDialog(requisitionId); 
+            openEditRequisitionDialog(requisitionId);
         } else {
             toast({ title: "Error", description: "Requisition not found for modification.", variant: "destructive" });
         }
     };
 
-    const handleEditOrAmendRequisitionSubmit = (values: RequisitionFormValues) => {
+    const handleEditOrAmendRequisitionSubmit = async (values: RequisitionFormValues) => {
         if (!editingRequisitionId) {
             toast({ title: "Error", description: "Cannot update requisition, original ID not found.", variant: "destructive" });
             return;
         }
-        const requisitionToUpdate = getRequisitionById(editingRequisitionId); 
+        const requisitionToUpdate = getRequisitionById(editingRequisitionId);
         if (!requisitionToUpdate) {
              toast({ title: "Error", description: "Cannot update requisition, original data not found.", variant: "destructive" });
             return;
         }
-
-        const requestedByPlain = values.requesterType === 'Staff'
-            ? staffMembers.find(s => s.id === values.requesterId)
-            : grades.find(g => g.id === values.requesterId);
-
-        if (!requestedByPlain) {
-            toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
-            return;
-        }
-        
         const operationType = getDisplayValue(requisitionToUpdate.status) === 'Approved' ? 'Amend' : 'Edit';
 
-        try {
-            updateRequisition({
-                id: editingRequisitionId, 
-                requestedBy: { 
-                    id: requestedByPlain.id, 
-                    name: prepareValueForStorage(getDisplayValue(requestedByPlain.name))!, 
-                    type: values.requesterType as 'Staff' | 'Grade' 
-                },
-                items: values.items.map(item => ({
-                     ...item,
-                    itemName: prepareValueForStorage(item.itemName)!,
-                    itemDescription: prepareOptionalValueForStorage(item.itemDescription),
-                    itemUnit: prepareOptionalValueForStorage(item.itemUnit),
-                })), 
-                reason: prepareOptionalValueForStorage(values.reason),
-                // Status and other fields are reset by the store logic
-            });
-            toast({ title: `Requisition ${operationType}ed`, description: `Requisition ${getDisplayValue(requisitionToUpdate.requisitionNumber)} has been ${operationType.toLowerCase()}ed and reset to Pending for re-approval.` });
+        const success = await updateRequisition(editingRequisitionId, values);
+        if (success) {
+            toast({ title: `Requisition ${operationType}ed`, description: `Requisition ${getDisplayValue(requisitionToUpdate.requisitionNumber)} has been ${operationType.toLowerCase()}ed and status may be reset.` });
             closeEditRequisitionDialog();
-        } catch (error: any) {
-            toast({ title: `Error ${operationType}ing Requisition`, description: error.message || `Failed to ${operationType.toLowerCase()} requisition. Please try again.`, variant: "destructive" });
+        } else {
+            toast({ title: `Error ${operationType}ing Requisition`, description: useRequisitionStore.getState().error || `Failed to ${operationType.toLowerCase()} requisition. Please try again.`, variant: "destructive" });
         }
     };
 
@@ -285,27 +238,35 @@ export default function RequisitionsPage() {
         setIsDeleteRequisitionAlertDialogOpen(true);
     };
 
-    const executeDeleteRequisition = () => {
+    const executeDeleteRequisition = async () => {
         if (requisitionAboutToBeDeleted) {
-            deleteRequisition(requisitionAboutToBeDeleted.id);
-            toast({ title: "Requisition Deleted", description: `Requisition ${getDisplayValue(requisitionAboutToBeDeleted.requisitionNumber)} has been deleted.` });
+            const success = await deleteRequisition(requisitionAboutToBeDeleted.id);
+            if (success) {
+                toast({ title: "Requisition Deleted", description: `Requisition ${getDisplayValue(requisitionAboutToBeDeleted.requisitionNumber)} has been deleted.` });
+            } else {
+                 toast({ title: "Error Deleting Requisition", description: useRequisitionStore.getState().error || "Failed to delete requisition.", variant: "destructive" });
+            }
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
         }
     };
 
-    const executeBatchDeleteRequisition = () => {
-        deleteMultipleRequisitions(selectedRequisitionIds);
-        toast({
-        title: `${selectedRequisitionIds.length} Requisition(s) Deleted`,
-        description: "Selected requisitions have been removed.",
-        });
+    const executeBatchDeleteRequisition = async () => {
+        const success = await deleteMultipleRequisitions(selectedRequisitionIds);
+        if (success) {
+            toast({
+            title: `${selectedRequisitionIds.length} Requisition(s) Deleted`,
+            description: "Selected requisitions have been removed.",
+            });
+        } else {
+             toast({ title: "Batch Delete Error", description: useRequisitionStore.getState().error || "An error occurred during batch delete.", variant: "destructive" });
+        }
         setIsBatchDeleteRequisitionDialogOpen(false);
         setSelectedRequisitionIds([]);
     };
 
     const handleSelectAllRequisitions = (checked: boolean | 'indeterminate') => {
-        if (checked === true) { 
+        if (checked === true) {
           setSelectedRequisitionIds(currentRequisitions.map(req => req.id));
         } else {
           setSelectedRequisitionIds([]);
@@ -346,12 +307,12 @@ export default function RequisitionsPage() {
         toast({ title: "No Data", description: "There are no requisitions to export.", variant: "destructive" });
         return;
       }
-      const dataToExport = allRequisitionsForExport.flatMap(req => 
+      const dataToExport = allRequisitionsForExport.flatMap(req =>
         (req.items || []).map(item => ({
           'Requisition No': getDisplayValue(req.requisitionNumber) || '',
           'Date Requested': safeFormatDate(req.dateRequested),
-          'Requested By Name': getDisplayValue(req.requestedBy?.name) || '',
-          'Requested By Type': getDisplayValue(req.requestedBy?.type) || '',
+          'Requested By Name': getDisplayValue(req.requestedByStaff?.name || req.requestedByGrade?.name) || '',
+          'Requested By Type': getDisplayValue(req.requestedByType) || '',
           'Item Name': getDisplayValue(item.itemName) || '',
           'Item Description': getDisplayValue(item.itemDescription) || '',
           'Item Unit': getDisplayValue(item.itemUnit) || '',
@@ -359,25 +320,25 @@ export default function RequisitionsPage() {
           'Quantity Issued': item.quantityIssued || 0,
           'Status': getDisplayValue(req.status) || '',
           'Reason': getDisplayValue(req.reason) || '',
-          'Approved By': getDisplayValue(req.approvedBy) || '',
+          'Approved By': getDisplayValue(req.approvedBy?.name) || '',
           'Date Approved': safeFormatDate(req.dateApproved),
           'Date Issued': safeFormatDate(req.dateIssued),
           'Amended': req.isAmended ? 'Yes' : 'No',
-          'Last Updated': safeFormatDate(req.lastUpdated),
+          'Last Updated': safeFormatDate(req.updatedAt), // Changed from lastUpdated
         }))
       );
-  
+
       const now = new Date();
       const dateString = now.toISOString().split('T')[0];
       const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
       const filename = `requisitions_export_${dateString}_${timeString}.csv`;
-  
+
       exportDataToCSV(dataToExport, filename);
       toast({ title: "Requisitions Exported", description: "Requisition data has been exported to CSV."});
     };
 
     const handleExportEncryptedRequisitions = () => {
-        const allRequisitions = useRequisitionStore.getState().requisitions; // These are already in storage format
+        const allRequisitions = useRequisitionStore.getState().requisitions;
         if (allRequisitions.length === 0) {
             toast({ title: "No Data", description: "There is no requisition data to encrypt and export.", variant: "destructive" });
             return;
@@ -386,12 +347,12 @@ export default function RequisitionsPage() {
              const dataToExport = allRequisitions.map(req => ({
                 ...req,
                 dateRequested: req.dateRequested.toISOString(),
-                lastUpdated: req.lastUpdated.toISOString(),
+                updatedAt: req.updatedAt.toISOString(), // Changed from lastUpdated
                 dateApproved: req.dateApproved ? req.dateApproved.toISOString() : undefined,
                 dateIssued: req.dateIssued ? req.dateIssued.toISOString() : undefined,
             }));
             const jsonString = JSON.stringify(dataToExport, null, 2);
-            const encryptedString = mockEncrypt(jsonString); // Force encryption for export
+            const encryptedString = mockEncrypt(jsonString);
 
             const now = new Date();
             const dateString = now.toISOString().split('T')[0];
@@ -408,7 +369,7 @@ export default function RequisitionsPage() {
 
 
     return (
-        <motion.div 
+        <motion.div
           className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
           variants={pageVariants}
           initial="hidden"
@@ -475,16 +436,7 @@ export default function RequisitionsPage() {
 
             <Card>
                 <CardHeader className="relative">
-                    <div className="absolute top-4 right-4 h-32 w-48 rounded-md overflow-hidden opacity-20 dark:opacity-10">
-                        <Image 
-                            src="https://placehold.co/300x200.png" 
-                            alt="Abstract requisition background" 
-                            layout="fill" 
-                            objectFit="cover" 
-                            data-ai-hint="forms documents"
-                            className="pointer-events-none"
-                        />
-                    </div>
+                    {/* Removed background image */}
                     <CardTitle>Requisition List</CardTitle>
                     <CardDescription>Manage and track all item requests. Actionable requisitions (approve, reject, fulfill) are managed on the <Link href="/fulfillment" className="text-primary underline">Fulfillment page</Link>.</CardDescription>
                 </CardHeader>
@@ -519,7 +471,7 @@ export default function RequisitionsPage() {
                                             {getDisplayValue(req.requisitionNumber)}
                                             {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
                                         </TableCell>
-                                        <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{getDisplayValue(req.requestedBy.name)} ({getDisplayValue(req.requestedBy.type)})</TableCell><TableCell className="hidden md:table-cell">{(req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested}${getDisplayValue(item.itemUnit) ? ` ${getDisplayValue(item.itemUnit)}`: ''})`).join(', ').substring(0,50) + ((req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                        <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{getDisplayValue(req.requestedByStaff?.name || req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell><TableCell className="hidden md:table-cell">{(req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested}${getDisplayValue(item.itemUnit) ? ` ${getDisplayValue(item.itemUnit)}`: ''})`).join(', ').substring(0,50) + ((req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
                                                         {(getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Rejected') && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FileEdit className="mr-2 h-4 w-4" /> Edit Requisition</DropdownMenuItem>)}
                                                         {getDisplayValue(req.status) === 'Approved' && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> Amend Requisition</DropdownMenuItem>)}
                                                          {(getDisplayValue(req.status) === 'Approved' || getDisplayValue(req.status) === 'Partially Issued') && (<><DropdownMenuSeparator /><DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem></>)}
@@ -624,7 +576,7 @@ export default function RequisitionsPage() {
                                         <Button type="button" variant="outline">Cancel</Button>
                                     </DialogClose>
                                     <Button type="submit" disabled={editRequisitionForm.formState.isSubmitting}>
-                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> 
+                                        {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" />
                                             {getDisplayValue(requisitionToEditOrAmend?.status) === 'Approved' ? 'Amend & Re-submit' : 'Save Changes'}
                                         </>}
                                     </Button>
@@ -648,10 +600,10 @@ export default function RequisitionsPage() {
                     {viewingRequisition ? (
                         <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                              <div className="space-y-1">
-                                <p><span className="font-semibold">Requested By:</span> {getDisplayValue(viewingRequisition.requestedBy.name)} ({getDisplayValue(viewingRequisition.requestedBy.type)})</p>
+                                <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name || viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
                                 <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{getDisplayValue(viewingRequisition.status)}</Badge></div>
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {getDisplayValue(viewingRequisition.reason)}</p>}
-                                {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name) || getDisplayValue(viewingRequisition.approvedBy)}</p>}
+                                {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(viewingRequisition.approvedBy?.name)}</p>}
                                 {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
                                 {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
                             </div>
@@ -678,14 +630,14 @@ export default function RequisitionsPage() {
                                                 let totalIssuedForItem = 0;
                                                 if (getDisplayValue(viewingRequisition.status) === 'Partially Issued' || getDisplayValue(viewingRequisition.status) === 'Issued') {
                                                     totalIssuedForItem = fulfillments
-                                                        .filter(ful => getDisplayValue(ful.requisitionId) === viewingRequisition.id && Array.isArray(ful.items) && ful.items.some(fi => getDisplayValue(fi.itemId) === getDisplayValue(item.itemId) || (!item.itemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName))))
-                                                        .reduce((sum, ful) => sum + (ful.items.find(fi => getDisplayValue(fi.itemId) === getDisplayValue(item.itemId) || (!item.itemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName)))?.quantityIssued || 0), 0);
+                                                        .filter(ful => getDisplayValue(ful.requisitionId) === viewingRequisition.id && Array.isArray(ful.items) && ful.items.some(fi => getDisplayValue(fi.inventoryItemId) === getDisplayValue(item.inventoryItemId) || (!item.inventoryItemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName))))
+                                                        .reduce((sum, ful) => sum + (ful.items.find(fi => getDisplayValue(fi.inventoryItemId) === getDisplayValue(item.inventoryItemId) || (!item.inventoryItemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName)))?.quantityIssued || 0), 0);
                                                 }
                                                 const quantityRemaining = item.quantityRequested - totalIssuedForItem;
 
                                                 return (
-                                                    <TableRow key={item.itemId || `new-${idx}`}>
-                                                        <TableCell>{getDisplayValue(item.itemName)} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                    <TableRow key={item.inventoryItemId || `new-${idx}`}>
+                                                        <TableCell>{getDisplayValue(item.itemName)} {item.inventoryItemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
                                                         <TableCell className="text-muted-foreground">{getDisplayValue(item.itemDescription) || '-'}</TableCell>
                                                         <TableCell>{getDisplayValue(item.itemUnit) || '-'}</TableCell>
                                                         <TableCell className="text-right">{item.quantityRequested}</TableCell>
@@ -747,7 +699,7 @@ export default function RequisitionsPage() {
                 </AlertDialogContent>
             </AlertDialog>
 
-            <RequisitionImportDialog 
+            <RequisitionImportDialog
                 isOpen={isRequisitionImportDialogOpen}
                 onClose={closeRequisitionImportDialog}
             />
