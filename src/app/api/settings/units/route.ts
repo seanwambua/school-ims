@@ -1,7 +1,6 @@
-
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { unitFormSchema } from '@/lib/schemas'; // Assuming you'll create this similar to categoryFormSchema
+import { unitFormSchema } from '@/lib/schemas'; 
 
 // GET all units
 export async function GET(request: NextRequest) {
@@ -20,7 +19,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const validation = unitFormSchema.safeParse(body); // Use unitFormSchema
+    const validation = unitFormSchema.safeParse(body); 
 
     if (!validation.success) {
       return NextResponse.json({ message: 'Invalid unit data', errors: validation.error.format() }, { status: 400 });
@@ -40,5 +39,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: 'Failed to create unit', error: error.message }, { status: 500 });
   }
 }
-
-    

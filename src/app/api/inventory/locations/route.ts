@@ -1,7 +1,7 @@
-
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { locationFormSchema } from '@/lib/schemas';
+// No Clerk auth needed for these global entities typically
 
 // GET all locations
 export async function GET(request: NextRequest) {

@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -13,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Settings, Shield, ShieldOff, RefreshCw, History, LogOut } from "lucide-react"; 
+import { Settings, RefreshCw, History, LogOut, Shield, ShieldOff } from "lucide-react"; 
 import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
@@ -22,11 +21,9 @@ import { Skeleton } from './ui/skeleton';
 import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
 import { Progress } from "@/components/ui/progress";
 import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore, useAuditLogStore, useUIDialogStore } from '@/lib/store';
-import { useUser, SignOutButton } from '@clerk/nextjs';
 
 export function UserNav() {
   const { toast } = useToast();
-  const { user, isLoaded, isSignedIn } = useUser();
 
   const [isClient, setIsClient] = React.useState(false);
   const [encryptionStatus, setEncryptionStatus] = React.useState<LocalStorageEncryptionStatus>('unknown');
@@ -59,7 +56,6 @@ export function UserNav() {
 
   const isInventoryImportProcessing = useUIDialogStore(state => state.isInventoryImportProcessing);
 
-
   React.useEffect(() => {
     setIsClient(true);
     if (typeof window !== 'undefined') {
@@ -67,93 +63,95 @@ export function UserNav() {
     }
   }, []);
 
-  const handleToggleEncryption = async () => {
+  const handleToggleEncryption = () => {
     if (typeof window === 'undefined' || isProcessingEncryption || isRefreshingData) return;
     
     setIsProcessingEncryption(true);
     setEncryptionProgress(0);
-    const currentStatus = getEncryptionStatus(); 
+    const currentStatus = getEncryptionStatus();
     let result: { success: boolean; message: string } = { success: false, message: "Unknown error during encryption toggle."};
 
     const progressCb: ProgressCallback = (progress) => {
       setEncryptionProgress(progress);
     };
+    
+    // Defer the actual encryption/decryption to allow UI to update first
+    setTimeout(async () => {
+      try {
+        if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
+          result = encryptAllStoreData(progressCb);
+        } else {
+          result = decryptAllStoreData(progressCb);
+        }
 
-    try {
-      if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
-        result = encryptAllStoreData(progressCb);
-      } else {
-        result = decryptAllStoreData(progressCb);
+        const newStatus = getEncryptionStatus();
+        setEncryptionStatus(newStatus); 
+
+        if (result.success) {
+          toast({ title: "Storage Encryption", description: `${result.message}` });
+           setTimeout(() => window.location.reload(), 2500);
+        } else {
+          toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
+        }
+      } catch (error: any) {
+          toast({ title: "Encryption Operation Failed", description: error.message || "An unexpected error occurred.", variant: "destructive" });
+          setEncryptionStatus(getEncryptionStatus()); 
+      } finally {
+          setTimeout(() => {
+              setIsProcessingEncryption(false);
+              setEncryptionProgress(0);
+          }, result && result.success ? 2500 : 500); 
       }
-
-      const newStatus = getEncryptionStatus();
-      setEncryptionStatus(newStatus); 
-
-      if (result.success) {
-        toast({ title: "Storage Encryption", description: `${result.message}` });
-         setTimeout(() => window.location.reload(), 2500);
-      } else {
-        toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
-      }
-    } catch (error: any) {
-        toast({ title: "Encryption Operation Failed", description: error.message || "An unexpected error occurred.", variant: "destructive" });
-        setEncryptionStatus(getEncryptionStatus()); 
-    } finally {
-        setTimeout(() => {
-            setIsProcessingEncryption(false);
-            setEncryptionProgress(0);
-        }, result && result.success ? 2500 : 500); 
-    }
+    }, 0);
   };
 
-  const handleRefreshAllData = async () => {
-    if (isProcessingEncryption || isRefreshingData || isInventoryImportProcessing) return;
+  const handleRefreshAllData = () => {
+    if (isProcessingEncryption || isRefreshingData || isInventoryImportProcessing || anyStoreLoading) return;
+    
     setIsRefreshingData(true);
-    toast({ title: "Refreshing Data", description: "Fetching latest data from the server..." });
+    toast({ title: "Refreshing Data", description: "Fetching latest data..." });
 
-    try {
-      // Store current inventory items before fetch for rudimentary conflict check
-      // const localInventoryBeforeFetch = useInventoryStore.getState().items;
-
-      await Promise.all([
-        fetchInventoryItems(),
-        fetchInventoryLocations(),
-        fetchSettingsCategories(),
-        fetchSettingsUnits(),
-        fetchSettingsSuppliers(),
-        fetchSettingsStaff(),
-        fetchSettingsGrades(),
-        fetchRequisitions(),
-        fetchFulfillments(),
-        fetchPurchaseOrders(),
-        fetchAuditLogs(),
-      ]);
-
-      // Rudimentary conflict check example (can be expanded)
-      // const cloudInventory = useInventoryStore.getState().items;
-      // if (localInventoryBeforeFetch.length > 0 && cloudInventory.length > 0) {
-      //   const firstLocalItem = localInventoryBeforeFetch[0];
-      //   const firstCloudItem = cloudInventory.find(item => item.id === firstLocalItem.id);
-      //   if (firstCloudItem && firstLocalItem.quantity !== firstCloudItem.quantity) {
-      //     const userConfirmed = window.confirm(
-      //       `Data for item '${getDisplayValue(firstCloudItem.name)}' differs. Cloud has quantity: ${firstCloudItem.quantity}, Local had: ${firstLocalItem.quantity}. Overwrite local with cloud version?`
-      //     );
-      //     if (userConfirmed) {
-      //       console.log("User chose to use cloud data. Store is already updated by fetch.");
-      //     } else {
-      //       console.log("User chose to keep local data (Note: Store currently reflects cloud data due to fetch implementation). Further logic needed to truly revert or push local.");
-      //       // TODO: Implement actual revert or push local to server logic if needed
-      //     }
-      //   }
-      // }
-
-      toast({ title: "Data Refreshed", description: "All data has been updated from the server." });
-    } catch (error: any) {
-      console.error("Failed to refresh data:", error);
-      toast({ title: "Refresh Failed", description: error.message || "Could not refresh all data.", variant: "destructive" });
-    } finally {
-      setIsRefreshingData(false);
-    }
+    // Defer the actual refresh logic
+    setTimeout(async () => {
+      const localInventoryBeforeFetch = useInventoryStore.getState().items;
+      try {
+        await Promise.all([
+          fetchInventoryItems(),
+          fetchInventoryLocations(),
+          fetchSettingsCategories(),
+          fetchSettingsUnits(),
+          fetchSettingsSuppliers(),
+          fetchSettingsStaff(),
+          fetchSettingsGrades(),
+          fetchRequisitions(),
+          fetchFulfillments(),
+          fetchPurchaseOrders(),
+          fetchAuditLogs(),
+        ]);
+        
+        const cloudInventory = useInventoryStore.getState().items;
+        if (localInventoryBeforeFetch.length > 0 && cloudInventory.length > 0) {
+          const firstLocalItem = localInventoryBeforeFetch[0];
+          const firstCloudItem = cloudInventory.find(item => item.id === firstLocalItem.id);
+          if (firstCloudItem && firstLocalItem.quantity !== firstCloudItem.quantity) {
+            const userConfirmed = window.confirm(
+              `Data for item '${firstCloudItem.name}' differs. Server has: ${firstCloudItem.quantity}, Local had: ${firstLocalItem.quantity}. Overwrite local with server version?`
+            );
+            if (userConfirmed) {
+              console.log("User chose to use server data. Store is already updated.");
+            } else {
+              console.log("User chose to keep local data (Note: Store currently reflects server data due to fetch). Further logic needed for true revert/push.");
+            }
+          }
+        }
+        toast({ title: "Data Refreshed", description: "All data has been updated." });
+      } catch (error: any) {
+        console.error("Failed to refresh data:", error);
+        toast({ title: "Refresh Failed", description: error.message || "Could not refresh all data.", variant: "destructive" });
+      } finally {
+        setIsRefreshingData(false);
+      }
+    },0);
   };
 
   const getEncryptionIcon = () => {
@@ -176,18 +174,10 @@ export function UserNav() {
     return encryptionStatus === 'encrypted' ? "Status: Encrypted" : "Status: Decrypted";
   };
 
-  if (!isLoaded) { 
+  if (!isClient) { 
     return <Skeleton className="h-8 w-8 rounded-full" />; 
   }
 
-  if (!isSignedIn) {
-    return (
-      <Button asChild>
-        <Link href="/sign-in">Sign In</Link>
-      </Button>
-    );
-  }
-  
   const anyStoreLoading = 
     isInventoryStoreLoading || 
     isSettingsStoreLoading ||
@@ -196,23 +186,30 @@ export function UserNav() {
     isPurchaseOrderStoreLoading ||
     isAuditLogStoreLoading;
 
+  // Placeholder user data
+  const placeholderUser = {
+    fullName: "Admin User",
+    primaryEmailAddress: { emailAddress: "admin@schoolflow.dev" },
+    imageUrl: "https://placehold.co/100x100.png" 
+  };
+
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className={cn("relative h-8 w-8 rounded-full", encryptionStatus === 'encrypted' && "ring-2 ring-primary/50")}>
             <Avatar className="h-8 w-8">
-              <AvatarImage src={user?.imageUrl} alt={user?.fullName || "User Avatar"} />
-              <AvatarFallback>{user?.fullName?.charAt(0) || 'U'}</AvatarFallback>
+              <AvatarImage src={placeholderUser.imageUrl} alt={placeholderUser.fullName || "User Avatar"} />
+              <AvatarFallback>{placeholderUser.fullName?.charAt(0) || 'A'}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-64" align="end" forceMount>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-1">
-              <p className="text-sm font-medium leading-none">{user?.fullName || "User"}</p>
+              <p className="text-sm font-medium leading-none">{placeholderUser.fullName}</p>
               <p className="text-xs leading-none text-muted-foreground">
-                {user?.primaryEmailAddress?.emailAddress || "No email"}
+                {placeholderUser.primaryEmailAddress.emailAddress}
               </p>
             </div>
           </DropdownMenuLabel>
@@ -251,18 +248,25 @@ export function UserNav() {
               <Progress value={encryptionProgress} className="w-[calc(100%-1.5rem)] h-1.5 mt-1 ml-6" />
             )}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <SignOutButton redirectUrl="/sign-in">
-                {/* Clerk's SignOutButton internally handles the click and navigation.
-                    If we need to reset stores *before* Clerk navigates, we'd need a more custom approach.
-                    For now, we rely on the page reload after sign-out to clear client-side Zustand state.
-                */}
-                <Button variant="ghost" className="w-full justify-start px-2 py-1.5 h-auto text-sm">
-                    <LogOut className="mr-2 h-4 w-4" />
-                    <span>Log out</span>
-                </Button>
-            </SignOutButton>
+          {/* Placeholder for Sign Out, as Clerk is removed */}
+           <DropdownMenuSeparator />
+           <DropdownMenuItem onSelect={() => {
+             toast({ title: "Signed Out", description: "You have been signed out."});
+             // Here you might clear local stores or redirect to a public page
+             // For now, just a toast.
+             Object.values(useInventoryStore.getState().reset);
+             Object.values(useSettingsStore.getState().reset);
+             Object.values(useRequisitionStore.getState().reset);
+             Object.values(useFulfillmentStore.getState().reset);
+             Object.values(usePurchaseOrderStore.getState().reset);
+             Object.values(useAuditLogStore.getState().reset);
+             if (typeof window !== 'undefined') {
+                localStorage.clear(); // Clears all localStorage for the domain
+                window.location.href = '/'; // Redirect to home or a login page
+             }
+           }}>
+            <LogOut className="mr-2 h-4 w-4" />
+            <span>Log out (Placeholder)</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

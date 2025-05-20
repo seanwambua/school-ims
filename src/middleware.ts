@@ -1,17 +1,17 @@
+import { NextResponse, type NextRequest } from 'next/server';
 
-import { authMiddleware } from "@clerk/nextjs/server";
-
-export default authMiddleware({
-  // Routes that can be accessed while signed out
-  publicRoutes: ['/sign-in', '/sign-up', '/api/audit-log'], // Making audit log public for now, might need protection
-  // Routes that can always be accessed, and have
-  // no authentication information
-  // ignoredRoutes: ['/no-auth-in-this-route'],
-});
+// Basic middleware example (can be expanded if needed)
+export function middleware(request: NextRequest) {
+  // You can add custom logic here if needed in the future,
+  // for example, for localization, A/B testing, etc.
+  return NextResponse.next();
+}
 
 export const config = {
-  // Protects all routes, including api/trpc.
-  // See https://clerk.com/docs/references/nextjs/auth-middleware
-  // for more information about configuring your Middleware
-  matcher: ["/((?!.+\\.[\\w]+$|_next).*)", "/", "/(api|trpc)(.*)"],
+  matcher: [
+    // Skip Next.js internals and all static files, unless found in search params
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    // Always run for API routes (though API routes now handle their own auth/logic)
+    "/(api|trpc)(.*)",
+  ],
 };

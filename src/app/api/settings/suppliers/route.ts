@@ -26,9 +26,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Invalid supplier data', errors: validation.error.format() }, { status: 400 });
     }
 
-    const { name } = validation.data;
+    const { name } = validation.data; // Assuming supplierFormSchema only has name for now
     const newSupplier = await prisma.supplier.create({
-      data: { name },
+      data: { name }, // Adjust if schema includes more fields like contactName, etc.
     });
     
     return NextResponse.json(newSupplier, { status: 201 });
@@ -37,8 +37,4 @@ export async function POST(request: NextRequest) {
     if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
         return NextResponse.json({ message: 'Supplier name already exists.', error: error.message }, { status: 409 });
     }
-    return NextResponse.json({ message: 'Failed to create supplier', error: error.message }, { status: 500 });
-  }
-}
-
-    
+    return NextResponse.json({ message: 'Failed to create supplier', error: error.message }, { status: 5

@@ -2,6 +2,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { categoryFormSchema } from '@/lib/schemas';
+// No Clerk needed
 
 // GET all categories
 export async function GET(request: NextRequest) {
@@ -37,8 +38,4 @@ export async function POST(request: NextRequest) {
     if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
         return NextResponse.json({ message: 'Category name already exists.', error: error.message }, { status: 409 });
     }
-    return NextResponse.json({ message: 'Failed to create category', error: error.message }, { status: 500 });
-  }
-}
-
-    
+    return NextResponse.json({ message: '

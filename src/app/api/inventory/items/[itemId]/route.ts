@@ -1,7 +1,7 @@
-
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { itemFormSchema } from '@/lib/schemas';
+// Removed Clerk's getAuth
 
 // GET a single item by ID
 export async function GET(request: NextRequest, { params }: { params: { itemId: string } }) {
@@ -19,6 +19,8 @@ export async function GET(request: NextRequest, { params }: { params: { itemId: 
     if (!item) {
       return NextResponse.json({ message: 'Item not found' }, { status: 404 });
     }
+    // With Clerk removed, direct ownership check is removed.
+    // If items were user-specific, you'd need another way to authorize.
     return NextResponse.json(item);
   } catch (error: any) {
     console.error(`API Error fetching item ${itemId}:`, error);
@@ -30,6 +32,7 @@ export async function GET(request: NextRequest, { params }: { params: { itemId: 
 export async function PUT(request: NextRequest, { params }: { params: { itemId: string } }) {
   const { itemId } = params;
   try {
+    // Clerk auth removed. Authorization logic would need to be re-evaluated if necessary.
     const body = await request.json();
     const validation = itemFormSchema.partial().safeParse(body); 
 
@@ -48,13 +51,16 @@ export async function PUT(request: NextRequest, { params }: { params: { itemId: 
         supplierId 
     } = validation.data;
     
+    // Optional: If items are still meant to be user-specific but without Clerk,
+    // you'd need a different way to get a userId or context here if updating user-specific items.
+    // For now, assuming global items or items managed by a system user.
+
     const dataToUpdate: any = {};
     if (name !== undefined) dataToUpdate.name = name;
     if (description !== undefined) dataToUpdate.description = description;
     if (quantity !== undefined) dataToUpdate.quantity = quantity;
     if (reorderPoint !== undefined) dataToUpdate.reorderPoint = reorderPoint;
     
-    // Handle relational updates
     if (locationId !== undefined) {
         dataToUpdate.location = locationId ? { connect: { id: locationId } } : { disconnect: true };
     }
@@ -98,8 +104,7 @@ export async function PUT(request: NextRequest, { params }: { params: { itemId: 
 export async function DELETE(request: NextRequest, { params }: { params: { itemId: string } }) {
   const { itemId } = params;
   try {
-    // Consider implications: what if item is part of requisitions, POs, fulfillments?
-    // Prisma schema onDelete rules will handle this (e.g., Cascade, Restrict, SetNull)
+    // Clerk auth removed. Authorization logic would need to be re-evaluated if necessary.
     await prisma.item.delete({
       where: { id: itemId },
     });
@@ -109,11 +114,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { itemI
     if (error.code === 'P2025') { 
         return NextResponse.json({ message: 'Item not found for deletion.' }, { status: 404 });
     }
-    if (error.code === 'P2003') { // Foreign key constraint failed
+    if (error.code === 'P2003') { 
         return NextResponse.json({ message: 'Cannot delete item. It is referenced in other records (e.g., requisitions, purchase orders, fulfillments).', error: error.message }, { status: 409 });
     }
     return NextResponse.json({ message: 'Failed to delete item', error: error.message }, { status: 500 });
   }
 }
-
-    

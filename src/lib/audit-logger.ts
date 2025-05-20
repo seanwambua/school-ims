@@ -1,23 +1,22 @@
-
 import type { AuditLogActionType, AuditLogStatus, AuditLogEntry as AuditLogEntryTypeFromLib } from '@/lib/types';
-// import { useUser } from '@clerk/nextjs'; // Clerk is disabled
 import { useEffect, useState } from 'react';
 
 // Payload structure for sending to API
 interface AuditLogPayloadForAPI {
-  timestampValue: string; // ISO string
+  timestamp: string; // ISO string
   action: AuditLogActionType;
-  user: string; // Combined user identifier (email, userId, or default)
+  user: string; // Combined user identifier
   details: string;
   status: AuditLogStatus;
   targetId?: string;
   previousState?: Record<string, any> | any[];
   newState?: Record<string, any> | any[];
+  userIdClerk?: string | null; // Keep for schema consistency, will be null
 }
 
 export interface UserContext {
   email?: string | null;
-  userId?: string | null;
+  userId?: string | null; // This used to be Clerk ID, now a general placeholder
   displayName?: string | null; 
 }
 
@@ -31,34 +30,90 @@ interface LogAuditEventParams {
   newState?: Record<string, any> | any[];
 }
 
-
-// Custom hook to get user identity (client-side only)
+// Custom hook to get user identity (client-side only) - Now returns placeholder
 export const useCurrentUserIdentity = (): UserContext => {
-  // Since Clerk is disabled, return placeholder data
-  const [userIdentity, setUserIdentity] = useState<UserContext>({
-    email: "placeholder@example.com",
-    userId: "placeholder-user-id",
-    displayName: "Placeholder User",
-  });
-
-  useEffect(() => {
-    // No Clerk user to fetch, could potentially fetch from another auth system if implemented
-  }, []);
-
-  return userIdentity;
+  return {
+    email: "system@schoolflow.local", // Placeholder email
+    userId: "system-user",            // Placeholder user ID
+    displayName: "System User",      // Placeholder display name
+  };
 };
-
 
 export async function logAuditEvent({
   action,
   details,
   status = 'info',
-  userContext, // This will now use the placeholder from useCurrentUserIdentity or an override
+  userContext, 
   targetId,
   previousState,
   newState
 }: LogAuditEventParams): Promise<void> {
-  // Logging is disabled as MongoDB backend is removed.
-  // console.log(`Audit Log (Clerk Disabled): Action - ${action}, Details - ${details}, Status - ${status}, User - ${userContext?.displayName || 'N/A'}`);
-  return;
+  let effectiveUserContext = userContext;
+  if (typeof window !== 'undefined' && !userContext) {
+    // If no user context is explicitly passed on the client, use the placeholder.
+    // This ensures 'user' field is always populated for the API.
+    // eslint-disable-next-line react-hooks/rules-of-hooks 
+    effectiveUserContext = useCurrentUserIdentity(); 
+  }
+  
+  const userIdentifier = effectiveUserContext?.displayName || effectiveUserContext?.email || effectiveUserContext?.userId || 'System/Unknown';
+
+  const logEntryPayload: AuditLogPayloadForAPI = {
+    timestamp: new Date().toISOString(),
+    action,
+    user: userIdentifier,
+    details,
+    status,
+    targetId: targetId || undefined,
+    previousState: previousState || undefined,
+    newState: newState || undefined,
+    userIdClerk: null, // Explicitly null as Clerk is removed
+  };
+
+  try {
+    const response = await fetch('/api/audit-log', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(logEntryPayload),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ 
+        message: 'Failed to parse error response from audit log API.' 
+      }));
+      throw new Error(`API Error (${response.status}): ${errorData.message || 'Unknown error saving audit log'}`);
+    }
+    
+    // Client-side console logging for immediate feedback during development
+    if (typeof window !== 'undefined') {
+        const consoleMessage = `[AUDIT] ${logEntryPayload.timestamp} | ${status.toUpperCase()} | User: ${userIdentifier} | Action: ${action} | Details: ${details}${targetId ? ` | Target: ${targetId}` : ''}`;
+        const logObjectForConsole = { 
+          messageOnly: consoleMessage, 
+          fullEntryDataSent: logEntryPayload 
+        };
+
+        switch (status) {
+          case 'success': 
+            console.info(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); 
+            break;
+          case 'failure': 
+            console.error(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); 
+            break;
+          case 'pending': 
+            console.warn(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); 
+            break;
+          case 'info': 
+          default: 
+            console.log(logObjectForConsole.messageOnly, logObjectForConsole.fullEntryDataSent); 
+            break;
+        }
+    }
+
+  } catch (error) {
+    console.error("Failed to send audit log to API:", error);
+    // Do not re-throw if the audit log itself fails, to avoid breaking main app flow.
+    // Consider a more robust retry or queuing mechanism for critical audit logs in production.
+  }
 }

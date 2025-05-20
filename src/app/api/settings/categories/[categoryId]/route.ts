@@ -57,7 +57,6 @@ export async function PUT(request: NextRequest, { params }: { params: { category
 export async function DELETE(request: NextRequest, { params }: { params: { categoryId: string } }) {
   const { categoryId } = params;
   try {
-    // Check if any items are using this category
     const itemsUsingCategory = await prisma.item.count({
       where: { categoryId: categoryId },
     });
@@ -65,7 +64,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { categ
     if (itemsUsingCategory > 0) {
       return NextResponse.json({ 
         message: `Cannot delete category. It is currently assigned to ${itemsUsingCategory} item(s). Please reassign items first.` 
-      }, { status: 409 }); // 409 Conflict
+      }, { status: 409 }); 
     }
 
     await prisma.category.delete({
@@ -80,5 +79,3 @@ export async function DELETE(request: NextRequest, { params }: { params: { categ
     return NextResponse.json({ message: 'Failed to delete category', error: error.message }, { status: 500 });
   }
 }
-
-    

@@ -1,4 +1,3 @@
-
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { unitFormSchema } from '@/lib/schemas';
@@ -79,5 +78,3 @@ export async function DELETE(request: NextRequest, { params }: { params: { unitI
     return NextResponse.json({ message: 'Failed to delete unit', error: error.message }, { status: 500 });
   }
 }
-
-    
