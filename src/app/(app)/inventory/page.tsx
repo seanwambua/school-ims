@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Button, buttonVariants } from "@/components/ui/button"; // Ensured buttonVariants is imported
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock, MoreHorizontal, FileEdit } from "lucide-react";
 import {
@@ -72,8 +72,8 @@ const defaultItemFormValues: ItemFormValues = {
     reorderPoint: 0,
     categoryId: "",
     unitId: "",
-    locationId: "",
-    supplierId: "",
+    locationId: null, // Changed to null
+    supplierId: null, // Changed to null
 };
 
 const pageVariants = {
@@ -119,6 +119,7 @@ export default function InventoryPage() {
   const [selectedLocationIds, setSelectedLocationIds] = React.useState<string[]>([]);
   const [isBatchDeleteItemDialogOpen, setIsBatchDeleteItemDialogOpen] = React.useState(false);
   const [isBatchDeleteLocationDialogOpen, setIsBatchDeleteLocationDialogOpen] = React.useState(false);
+  
   const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
   const [isExportMenuContextLoading, setIsExportMenuContextLoading] = React.useState(false);
 
@@ -176,8 +177,8 @@ export default function InventoryPage() {
           reorderPoint: currentItem.reorderPoint || 0,
           categoryId: currentItem.categoryId || "",
           unitId: currentItem.unitId || "",
-          locationId: currentItem.locationId || "",
-          supplierId: currentItem.supplierId || "",
+          locationId: currentItem.locationId || null,
+          supplierId: currentItem.supplierId || null,
         });
       }
     } else if (!uiStore.isEditItemDialogOpen) {
@@ -372,7 +373,7 @@ export default function InventoryPage() {
       filtered = itemsForDisplay.filter(item =>
         item.name.toLowerCase().includes(lowerSearchTerm) ||
         (item.description && item.description.toLowerCase().includes(lowerSearchTerm)) ||
-        item.category.toLowerCase().includes(lowerSearchTerm) ||
+        (item.category && item.category.toLowerCase().includes(lowerSearchTerm)) ||
         (item.location && item.location.toLowerCase().includes(lowerSearchTerm)) ||
         (item.supplier && item.supplier.toLowerCase().includes(lowerSearchTerm))
       );
@@ -596,20 +597,30 @@ export default function InventoryPage() {
                   <Button onClick={uiStore.openInventoryImportDialog} variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
                     <Upload className="mr-2 h-4 w-4" /> Import Items
                   </Button>
-                  <DropdownMenu open={exportMenuOpen} onOpenChange={setExportMenuOpen}>
-                    <DropdownMenuTrigger
-                       disabled={pageIsLoading}
-                       className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
-                    >
-                        <FileDown className="mr-2 h-4 w-4" /> Export Options
+                  <DropdownMenu open={exportMenuOpen} onOpenChange={(open) => {
+                    setExportMenuOpen(open);
+                    if (open) {
+                      setIsExportMenuContextLoading(pageIsLoading);
+                    }
+                  }}>
+                    <DropdownMenuTrigger asChild>
+                       <Button variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
+                         <FileDown className="mr-2 h-4 w-4" /> Export Options
+                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportDecryptedInventoryCSV, 0);}} disabled={isExportMenuContextLoading}>
+                      <DropdownMenuItem 
+                        onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportDecryptedInventoryCSV, 0);}} 
+                        disabled={isExportMenuContextLoading}
+                      >
                         <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportEncryptedInventoryJSON, 0);}} disabled={isExportMenuContextLoading}>
+                      <DropdownMenuItem 
+                        onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportEncryptedInventoryJSON, 0);}} 
+                        disabled={isExportMenuContextLoading}
+                      >
                          <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -828,9 +839,9 @@ export default function InventoryPage() {
         onSubmit={handleBatchEditItemSubmit}
         selectedItemCount={selectedItemIds.length}
         inventoryLocations={locationsForDisplay}
-        categories={categories}
-        units={units}
-        suppliers={suppliers}
+        categories={categories.map(c => ({id: c.id, name: c.name}))}
+        units={units.map(u => ({id: u.id, name: u.name}))}
+        suppliers={suppliers.map(s => ({id: s.id, name: s.name}))}
       />
 
       <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
