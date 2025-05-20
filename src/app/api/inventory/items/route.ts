@@ -1,14 +1,19 @@
+
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { itemFormSchema } from '@/lib/schemas';
 import { Prisma } from '@prisma/client';
-// Removed Clerk's getAuth
+// Removed: import { getAuth } from '@clerk/nextjs/server';
 
 // GET all items
 export async function GET(request: NextRequest) {
   try {
-    // Authentication is removed, so items are considered global or unauthenticated access is allowed
+    // Clerk auth removed: const { userId: clerkUserId } = getAuth(request);
+    // if (!clerkUserId) {
+    //   return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
+    // }
     const items = await prisma.item.findMany({
+      // where: { userId: clerkUserId }, // Removed user-specific filtering
       orderBy: { name: 'asc' },
       include: {
         category: true,
@@ -50,8 +55,11 @@ export async function GET(request: NextRequest) {
 // POST a new item
 export async function POST(request: NextRequest) {
   try {
-    // const { userId: clerkUserId } = getAuth(request); // Clerk auth removed
-    const placeholderUserId = "system_or_public_user"; // Placeholder if user association is needed
+    // Clerk auth removed: const { userId: clerkUserId } = getAuth(request);
+    // if (!clerkUserId) {
+    //   return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
+    // }
+    const placeholderUserId = "system-user"; // Placeholder
 
     const body = await request.json();
     const validation = itemFormSchema.safeParse(body);
@@ -80,7 +88,7 @@ export async function POST(request: NextRequest) {
         description,
         quantity,
         reorderPoint,
-        userId: placeholderUserId, // Using placeholder or set to null if schema allows
+        userId: placeholderUserId,
         category: { connect: { id: categoryId } },
         unit: { connect: { id: unitId } },
         ...(supplierId && { supplier: { connect: { id: supplierId } } }),

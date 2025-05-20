@@ -3,16 +3,18 @@ import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requisitionFormSchema } from '@/lib/schemas';
 import { Prisma } from '@prisma/client';
+// Removed: import { getAuth } from '@clerk/nextjs/server';
 
 // GET all requisitions
 export async function GET(request: NextRequest) {
   try {
+    // Clerk auth removed
     const requisitions = await prisma.requisition.findMany({
       orderBy: { dateRequested: 'desc' },
       include: {
         items: {
           include: {
-            inventoryItem: { // Include full inventory item details if linked
+            inventoryItem: {
               include: {
                 category: true,
                 unit: true,
@@ -45,42 +47,28 @@ export async function POST(request: NextRequest) {
     }
 
     const { requesterType, requesterId, reason, items } = validation.data;
-    // TODO: Get actual current user ID from auth
-    const currentUserId = "system-placeholder-user"; // Replace with actual authenticated user ID
+    const placeholderUserId = "system-user"; // Placeholder since Clerk is removed
 
-    // Prepare items for creation
-    const itemsToCreate = await Promise.all(items.map(async (item) => {
-      let inventoryItemData: Prisma.RequisitionItemCreateinventoryItemInput | undefined = undefined;
-      if (item.itemId) {
-        // Link to existing inventory item
-        inventoryItemData = { connect: { id: item.itemId } };
-      } else {
-        // If no itemId, it's a new item description, but we don't create an inventory item here automatically.
-        // The itemName, itemDescription, itemUnit will be stored directly on the RequisitionItem.
-        // Optionally, you could add logic here to find or create an inventory item based on name if desired.
-      }
-
-      return {
-        itemName: item.itemName,
-        itemDescription: item.itemDescription,
-        itemUnit: item.itemUnit,
-        quantityRequested: item.quantityRequested,
-        inventoryItem: inventoryItemData,
-      };
+    const itemsToCreate = items.map(item => ({ // Removed await Promise.all as map content is synchronous
+      itemName: item.itemName,
+      itemDescription: item.itemDescription,
+      itemUnit: item.itemUnit,
+      quantityRequested: item.quantityRequested,
+      inventoryItemId: item.itemId || undefined,
     }));
 
     const newRequisition = await prisma.requisition.create({
       data: {
         requisitionNumber: `REQ-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`,
         requestedByType: requesterType,
-        ...(requesterType === 'Staff' && { requestedByStaffId: requesterId }),
-        ...(requesterType === 'Grade' && { requestedByGradeId: requesterId }),
+        requestedByStaffId: requesterType === 'Staff' ? requesterId : null,
+        requestedByGradeId: requesterType === 'Grade' ? requesterId : null,
         reason,
         status: 'Pending',
         items: {
           create: itemsToCreate,
         },
-        userId: currentUserId, // Assuming a userId field for who created it
+        userId: placeholderUserId,
       },
       include: {
         items: { include: { inventoryItem: true } },
@@ -93,13 +81,13 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('API Error creating requisition:', error);
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2002') { // Unique constraint violation
+      if (error.code === 'P2002') {
         return NextResponse.json({ message: 'Requisition number conflict or other unique field violation.', error: error.message }, { status: 409 });
       }
-      if (error.code === 'P2025') { // Related record not found
+      if (error.code === 'P2025') {
         return NextResponse.json({ message: 'Failed to create requisition. A related record (e.g., Requester ID, Item ID) was not found.', error: error.message }, { status: 400 });
       }
     }
-    return NextResponse.json({ message: 'Failed to create requisition', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to create requisition. Details: ' + error.message }, { status: 500 });
   }
 }
