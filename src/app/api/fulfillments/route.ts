@@ -1,8 +1,10 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { fulfillmentFormSchema } from '@/lib/schemas'; // Assuming this is the right schema
+import { fulfillmentFormSchema } from '@/lib/schemas';
 import { Prisma } from '@prisma/client';
+import type { Fulfillment as PrismaFulfillmentType, FulfillmentItem as PrismaFulfillmentItemType, StaffMember as PrismaStaffMemberType, Grade as PrismaGradeType, Requisition as PrismaRequisitionType, Item as PrismaItemType } from '@prisma/client';
+
 
 // GET all fulfillments
 export async function GET(request: NextRequest) {
@@ -10,31 +12,54 @@ export async function GET(request: NextRequest) {
     const fulfillments = await prisma.fulfillment.findMany({
       orderBy: { dateIssued: 'desc' },
       include: {
-        items: { include: { inventoryItem: true } },
-        staffIssuedTo: true, // Changed from issuedToStaff
-        gradeIssuedTo: true, // Changed from issuedToGrade
+        items: {
+          include: {
+            inventoryItem: { // Correctly include relations for inventoryItem
+              include: {
+                category: true,
+                unit: true,
+                supplier: true,
+                location: true,
+              },
+            },
+          },
+        },
+        staffIssuedTo: true,
+        gradeIssuedTo: true,
         issuedBy: true,
-        requisition: { include: { items: true } },
+        requisition: {
+          include: {
+            items: {
+              include: {
+                inventoryItem: true,
+              },
+            },
+            requestedByStaff: true,
+            requestedByGrade: true,
+            approvedBy: true,
+          },
+        },
       },
     });
     return NextResponse.json(fulfillments);
   } catch (error: any) {
     console.error('API Error fetching fulfillments:', error);
-    let errorMessage = 'Failed to fetch fulfillments';
+    let errorMessage = 'Failed to fetch fulfillments from database.';
     let statusCode = 500;
 
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        errorMessage = `Database error fetching fulfillments. Code: ${error.code}.`;
-        if (error.code === 'P2021' || error.code === 'P2022') { // Table or column does not exist
-            errorMessage = `Database schema error: One or more tables required for fulfillments might be missing. Ensure migrations are run. Details: ${error.message}`;
-        }
-        console.error('Prisma KnownRequestError in GET /api/fulfillments:', error);
-    } else if (error instanceof Prisma.PrismaClientInitializationError) {
-        errorMessage = `Database connection failed. Cannot fetch fulfillments. Details: ${error.message}`;
+      errorMessage = `Database query error fetching fulfillments. Code: ${error.code}.`;
+      if (error.code === 'P2021' || error.code === 'P2022') {
+        errorMessage = `Database schema error: One or more tables required for fulfillments might be missing. Ensure migrations are run. Details: ${error.message}`;
         statusCode = 503;
-        console.error('Prisma ClientInitializationError in GET /api/fulfillments:', error);
+      }
+      console.error('Prisma KnownRequestError in GET /api/fulfillments:', error);
+    } else if (error instanceof Prisma.PrismaClientInitializationError) {
+      errorMessage = `Database connection failed. Cannot fetch fulfillments. Ensure your DATABASE_URL is correct, your NeonDB instance is running, and your IP is whitelisted. Details: ${error.message}`;
+      statusCode = 503;
+      console.error('Prisma ClientInitializationError in GET /api/fulfillments:', error.message, error.errorCode ? `Error Code: ${error.errorCode}`: '');
     } else {
-        console.error('Non-Prisma error in GET /api/fulfillments:', error);
+      console.error('Non-Prisma error in GET /api/fulfillments:', error);
     }
     return NextResponse.json({ message: errorMessage, detail: error.message }, { status: statusCode });
   }
@@ -44,17 +69,19 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    // Using a placeholder user ID as Clerk is removed
+    const placeholderUserId = "system-user";
+
     const {
       items,
-      issuedToType, // This will be "Staff" or "Grade"
-      recipientId,  // This is the ID for either Staff or Grade
-      issuedById, 
+      issuedToType,
+      recipientId,
       type,
       requisitionId,
       notes,
       dateIssued,
-      userId, 
     } = body;
+
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ message: 'Fulfillment must include at least one item.' }, { status: 400 });
@@ -62,9 +89,9 @@ export async function POST(request: NextRequest) {
     if (!issuedToType || !recipientId) {
       return NextResponse.json({ message: 'Valid recipient type and ID are required.' }, { status: 400 });
     }
-    if (!issuedById) {
-        return NextResponse.json({ message: 'Issued By ID is required.' }, { status: 400 });
-    }
+    // In a real app, issuedById would come from the authenticated user session
+    const issuedById = placeholderUserId;
+
 
     const newFulfillment = await prisma.$transaction(async (tx) => {
       const createdFulfillment = await tx.fulfillment.create({
@@ -77,7 +104,7 @@ export async function POST(request: NextRequest) {
           requisitionId: requisitionId || null,
           notes,
           dateIssued: dateIssued ? new Date(dateIssued) : new Date(),
-          userId: userId || "system-api",
+          userId: placeholderUserId,
           items: {
             create: items.map((item: { itemId: string; itemName: string; quantityIssued: number }) => ({
               inventoryItemId: item.itemId,
@@ -95,6 +122,13 @@ export async function POST(request: NextRequest) {
       });
 
       for (const item of items) {
+        const stockItem = await tx.item.findUnique({ where: { id: item.itemId } });
+        if (!stockItem) {
+            throw new Error(`Inventory item with ID ${item.itemId} not found during transaction.`);
+        }
+        if (stockItem.quantity < item.quantityIssued) {
+          throw new Error(`Insufficient stock for item ${item.itemName} (ID: ${item.itemId}). Available: ${stockItem.quantity}, Requested: ${item.quantityIssued}. Transaction rolled back.`);
+        }
         await tx.item.update({
           where: { id: item.itemId },
           data: {
@@ -103,12 +137,8 @@ export async function POST(request: NextRequest) {
             },
           },
         });
-        const updatedItem = await tx.item.findUnique({ where: { id: item.itemId } });
-        if (updatedItem && updatedItem.quantity < 0) {
-          throw new Error(`Stock for item ${item.itemName} (ID: ${item.itemId}) fell below zero after fulfillment. Transaction rolled back.`);
-        }
       }
-      
+
       if (requisitionId) {
         const req = await tx.requisition.findUnique({
           where: { id: requisitionId },
@@ -118,20 +148,19 @@ export async function POST(request: NextRequest) {
           let allItemsFullyFulfilled = true;
           let atLeastOneItemPartiallyFulfilled = false;
 
-          // Consider items from the newly created fulfillment as well for status calculation
-          const currentFulfillmentItems = items.map((item: any) => ({
+          const currentFulfillmentItemsForStatus = items.map((item: any) => ({
             inventoryItemId: item.itemId,
             itemName: item.itemName,
             quantityIssued: item.quantityIssued
           }));
-          const allRelevantFulfillmentItems = [...req.fulfillments.flatMap(f => f.items), ...currentFulfillmentItems];
 
+          const allRelevantFulfillmentItems = [...req.fulfillments.flatMap(f => f.items), ...currentFulfillmentItemsForStatus];
 
           for (const reqItem of req.items) {
             const totalIssuedForReqItem = allRelevantFulfillmentItems
               .filter(fi => fi.inventoryItemId === reqItem.inventoryItemId || (!reqItem.inventoryItemId && fi.itemName === reqItem.itemName))
               .reduce((sum, fi) => sum + fi.quantityIssued, 0);
-            
+
             if (totalIssuedForReqItem < reqItem.quantityRequested) {
               allItemsFullyFulfilled = false;
             }
@@ -139,10 +168,10 @@ export async function POST(request: NextRequest) {
               atLeastOneItemPartiallyFulfilled = true;
             }
           }
-          
+
           let newStatus = req.status;
           if (allItemsFullyFulfilled) newStatus = 'Issued';
-          else if (atLeastOneItemPartiallyFulfilled) newStatus = 'PartiallyIssued'; // Prisma enum value
+          else if (atLeastOneItemPartiallyFulfilled) newStatus = 'PartiallyIssued';
 
           if (newStatus !== req.status) {
             await tx.requisition.update({
@@ -164,8 +193,8 @@ export async function POST(request: NextRequest) {
       if (error.code === 'P2025') {
         errorMessage = 'Failed to create fulfillment. A related record (e.g., Item, Requester, Requisition) was not found.';
         statusCode = 400;
-      } else if (error.message.includes("Stock for item") && error.message.includes("fell below zero")) {
-        errorMessage = error.message;
+      } else if (error.message.includes("Insufficient stock") || (error.message.includes("fell below zero")) ) {
+        errorMessage = error.message; // Use the specific error from the transaction
         statusCode = 409; // Conflict
       } else {
         errorMessage = `Database error creating fulfillment. Code: ${error.code}`;
@@ -174,10 +203,12 @@ export async function POST(request: NextRequest) {
     } else if (error instanceof Prisma.PrismaClientInitializationError) {
         errorMessage = `Database connection failed. Cannot create fulfillment. Details: ${error.message}`;
         statusCode = 503;
-        console.error('Prisma ClientInitializationError in POST /api/fulfillments:', error);
+        console.error('Prisma ClientInitializationError in POST /api/fulfillments:', error.message, error.errorCode ? `Error Code: ${error.errorCode}`: '');
     } else {
         console.error('Non-Prisma error in POST /api/fulfillments:', error);
     }
     return NextResponse.json({ message: errorMessage, detail: error.message }, { status: statusCode });
   }
 }
+    
+    
