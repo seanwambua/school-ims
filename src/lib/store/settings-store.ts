@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { StaffMember as PrismaStaffMember, Grade as PrismaGrade, Category as PrismaCategory, Unit as PrismaUnit, Supplier as PrismaSupplier } from '@prisma/client';
 import type { StaffMember, Grade, Category, Unit, Supplier } from '@/lib/types';
-import type { StaffFormValues, GradeFormValues, SimpleNameFormValues } from '@/lib/schemas';
+import type { StaffFormValues, GradeFormValues, SimpleNameFormValues, SupplierFormValues } from '@/lib/schemas';
 import { getDisplayValue } from '../utils';
 import { processApiCategory, processApiUnit, processApiSupplier, processApiStaff, processApiGrade } from '../api/apiUtils';
 
@@ -29,8 +29,8 @@ interface SettingsState {
   getUnitById: (unitId: string) => Unit | undefined;
 
   fetchSuppliers: () => Promise<void>;
-  addSupplier: (supplierData: SimpleNameFormValues) => Promise<Supplier | null>;
-  updateSupplier: (supplierId: string, supplierData: SimpleNameFormValues) => Promise<boolean>;
+  addSupplier: (supplierData: SupplierFormValues) => Promise<Supplier | null>;
+  updateSupplier: (supplierId: string, supplierData: SupplierFormValues) => Promise<boolean>;
   deleteSupplier: (supplierId: string) => Promise<boolean>;
   getSupplierById: (supplierId: string) => Supplier | undefined;
 
@@ -349,7 +349,7 @@ export const useSettingsStore = create<SettingsState>(
             if (!response.ok) {
               allSuccessful = false;
               const errorData = await response.json().catch(() => ({ message: `Failed to delete staff ID ${staffId}`}));
-              cumulativeError += (cumulativeError ? "; " : "") + errorData.message;
+              cumulativeError += (cumulativeError ? "; " : "") + (errorData.message || `HTTP error ${response.status} for staff ID ${staffId}`);
             } else {
               successfullyDeletedIds.push(staffId);
             }
@@ -452,7 +452,7 @@ export const useSettingsStore = create<SettingsState>(
             if (!response.ok) {
               allSuccessful = false;
               const errorData = await response.json().catch(() => ({ message: `Failed to delete grade ID ${gradeId}`}));
-              cumulativeError += (cumulativeError ? "; " : "") + errorData.message;
+              cumulativeError += (cumulativeError ? "; " : "") + (errorData.message || `HTTP error ${response.status} for grade ID ${gradeId}`);
             } else {
               successfullyDeletedIds.push(gradeId);
             }
@@ -489,5 +489,3 @@ if (typeof window !== 'undefined') {
   useSettingsStore.getState().fetchStaffMembers();
   useSettingsStore.getState().fetchGrades();
 }
-
-    

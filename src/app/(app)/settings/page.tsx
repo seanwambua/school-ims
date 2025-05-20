@@ -30,10 +30,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
+import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage, RHFFormProvider } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { useSettingsStore, useUIDialogStore } from '@/lib/store';
-import { simpleNameSchema } from '@/lib/schemas';
+import { simpleNameSchema, supplierFormSchema } from '@/lib/schemas'; // Updated import
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
@@ -42,21 +42,23 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { motion as fm } from "framer-motion";
 import { StaffManagementSection } from '@/components/management/StaffManagementSection';
 import { GradesManagementSection } from '@/components/management/GradesManagementSection';
-import { getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
-// Removed Image import
+import { getDisplayValue } from '@/lib/utils';
+import type { Category, Unit, Supplier } from '@/lib/types'; // Import types
 
 
 type SettingType = 'category' | 'unit' | 'supplier';
 type SimpleNameFormValues = z.infer<ReturnType<typeof simpleNameSchema>>;
+type SupplierFormValuesLocal = z.infer<typeof supplierFormSchema>;
+
 
 interface EditableNameListProps {
   title: string;
   description: string;
   itemType: SettingType;
-  items: Array<{id: string, name: string}>; // Now expects objects with id and name
-  onAdd: (name: string, type: SettingType) => Promise<{ id: string, name: string} | null >; // Adjusted to return promise
-  onUpdate: (id: string, newName: string, type: SettingType) => Promise<boolean>; // Adjusted to return promise
-  onDelete: (id: string, type: SettingType) => Promise<boolean>; // Adjusted to return promise
+  items: Array<Category | Unit | Supplier>; 
+  onAdd: (data: SimpleNameFormValues | SupplierFormValuesLocal, type: SettingType) => Promise<any | null >; 
+  onUpdate: (id: string, data: SimpleNameFormValues | SupplierFormValuesLocal, type: SettingType) => Promise<boolean>; 
+  onDelete: (id: string, type: SettingType) => Promise<boolean>; 
   isLoading: boolean;
 }
 
@@ -75,7 +77,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     isAddItemDialogOpen: isFormDialogOpen,
     openAddItemDialog: openFormDialog,
     closeAddItemDialog: closeFormDialog,
-    editingItemId: currentEditingId, // Changed from currentEditingName to currentEditingId
+    editingItemId: currentEditingId, 
     openEditItemDialog: openEditDialog,
   } = useUIDialogStore();
 
@@ -83,32 +85,49 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   const [activeDialogType, setActiveDialogType] = React.useState<SettingType | null>(null);
 
   const [alertOpen, setAlertOpen] = React.useState(false);
-  const [itemToDelete, setItemToDelete] = React.useState<{id: string, name: string} | null>(null); // Store whole item for display
+  const [itemToDelete, setItemToDelete] = React.useState<{id: string, name: string} | null>(null);
 
-  const form = useForm<SimpleNameFormValues>({
-    resolver: zodResolver(simpleNameSchema(itemType)),
-    defaultValues: { name: "" },
+  const formSchema = itemType === 'supplier' ? supplierFormSchema : simpleNameSchema(itemType);
+  const form = useForm<SimpleNameFormValues | SupplierFormValuesLocal>({ // Union type for form values
+    resolver: zodResolver(formSchema),
+    defaultValues: itemType === 'supplier' 
+        ? { name: "", contactName: "", contactEmail: "", contactPhone: "" } 
+        : { name: "" },
   });
 
   React.useEffect(() => {
     if (activeDialogType === itemType) {
       if (dialogMode === 'edit' && currentEditingId) {
         const itemToEdit = items.find(item => item.id === currentEditingId);
-        form.reset({ name: itemToEdit ? getDisplayValue(itemToEdit.name) : "" });
+        if (itemToEdit) {
+            if (itemType === 'supplier') {
+                const supplierItem = itemToEdit as Supplier;
+                 form.reset({ 
+                    name: getDisplayValue(supplierItem.name),
+                    contactName: getDisplayValue(supplierItem.contactName) || "",
+                    contactEmail: getDisplayValue(supplierItem.contactEmail) || "",
+                    contactPhone: getDisplayValue(supplierItem.contactPhone) || "",
+                });
+            } else {
+                form.reset({ name: getDisplayValue(itemToEdit.name) });
+            }
+        } else {
+             form.reset(itemType === 'supplier' ? { name: "", contactName: "", contactEmail: "", contactPhone: "" } : { name: "" });
+        }
       } else if (dialogMode === 'add') {
-        form.reset({ name: "" });
+         form.reset(itemType === 'supplier' ? { name: "", contactName: "", contactEmail: "", contactPhone: "" } : { name: "" });
       }
     }
   }, [dialogMode, currentEditingId, activeDialogType, itemType, form, items]);
 
-  const handleOpenDialog = (itemId?: string) => { // Takes itemId now
+  const handleOpenDialog = (itemId?: string) => { 
     setActiveDialogType(itemType);
     if (itemId) {
       setDialogMode('edit');
       openEditDialog(itemId);
     } else {
       setDialogMode('add');
-      form.reset({ name: "" });
+      form.reset(itemType === 'supplier' ? { name: "", contactName: "", contactEmail: "", contactPhone: "" } : { name: "" });
       openFormDialog();
     }
   };
@@ -117,19 +136,19 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     setDialogMode(null);
     setActiveDialogType(null);
     closeFormDialog();
-    form.reset({ name: "" });
+    form.reset(itemType === 'supplier' ? { name: "", contactName: "", contactEmail: "", contactPhone: "" } : { name: "" });
   };
 
-  const handleSubmit = async (values: SimpleNameFormValues) => {
-    const trimmedName = values.name.trim();
+  const handleSubmit = async (values: SimpleNameFormValues | SupplierFormValuesLocal) => {
+    const trimmedName = 'name' in values ? values.name.trim() : ''; // Ensure name exists
     let success = false;
     let message: string | undefined;
 
     if (dialogMode === 'edit' && currentEditingId) {
-      success = await onUpdate(currentEditingId, trimmedName, itemType);
+      success = await onUpdate(currentEditingId, values, itemType);
       message = success ? `"${trimmedName}" updated.` : useSettingsStore.getState().error || "Failed to update.";
     } else if (dialogMode === 'add') {
-      const result = await onAdd(trimmedName, itemType);
+      const result = await onAdd(values, itemType);
       success = !!result;
       message = success ? `"${trimmedName}" added.` : useSettingsStore.getState().error || "Failed to add.";
     }
@@ -143,7 +162,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
     }
   };
 
-  const openDeleteConfirmation = (item: {id: string, name: string}) => { // Takes item object
+  const openDeleteConfirmation = (item: {id: string, name: string}) => { 
     setItemToDelete(item);
     setAlertOpen(true);
   };
@@ -195,21 +214,21 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
       </CardContent>
 
       <Dialog open={isThisListDialogActive && dialogMode !== null} onOpenChange={(isOpen) => { if (!isOpen) handleCloseDialog(); }}>
-          <DialogContent className="sm:max-w-[425px]">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>{dialogMode === 'edit' ? 'Edit' : 'Add New'} {itemType.charAt(0).toUpperCase() + itemType.slice(1)}</DialogTitle>
               <DialogDescription>
-                {dialogMode === 'edit' && currentEditingId ? `Update the name for "${getDisplayValue(items.find(i=>i.id === currentEditingId)?.name || "")}".` : `Enter the name for the new ${itemType}.`}
+                {dialogMode === 'edit' && currentEditingId ? `Update the details for "${getDisplayValue(items.find(i=>i.id === currentEditingId)?.name || "")}".` : `Enter the details for the new ${itemType}.`}
               </DialogDescription>
             </DialogHeader>
-            <Form {...form}>
+            <RHFFormProvider {...form}>
               <form onSubmit={form.handleSubmit(handleSubmit)} className="grid gap-4 py-4">
                 <FormField
                   control={form.control}
                   name="name"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel htmlFor={`${itemType}-name`} className="sr-only">{itemType} Name</FormLabel>
+                      <FormLabel htmlFor={`${itemType}-name`}>{itemType === 'supplier' ? 'Supplier Name *' : 'Name *'}</FormLabel>
                       <FormControl>
                         <Input id={`${itemType}-name`} placeholder={`e.g., ${itemType === 'category' ? 'Stationery' : itemType === 'unit' ? 'Packets' : 'School Supplies Co.'}`} {...field} />
                       </FormControl>
@@ -217,6 +236,13 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
                     </FormItem>
                   )}
                 />
+                {itemType === 'supplier' && (
+                    <>
+                        <FormField control={form.control} name="contactName" render={({ field }) => (<FormItem><FormLabel>Contact Name</FormLabel><FormControl><Input placeholder="e.g., Jane Doe" {...field} value={field.value ?? ''}/></FormControl><FormMessage /></FormItem>)} />
+                        <FormField control={form.control} name="contactEmail" render={({ field }) => (<FormItem><FormLabel>Contact Email</FormLabel><FormControl><Input type="email" placeholder="e.g., jane@supplier.com" {...field} value={field.value ?? ''}/></FormControl><FormMessage /></FormItem>)} />
+                        <FormField control={form.control} name="contactPhone" render={({ field }) => (<FormItem><FormLabel>Contact Phone</FormLabel><FormControl><Input placeholder="e.g., +1-555-0100" {...field} value={field.value ?? ''}/></FormControl><FormMessage /></FormItem>)} />
+                    </>
+                )}
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="outline" onClick={handleCloseDialog}>Cancel</Button></DialogClose>
                   <Button type="submit" disabled={form.formState.isSubmitting}>
@@ -224,7 +250,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
                   </Button>
                 </DialogFooter>
               </form>
-            </Form>
+            </RHFFormProvider>
           </DialogContent>
         </Dialog>
 
@@ -234,7 +260,7 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
             <AlertDialogHeader>
               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
               <AlertDialogDescription>
-                Deleting {itemType} "{getDisplayValue(itemToDelete.name)}" might affect existing records. This action cannot be undone.
+                Deleting {itemType} "{getDisplayValue(itemToDelete.name)}" cannot be undone. This may affect existing records.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -275,7 +301,7 @@ export default function SettingsPage() {
     categories: storeCategories, addCategory, updateCategory, deleteCategory,
     units: storeUnits, addUnit, updateUnit, deleteUnit,
     suppliers: storeSuppliers, addSupplier, updateSupplier, deleteSupplier,
-    fetchCategories, fetchUnits, fetchSuppliers, // Add fetch functions here
+    fetchCategories, fetchUnits, fetchSuppliers, 
     isLoading: isLoadingSettings,
   } = useSettingsStore();
 
@@ -283,7 +309,6 @@ export default function SettingsPage() {
 
   React.useEffect(() => {
     setIsClient(true);
-    // Fetch initial data for categories, units, and suppliers
     fetchCategories();
     fetchUnits();
     fetchSuppliers();
@@ -303,7 +328,7 @@ export default function SettingsPage() {
           <Card>
               <CardHeader><CardTitle>Manage Staff Members</CardTitle><CardDescription>Add, edit, or remove staff members.</CardDescription></CardHeader>
               <CardContent className="flex justify-center items-center py-6 relative aspect-video">
-                 {/* Removed background image */}
+                <Users className="h-20 w-20 text-muted-foreground" data-ai-hint="team people"/>
               </CardContent>
               <CardFooter>
                 <Popover>
@@ -320,7 +345,7 @@ export default function SettingsPage() {
           <Card>
               <CardHeader><CardTitle>Manage Grades/Classes</CardTitle><CardDescription>Add, edit, or remove grades or classes.</CardDescription></CardHeader>
               <CardContent className="flex justify-center items-center py-6 relative aspect-video">
-                 {/* Removed background image */}
+                 <BookOpen className="h-20 w-20 text-muted-foreground" data-ai-hint="education classroom"/>
               </CardContent>
               <CardFooter>
                 <Popover>
@@ -341,8 +366,8 @@ export default function SettingsPage() {
           description="Manage categories for inventory items."
           itemType="category"
           items={storeCategories}
-          onAdd={(name, type) => addCategory({ name })}
-          onUpdate={(id, newName, type) => updateCategory(id, { name: newName })}
+          onAdd={(data, type) => addCategory(data as SimpleNameFormValues)}
+          onUpdate={(id, data, type) => updateCategory(id, data as SimpleNameFormValues)}
           onDelete={(id, type) => deleteCategory(id)}
           isLoading={!isClient || isLoadingSettings}
         />
@@ -352,8 +377,8 @@ export default function SettingsPage() {
           description="Manage units of measurement for items."
           itemType="unit"
           items={storeUnits}
-          onAdd={(name, type) => addUnit({ name })}
-          onUpdate={(id, newName, type) => updateUnit(id, { name: newName })}
+          onAdd={(data, type) => addUnit(data as SimpleNameFormValues)}
+          onUpdate={(id, data, type) => updateUnit(id, data as SimpleNameFormValues)}
           onDelete={(id, type) => deleteUnit(id)}
           isLoading={!isClient || isLoadingSettings}
         />
@@ -363,8 +388,8 @@ export default function SettingsPage() {
           description="Manage list of suppliers."
           itemType="supplier"
           items={storeSuppliers}
-          onAdd={(name, type) => addSupplier({ name })}
-          onUpdate={(id, newName, type) => updateSupplier(id, { name: newName })}
+          onAdd={(data, type) => addSupplier(data as SupplierFormValuesLocal)}
+          onUpdate={(id, data, type) => updateSupplier(id, data as SupplierFormValuesLocal)}
           onDelete={(id, type) => deleteSupplier(id)}
           isLoading={!isClient || isLoadingSettings}
         />

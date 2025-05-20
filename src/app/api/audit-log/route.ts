@@ -3,7 +3,6 @@ import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import type { AuditLogEntry as PrismaAuditLogEntry } from '@prisma/client';
-// Removed: import { getAuth } from '@clerk/nextjs/server';
 
 // GET all audit log entries
 export async function GET(request: NextRequest) {
@@ -12,7 +11,7 @@ export async function GET(request: NextRequest) {
       orderBy: {
         timestamp: 'desc',
       },
-      take: 500,
+      take: 500, // Limiting to 500 for now
     });
     return NextResponse.json(logs);
   } catch (error: any) {
@@ -48,7 +47,7 @@ export async function POST(request: NextRequest) {
 
     const {
       action,
-      user,
+      user, // This is the combined user identifier
       details,
       status,
       targetId,
@@ -71,7 +70,7 @@ export async function POST(request: NextRequest) {
         targetId: targetId || null,
         previousState: previousState || Prisma.JsonNull,
         newState: newState || Prisma.JsonNull,
-        userIdClerk: null, // Explicitly null
+        userIdClerk: userIdClerk || null, // Store the clerk ID if provided, otherwise null
         timestamp: timestampValue ? new Date(timestampValue) : new Date(),
       },
     });
@@ -97,25 +96,16 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// DELETE all audit log entries
+// DELETE all audit log entries (Not typically exposed publicly like this without auth)
 export async function DELETE(request: NextRequest) {
+  // Basic auth check (replace with actual auth if needed)
+  // For a real app, this endpoint should be heavily protected.
+  // const { userId } = auth(); if ( !userId || !isAdmin(userId) ) return NextResponse.json({message: "Unauthorized"}, {status: 403});
   try {
     await prisma.auditLogEntry.deleteMany({});
     return NextResponse.json({ message: 'All audit logs deleted successfully.' });
   } catch (error: any) {
-    let errorMessage = 'Failed to delete audit logs.';
-    let statusCode = 500;
-    let errorDetails = error.message;
-
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-         errorDetails = `Prisma Error Code: ${error.code}. ${error.message}`;
-         errorMessage = `Database error deleting audit logs.`;
-    } else if (error instanceof Prisma.PrismaClientInitializationError) {
-        errorMessage = `Database connection failed. Cannot delete audit logs.`;
-        errorDetails = error.message;
-        statusCode = 503;
-    }
     console.error('API Error deleting audit logs:', error);
-    return NextResponse.json({ message: errorMessage, details: errorDetails }, { status: statusCode });
+    return NextResponse.json({ message: 'Failed to delete audit logs. An unexpected error occurred.' }, { status: 500 });
   }
 }

@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(grades);
   } catch (error: any) {
     console.error('API Error fetching grades:', error);
-    return NextResponse.json({ message: 'Failed to fetch grades', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to fetch grades/classes. An unexpected error occurred.' }, { status: 500 });
   }
 }
 
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     const validation = gradeFormSchema.safeParse(body);
 
     if (!validation.success) {
-      return NextResponse.json({ message: 'Invalid grade data', errors: validation.error.format() }, { status: 400 });
+      return NextResponse.json({ message: 'Invalid grade/class data', errors: validation.error.format() }, { status: 400 });
     }
 
     const { name, teacherInCharge, studentEnrollment } = validation.data;
@@ -38,10 +38,10 @@ export async function POST(request: NextRequest) {
     
     return NextResponse.json(newGrade, { status: 201 });
   } catch (error: any) {
-    console.error('API Error creating grade:', error);
+    console.error('API Error creating grade/class:', error);
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && error.meta?.target?.includes('name')) {
-        return NextResponse.json({ message: 'Grade/Class name already exists.', error: error.message }, { status: 409 });
+        return NextResponse.json({ message: 'Grade/Class name already exists.' }, { status: 409 });
     }
-    return NextResponse.json({ message: 'Failed to create grade/class', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to create grade/class. An unexpected error occurred.' }, { status: 500 });
   }
 }

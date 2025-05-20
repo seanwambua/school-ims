@@ -1,6 +1,8 @@
+
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { locationFormSchema } from '@/lib/schemas';
+import { Prisma } from '@prisma/client';
 
 // GET a single location by ID
 export async function GET(request: NextRequest, { params }: { params: { locationId: string } }) {
@@ -15,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: { location
     return NextResponse.json(location);
   } catch (error: any) {
     console.error(`API Error fetching location ${locationId}:`, error);
-    return NextResponse.json({ message: 'Failed to fetch location', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to fetch location. An unexpected error occurred.' }, { status: 500 });
   }
 }
 
@@ -31,12 +33,13 @@ export async function PUT(request: NextRequest, { params }: { params: { location
     }
     const { name, description } = validation.data;
 
-    const dataToUpdate: any = {};
+    const dataToUpdate: Prisma.StorageLocationUpdateInput = {};
     if (name !== undefined) dataToUpdate.name = name;
     if (description !== undefined) dataToUpdate.description = description;
     
     if (Object.keys(dataToUpdate).length === 0) {
         const currentLocation = await prisma.storageLocation.findUnique({ where: { id: locationId }});
+         if (!currentLocation) return NextResponse.json({ message: 'Location not found for update.' }, { status: 404 });
         return NextResponse.json(currentLocation);
     }
 
@@ -47,13 +50,15 @@ export async function PUT(request: NextRequest, { params }: { params: { location
     return NextResponse.json(updatedLocation);
   } catch (error: any) {
     console.error(`API Error updating location ${locationId}:`, error);
-     if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
-        return NextResponse.json({ message: 'Location name already exists.', error: error.message }, { status: 409 });
+     if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
+            return NextResponse.json({ message: 'Location name already exists.' }, { status: 409 });
+        }
+        if (error.code === 'P2025') { // Record to update not found
+            return NextResponse.json({ message: 'Location not found for update.' }, { status: 404 });
+        }
     }
-    if (error.code === 'P2025') {
-        return NextResponse.json({ message: 'Location not found for update.' }, { status: 404 });
-    }
-    return NextResponse.json({ message: 'Failed to update location', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to update location. An unexpected error occurred.' }, { status: 500 });
   }
 }
 
@@ -75,9 +80,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { locat
     return NextResponse.json({ message: 'Location deleted successfully', id: locationId });
   } catch (error: any) {
     console.error(`API Error deleting location ${locationId}:`, error);
-    if (error.code === 'P2025') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') { // Record to delete not found
         return NextResponse.json({ message: 'Location not found for deletion.' }, { status: 404 });
     }
-    return NextResponse.json({ message: 'Failed to delete location', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to delete location. An unexpected error occurred.' }, { status: 500 });
   }
 }

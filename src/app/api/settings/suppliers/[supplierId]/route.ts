@@ -1,7 +1,8 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { supplierFormSchema } from '@/lib/schemas'; // Ensure this schema reflects all updatable fields
+import { supplierFormSchema } from '@/lib/schemas'; 
+import { Prisma } from '@prisma/client';
 
 // GET a single supplier by ID
 export async function GET(request: NextRequest, { params }: { params: { supplierId: string } }) {
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest, { params }: { params: { supplier
     return NextResponse.json(supplier);
   } catch (error: any) {
     console.error(`API Error fetching supplier ${supplierId}:`, error);
-    return NextResponse.json({ message: 'Failed to fetch supplier', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to fetch supplier. An unexpected error occurred.' }, { status: 500 });
   }
 }
 
@@ -25,14 +26,14 @@ export async function PUT(request: NextRequest, { params }: { params: { supplier
   const { supplierId } = params;
   try {
     const body = await request.json();
-    const validation = supplierFormSchema.partial().safeParse(body); // Use partial for updates
+    const validation = supplierFormSchema.partial().safeParse(body); 
 
     if (!validation.success) {
       return NextResponse.json({ message: 'Invalid supplier data', errors: validation.error.format() }, { status: 400 });
     }
     const { name, contactName, contactEmail, contactPhone } = validation.data;
 
-    const dataToUpdate: any = {};
+    const dataToUpdate: Prisma.SupplierUpdateInput = {};
     if (name !== undefined) dataToUpdate.name = name;
     if (contactName !== undefined) dataToUpdate.contactName = contactName;
     if (contactEmail !== undefined) dataToUpdate.contactEmail = contactEmail;
@@ -40,6 +41,7 @@ export async function PUT(request: NextRequest, { params }: { params: { supplier
     
     if (Object.keys(dataToUpdate).length === 0) {
         const currentSupplier = await prisma.supplier.findUnique({ where: { id: supplierId }});
+        if (!currentSupplier) return NextResponse.json({ message: 'Supplier not found for update.' }, { status: 404 });
         return NextResponse.json(currentSupplier);
     }
     
@@ -50,13 +52,15 @@ export async function PUT(request: NextRequest, { params }: { params: { supplier
     return NextResponse.json(updatedSupplier);
   } catch (error: any) {
     console.error(`API Error updating supplier ${supplierId}:`, error);
-     if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
-        return NextResponse.json({ message: 'Supplier name already exists.', error: error.message }, { status: 409 });
+     if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002' && error.meta?.target?.includes('name')) {
+            return NextResponse.json({ message: 'Supplier name already exists.' }, { status: 409 });
+        }
+        if (error.code === 'P2025') { // Record to update not found
+            return NextResponse.json({ message: 'Supplier not found for update.' }, { status: 404 });
+        }
     }
-    if (error.code === 'P2025') {
-        return NextResponse.json({ message: 'Supplier not found for update.' }, { status: 404 });
-    }
-    return NextResponse.json({ message: 'Failed to update supplier', error: error.message }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to update supplier. An unexpected error occurred.' }, { status: 500 });
   }
 }
 
@@ -86,7 +90,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { suppl
     return NextResponse.json({ message: 'Supplier deleted successfully', id: supplierId });
   } catch (error: any) {
     console.error(`API Error deleting supplier ${supplierId}:`, error);
-    if (error.code === 'P2025') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') { // Record to delete not found
         return NextResponse.json({ message: 'Supplier not found for deletion.' }, { status: 404 });
     }
-    return NextResponse.json({ message: 'Failed to delete supplier', error: error.message
+    return NextResponse.json({ message: 'Failed to delete supplier. An unexpected error occurred.' }, { status: 500 });
+  }
+}
