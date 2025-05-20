@@ -22,6 +22,7 @@ import { Skeleton } from './ui/skeleton';
 import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
 import { Progress } from "@/components/ui/progress";
 import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore, useAuditLogStore } from '@/lib/store';
+import type { Item } from '@/lib/types';
 
 export function UserNav() {
   const { toast } = useToast();
@@ -66,9 +67,9 @@ export function UserNav() {
 
     try {
       if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
-        result = await encryptAllStoreData(progressCb);
+        result = encryptAllStoreData(progressCb);
       } else {
-        result = await decryptAllStoreData(progressCb);
+        result = decryptAllStoreData(progressCb);
       }
 
       const newStatus = getEncryptionStatus();
@@ -96,6 +97,8 @@ export function UserNav() {
     setIsRefreshingData(true);
     toast({ title: "Refreshing Data", description: "Fetching latest data from the server..." });
 
+    const localInventoryBeforeFetch = useInventoryStore.getState().items;
+
     try {
       await Promise.all([
         fetchInventoryItems(),
@@ -110,7 +113,34 @@ export function UserNav() {
         fetchPurchaseOrders(),
         fetchAuditLogs(),
       ]);
-      toast({ title: "Data Refreshed", description: "All data has been updated." });
+
+      const cloudInventory = useInventoryStore.getState().items; // Get items after fetch
+
+      // Simplified conflict detection (example for the first item's quantity)
+      if (localInventoryBeforeFetch.length > 0 && cloudInventory.length > 0) {
+        const localFirstItem = localInventoryBeforeFetch[0] as Item | undefined; // Type assertion
+        const cloudFirstItem = cloudInventory[0] as Item | undefined; // Type assertion
+
+        if (localFirstItem && cloudFirstItem && localFirstItem.quantity !== cloudFirstItem.quantity) {
+          const userChoice = window.confirm(
+            `Data for item '${localFirstItem.name}' differs.\n` +
+            `Server version has quantity: ${cloudFirstItem.quantity}.\n` +
+            `Your local cache had quantity: ${localFirstItem.quantity}.\n\n` +
+            `Do you want to use the version from the server (OK) or keep your local version (Cancel)?\n` +
+            `(Note: Keeping local currently means the display will update to server version, but a real 'keep local' would require pushing changes up).`
+          );
+          if (userChoice) {
+            console.log("User chose to use cloud data for the conflicting item (store already updated by fetch).");
+            // Potentially trigger a specific "force_overwrite_local_with_cloud" action if needed for other items
+          } else {
+            console.log("User chose to 'keep local data' for the conflicting item. (Note: Store currently reflects cloud data due to fetch implementation. A push mechanism for local changes would be needed).");
+            // Here, you would ideally revert the store state for localFirstItem.id to localFirstItem
+            // OR call an API to push localFirstItem to the server.
+            // For this example, we just log.
+          }
+        }
+      }
+      toast({ title: "Data Refreshed", description: "All data has been updated from the server." });
     } catch (error: any) {
       console.error("Failed to refresh data:", error);
       toast({ title: "Refresh Failed", description: error.message || "Could not refresh all data.", variant: "destructive" });
