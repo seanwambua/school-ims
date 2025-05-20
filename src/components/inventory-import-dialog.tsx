@@ -23,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup } from '@/components/ui/select';
-import { AlertCircle, CheckCircle, HelpCircle, AlertTriangle, Copy } from 'lucide-react'; // Added Copy icon
+import { AlertCircle, CheckCircle, HelpCircle, AlertTriangle, Copy } from 'lucide-react';
 import { cn, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
 import type { Item as AppItemType, StorageLocation, Category as CategoryType, Unit as UnitType, Supplier as SupplierType } from '@/lib/types';
 
@@ -133,7 +133,6 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   const [isLoading, setIsLoading] = React.useState(false);
   const [mappingErrors, setMappingErrors] = React.useState<string[]>([]);
 
-  // Fetch necessary lookup data when dialog opens
   React.useEffect(() => {
     if (isOpen) {
       fetchCategories();
@@ -237,15 +236,15 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         if (appField.key === 'quantity' || appField.key === 'reorderPoint') {
           const numValue = Number(value);
           if ((value === null || value === undefined || String(value).trim() === "") && appField.key === 'reorderPoint') {
-              value = 0; // Default reorderPoint to 0 if empty/null/undefined
+              value = 0; 
           } else if (isNaN(numValue) || numValue < 0) {
             mappedRow._importErrors?.push(`${appField.label} ('${value}') must be a non-negative number.`);
-            value = 0; // Default to 0 if invalid
+            value = 0; 
           } else {
             value = Math.floor(numValue);
           }
         } else if (value === null || value === undefined) {
-          value = ""; // Default empty strings for other fields
+          value = ""; 
         } else {
           value = String(value).trim();
         }
@@ -256,7 +255,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         }
       });
 
-      if (getDisplayValue(mappedRow.name)) { // Ensure name exists before checking for duplicates
+      if (getDisplayValue(mappedRow.name)) { 
         const itemIdentifier = getItemIdentifier(getDisplayValue(mappedRow.name), getDisplayValue(mappedRow.description));
         const existingDup = currentStoreItemIdentifiers.get(itemIdentifier);
         if (existingDup) {
@@ -319,7 +318,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     let errorCount = 0;
     let skippedCount = 0;
     const newlyAddedThisBatchIdentifiers: string[] = [];
-    const finalDataForImportProcessing = [...previewData]; // Work with a copy for re-rendering errors
+    const finalDataForImportProcessing = [...previewData]; 
 
     const currentCategories = componentCategories || [];
     const currentUnits = componentUnits || [];
@@ -573,7 +572,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                 </div>
             )}
             <ScrollArea className="flex-grow pr-2 min-h-0">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
                 {MAPPABLE_APP_FIELDS.map(appField => (
                     <div key={appField.key} className="space-y-1.5">
                     <Label htmlFor={`map-${appField.key}`}>
