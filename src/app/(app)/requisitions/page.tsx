@@ -60,7 +60,6 @@ import { useRouter as useNextRouter } from 'next/navigation';
 import { motion } from "framer-motion";
 import { RequisitionImportDialog } from '@/components/requisition-import-dialog';
 import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
-// Removed Image import as it's no longer used for background
 
 
 const ITEMS_PER_PAGE = 10;
@@ -80,10 +79,10 @@ const pageVariants = {
 export default function RequisitionsPage() {
     const { toast } = useToast();
     const router = useNextRouter();
-    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition } = useRequisitionStore();
-    const { items: inventoryItems, getItemById: getInventoryItemById } = useInventoryStore();
-    const { staffMembers, grades } = useSettingsStore();
-    const { fulfillments } = useFulfillmentStore();
+    const { requisitions, updateRequisitionStatus, deleteRequisition, getRequisitionById, deleteMultipleRequisitions, addRequisition, updateRequisition, fetchRequisitions } = useRequisitionStore();
+    const { items: inventoryItems, getItemById: getInventoryItemById, fetchItems } = useInventoryStore();
+    const { staffMembers, grades, fetchStaffMembers, fetchGrades } = useSettingsStore();
+    const { fulfillments, fetchFulfillments } = useFulfillmentStore();
     const {
         isAddRequisitionDialogOpen, openAddRequisitionDialog, closeAddRequisitionDialog,
         isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
@@ -119,7 +118,12 @@ export default function RequisitionsPage() {
 
     React.useEffect(() => {
       setIsClient(true);
-    }, []);
+      fetchRequisitions();
+      fetchItems();
+      fetchStaffMembers();
+      fetchGrades();
+      fetchFulfillments();
+    }, [fetchRequisitions, fetchItems, fetchStaffMembers, fetchGrades, fetchFulfillments]);
 
     const requisitionToEditOrAmend = React.useMemo(() => {
         if (!editingRequisitionId) return null;
@@ -127,15 +131,16 @@ export default function RequisitionsPage() {
     }, [editingRequisitionId, getRequisitionById]);
 
 
-    const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
+    const requisitionAboutToBeDeleted = React.useMemo(() => requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null, [requisitionToDeleteId, getRequisitionById]);
 
     const filteredRequisitions = React.useMemo(() => {
         if (!isClient) return [];
         return requisitions.filter(req => {
             const searchNormalized = searchTerm.toLowerCase();
+            const requesterName = req.requestedByStaff?.name || req.requestedByGrade?.name || "";
             const matchesSearch = searchTerm === '' ||
                 getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchNormalized) ||
-                getDisplayValue(req.requestedByStaff?.name || req.requestedByGrade?.name || "").toLowerCase().includes(searchNormalized) ||
+                requesterName.toLowerCase().includes(searchNormalized) ||
                 (req.items || []).some(item => getDisplayValue(item.itemName).toLowerCase().includes(searchNormalized));
 
             const matchesStatus = statusFilter === 'all' || getDisplayValue(req.status) === statusFilter;
@@ -147,45 +152,45 @@ export default function RequisitionsPage() {
     const totalPages = Math.ceil(filteredRequisitions.length / ITEMS_PER_PAGE);
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
     const endIndex = startIndex + ITEMS_PER_PAGE;
-    const currentRequisitions = filteredRequisitions.slice(startIndex, endIndex);
+    const currentRequisitions = React.useMemo(() => filteredRequisitions.slice(startIndex, endIndex), [filteredRequisitions, startIndex, endIndex]);
 
-    const handlePreviousPage = () => {
+    const handlePreviousPage = React.useCallback(() => {
         setCurrentPage((prev) => Math.max(prev - 1, 1));
         setSelectedRequisitionIds([]);
-    };
+    }, []);
 
-    const handleNextPage = () => {
+    const handleNextPage = React.useCallback(() => {
         setCurrentPage((prev) => Math.min(prev + 1, totalPages));
         setSelectedRequisitionIds([]);
-    };
+    }, [totalPages]);
 
-    const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const handleSearchChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
         setSearchTerm(event.target.value);
         setCurrentPage(1);
-    };
+    }, []);
 
-     const handleStatusChange = (value: string) => {
+     const handleStatusChange = React.useCallback((value: string) => {
         setStatusFilter(value as RequisitionStatus | 'all');
         setCurrentPage(1);
-    };
+    }, []);
 
-    const getStatusBadgeVariant = (status: RequisitionStatus) => {
+    const getStatusBadgeVariant = React.useCallback((status?: RequisitionStatus | null) => {
         switch (getDisplayValue(status)) {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline';
             case 'Issued': return 'success';
-            case 'Partially Issued': return 'default';
+            case 'PartiallyIssued': return 'default';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
-    };
+    }, []);
 
-    const handleOpenAddRequisitionDialog = () => {
+    const handleOpenAddRequisitionDialog = React.useCallback(() => {
         addRequisitionForm.reset(defaultRequisitionFormValues);
         openAddRequisitionDialog();
-    };
+    }, [addRequisitionForm, openAddRequisitionDialog]);
 
-    const handleAddRequisitionSubmit = async (values: RequisitionFormValues) => {
+    const handleAddRequisitionSubmit = React.useCallback(async (values: RequisitionFormValues) => {
         const newReq = await addRequisition(values);
         if (newReq) {
             toast({ title: "Requisition Submitted", description: "Your request has been successfully submitted for approval." });
@@ -193,9 +198,9 @@ export default function RequisitionsPage() {
         } else {
             toast({ title: "Error", description: useRequisitionStore.getState().error || "Failed to submit requisition. Please try again.", variant: "destructive" });
         }
-    };
+    }, [addRequisition, toast, closeAddRequisitionDialog]);
 
-    const handleOpenEditOrAmendDialog = (requisitionId: string) => {
+    const handleOpenEditOrAmendDialog = React.useCallback((requisitionId: string) => {
         const reqToModify = getRequisitionById(requisitionId);
         if (reqToModify) {
             if (!['Pending', 'Rejected', 'Approved'].includes(getDisplayValue(reqToModify.status))) {
@@ -210,9 +215,9 @@ export default function RequisitionsPage() {
         } else {
             toast({ title: "Error", description: "Requisition not found for modification.", variant: "destructive" });
         }
-    };
+    }, [getRequisitionById, openEditRequisitionDialog, toast]);
 
-    const handleEditOrAmendRequisitionSubmit = async (values: RequisitionFormValues) => {
+    const handleEditOrAmendRequisitionSubmit = React.useCallback(async (values: RequisitionFormValues) => {
         if (!editingRequisitionId) {
             toast({ title: "Error", description: "Cannot update requisition, original ID not found.", variant: "destructive" });
             return;
@@ -231,14 +236,14 @@ export default function RequisitionsPage() {
         } else {
             toast({ title: `Error ${operationType}ing Requisition`, description: useRequisitionStore.getState().error || `Failed to ${operationType.toLowerCase()} requisition. Please try again.`, variant: "destructive" });
         }
-    };
+    }, [editingRequisitionId, getRequisitionById, updateRequisition, toast, closeEditRequisitionDialog]);
 
-    const handleDeleteConfirmation = (currentRequisitionId: string) => {
+    const handleDeleteConfirmation = React.useCallback((currentRequisitionId: string) => {
         setRequisitionToDeleteId(currentRequisitionId);
         setIsDeleteRequisitionAlertDialogOpen(true);
-    };
+    }, []);
 
-    const executeDeleteRequisition = async () => {
+    const executeDeleteRequisition = React.useCallback(async () => {
         if (requisitionAboutToBeDeleted) {
             const success = await deleteRequisition(requisitionAboutToBeDeleted.id);
             if (success) {
@@ -249,9 +254,9 @@ export default function RequisitionsPage() {
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
         }
-    };
+    }, [requisitionAboutToBeDeleted, deleteRequisition, toast]);
 
-    const executeBatchDeleteRequisition = async () => {
+    const executeBatchDeleteRequisition = React.useCallback(async () => {
         const success = await deleteMultipleRequisitions(selectedRequisitionIds);
         if (success) {
             toast({
@@ -263,31 +268,31 @@ export default function RequisitionsPage() {
         }
         setIsBatchDeleteRequisitionDialogOpen(false);
         setSelectedRequisitionIds([]);
-    };
+    }, [deleteMultipleRequisitions, selectedRequisitionIds, toast]);
 
-    const handleSelectAllRequisitions = (checked: boolean | 'indeterminate') => {
+    const handleSelectAllRequisitions = React.useCallback((checked: boolean | 'indeterminate') => {
         if (checked === true) {
           setSelectedRequisitionIds(currentRequisitions.map(req => req.id));
         } else {
           setSelectedRequisitionIds([]);
         }
-    };
+    }, [currentRequisitions]);
 
-    const handleSelectRequisition = (requisitionId: string, checked: boolean) => {
+    const handleSelectRequisition = React.useCallback((requisitionId: string, checked: boolean) => {
         if (checked) {
-        setSelectedRequisitionIds([...selectedRequisitionIds, requisitionId]);
+        setSelectedRequisitionIds(prev => [...prev, requisitionId]);
         } else {
-        setSelectedRequisitionIds(selectedRequisitionIds.filter(id => id !== requisitionId));
+        setSelectedRequisitionIds(prev => prev.filter(id => id !== requisitionId));
         }
-    };
+    }, []);
 
-    const handleOpenViewDialog = (reqId: string) => {
+    const handleOpenViewDialog = React.useCallback((reqId: string) => {
         const req = getRequisitionById(reqId);
         if (req) {
             setViewingRequisition(req);
             setIsViewRequisitionDialogOpen(true);
         }
-    };
+    }, [getRequisitionById]);
 
     const isSelectAllRequisitionsIndeterminate = selectedRequisitionIds.length > 0 && selectedRequisitionIds.length < currentRequisitions.length;
     const isSelectAllRequisitionsChecked = currentRequisitions.length > 0 && selectedRequisitionIds.length === currentRequisitions.length;
@@ -301,7 +306,7 @@ export default function RequisitionsPage() {
         }
     }
 
-    const handleExportRequisitions = () => {
+    const handleExportRequisitions = React.useCallback(() => {
       const allRequisitionsForExport = useRequisitionStore.getState().requisitions;
       if (allRequisitionsForExport.length === 0) {
         toast({ title: "No Data", description: "There are no requisitions to export.", variant: "destructive" });
@@ -324,7 +329,7 @@ export default function RequisitionsPage() {
           'Date Approved': safeFormatDate(req.dateApproved),
           'Date Issued': safeFormatDate(req.dateIssued),
           'Amended': req.isAmended ? 'Yes' : 'No',
-          'Last Updated': safeFormatDate(req.updatedAt), // Changed from lastUpdated
+          'Last Updated': safeFormatDate(req.updatedAt),
         }))
       );
 
@@ -335,9 +340,9 @@ export default function RequisitionsPage() {
 
       exportDataToCSV(dataToExport, filename);
       toast({ title: "Requisitions Exported", description: "Requisition data has been exported to CSV."});
-    };
+    }, [toast]);
 
-    const handleExportEncryptedRequisitions = () => {
+    const handleExportEncryptedRequisitions = React.useCallback(() => {
         const allRequisitions = useRequisitionStore.getState().requisitions;
         if (allRequisitions.length === 0) {
             toast({ title: "No Data", description: "There is no requisition data to encrypt and export.", variant: "destructive" });
@@ -347,7 +352,7 @@ export default function RequisitionsPage() {
              const dataToExport = allRequisitions.map(req => ({
                 ...req,
                 dateRequested: req.dateRequested.toISOString(),
-                updatedAt: req.updatedAt.toISOString(), // Changed from lastUpdated
+                updatedAt: req.updatedAt.toISOString(),
                 dateApproved: req.dateApproved ? req.dateApproved.toISOString() : undefined,
                 dateIssued: req.dateIssued ? req.dateIssued.toISOString() : undefined,
             }));
@@ -365,7 +370,7 @@ export default function RequisitionsPage() {
             console.error("Error during encrypted export:", error);
             toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive" });
         }
-    };
+    }, [toast]);
 
 
     return (
@@ -428,7 +433,7 @@ export default function RequisitionsPage() {
                         <SelectItem value="Pending">Pending</SelectItem>
                         <SelectItem value="Approved">Approved</SelectItem>
                         <SelectItem value="Issued">Issued</SelectItem>
-                        <SelectItem value="Partially Issued">Partially Issued</SelectItem>
+                        <SelectItem value="PartiallyIssued">Partially Issued</SelectItem>
                         <SelectItem value="Rejected">Rejected</SelectItem>
                     </SelectContent>
                 </Select>
@@ -436,7 +441,6 @@ export default function RequisitionsPage() {
 
             <Card>
                 <CardHeader className="relative">
-                    {/* Removed background image */}
                     <CardTitle>Requisition List</CardTitle>
                     <CardDescription>Manage and track all item requests. Actionable requisitions (approve, reject, fulfill) are managed on the <Link href="/fulfillment" className="text-primary underline">Fulfillment page</Link>.</CardDescription>
                 </CardHeader>
@@ -474,7 +478,7 @@ export default function RequisitionsPage() {
                                         <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{getDisplayValue(req.requestedByStaff?.name || req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell><TableCell className="hidden md:table-cell">{(req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested}${getDisplayValue(item.itemUnit) ? ` ${getDisplayValue(item.itemUnit)}`: ''})`).join(', ').substring(0,50) + ((req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
                                                         {(getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Rejected') && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FileEdit className="mr-2 h-4 w-4" /> Edit Requisition</DropdownMenuItem>)}
                                                         {getDisplayValue(req.status) === 'Approved' && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> Amend Requisition</DropdownMenuItem>)}
-                                                         {(getDisplayValue(req.status) === 'Approved' || getDisplayValue(req.status) === 'Partially Issued') && (<><DropdownMenuSeparator /><DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem></>)}
+                                                         {(getDisplayValue(req.status) === 'Approved' || getDisplayValue(req.status) === 'PartiallyIssued') && (<><DropdownMenuSeparator /><DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem></>)}
                                                         {(getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Rejected' || getDisplayValue(req.status) === 'Issued' ) && (<><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => handleDeleteConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete</DropdownMenuItem></>)}</DropdownMenuContent></DropdownMenu></TableCell></TableRow>
                                     ))
                                 )}
@@ -495,8 +499,7 @@ export default function RequisitionsPage() {
                                         onClick={handlePreviousPage}
                                         disabled={currentPage === 1}
                                     >
-                                        <ChevronLeft className="h-4 w-4 md:mr-1" />
-                                        <span className="hidden md:inline">Previous</span>
+                                        <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
                                     </Button>
                                     <Button
                                         variant="outline"
@@ -603,7 +606,7 @@ export default function RequisitionsPage() {
                                 <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name || viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
                                 <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{getDisplayValue(viewingRequisition.status)}</Badge></div>
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {getDisplayValue(viewingRequisition.reason)}</p>}
-                                {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(viewingRequisition.approvedBy?.name)}</p>}
+                                {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById)}</p>}
                                 {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
                                 {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
                             </div>
@@ -617,7 +620,7 @@ export default function RequisitionsPage() {
                                                 <TableHead>Description</TableHead>
                                                 <TableHead>Unit</TableHead>
                                                 <TableHead className="text-right">Requested</TableHead>
-                                                {(getDisplayValue(viewingRequisition.status) === 'Partially Issued' || getDisplayValue(viewingRequisition.status) === 'Issued') && (
+                                                {(getDisplayValue(viewingRequisition.status) === 'PartiallyIssued' || getDisplayValue(viewingRequisition.status) === 'Issued') && (
                                                     <>
                                                         <TableHead className="text-right">Issued</TableHead>
                                                         <TableHead className="text-right">Remaining</TableHead>
@@ -628,9 +631,9 @@ export default function RequisitionsPage() {
                                         <TableBody>
                                             {(viewingRequisition.items || []).map((item, idx) => {
                                                 let totalIssuedForItem = 0;
-                                                if (getDisplayValue(viewingRequisition.status) === 'Partially Issued' || getDisplayValue(viewingRequisition.status) === 'Issued') {
+                                                if (getDisplayValue(viewingRequisition.status) === 'PartiallyIssued' || getDisplayValue(viewingRequisition.status) === 'Issued') {
                                                     totalIssuedForItem = fulfillments
-                                                        .filter(ful => getDisplayValue(ful.requisitionId) === viewingRequisition.id && Array.isArray(ful.items) && ful.items.some(fi => getDisplayValue(fi.inventoryItemId) === getDisplayValue(item.inventoryItemId) || (!item.inventoryItemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName))))
+                                                        .filter(ful => getDisplayValue(ful.requisitionId) === viewingRequisition?.id && Array.isArray(ful.items) && ful.items.some(fi => getDisplayValue(fi.inventoryItemId) === getDisplayValue(item.inventoryItemId) || (!item.inventoryItemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName))))
                                                         .reduce((sum, ful) => sum + (ful.items.find(fi => getDisplayValue(fi.inventoryItemId) === getDisplayValue(item.inventoryItemId) || (!item.inventoryItemId && getDisplayValue(fi.itemName) === getDisplayValue(item.itemName)))?.quantityIssued || 0), 0);
                                                 }
                                                 const quantityRemaining = item.quantityRequested - totalIssuedForItem;
@@ -641,7 +644,7 @@ export default function RequisitionsPage() {
                                                         <TableCell className="text-muted-foreground">{getDisplayValue(item.itemDescription) || '-'}</TableCell>
                                                         <TableCell>{getDisplayValue(item.itemUnit) || '-'}</TableCell>
                                                         <TableCell className="text-right">{item.quantityRequested}</TableCell>
-                                                        {(getDisplayValue(viewingRequisition.status) === 'Partially Issued' || getDisplayValue(viewingRequisition.status) === 'Issued') && (
+                                                        {(getDisplayValue(viewingRequisition.status) === 'PartiallyIssued' || getDisplayValue(viewingRequisition.status) === 'Issued') && (
                                                             <>
                                                                 <TableCell className="text-right">{totalIssuedForItem}</TableCell>
                                                                 <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>

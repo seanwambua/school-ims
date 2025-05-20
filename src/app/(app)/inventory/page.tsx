@@ -57,13 +57,12 @@ import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation, Category, Unit, Supplier, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types"; 
+import type { Item, StorageLocation, Category, Unit, Supplier, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
-import { getEncryptionStatus, ENCRYPTION_PREFIX } from '@/lib/localStorageEncryptionService';
 import { motion as fm } from "framer-motion";
 
 
@@ -73,7 +72,7 @@ const defaultItemFormValues: ItemFormValues = {
     reorderPoint: 0,
     categoryId: "",
     unitId: "",
-    locationId: "", 
+    locationId: "",
     supplierId: "",
 };
 
@@ -92,13 +91,13 @@ const pageVariants = {
 export default function InventoryPage() {
   const { toast } = useToast();
   const {
-    items: storeItems, locations: storeLocationsFromInventoryStore, 
+    items: storeItems, locations: storeLocationsFromInventoryStore,
     addItem: addItemToStore, updateItem: updateItemInStore, batchUpdateItems,
     deleteItem: deleteItemFromStore, deleteMultipleItems,
-    addLocation: addLocationToInventoryStore, deleteLocation: deleteLocationFromInventoryStore, 
-    updateLocation: updateLocationInInventoryStore, 
+    addLocation: addLocationToInventoryStore, deleteLocation: deleteLocationFromInventoryStore,
+    updateLocation: updateLocationInInventoryStore,
     getLocationById, getItemById, deleteMultipleLocations,
-    fetchItems, fetchLocations, isLoading: isLoadingInventoryStore, error: inventoryError // Renamed isLoading
+    fetchItems, fetchLocations, isLoading: isLoadingInventoryStore, error: inventoryError
   } = useInventoryStore();
 
   const {
@@ -107,7 +106,7 @@ export default function InventoryPage() {
   } = useSettingsStore();
 
   const uiStore = useUIDialogStore();
-  const isInventoryImportProcessing = useUIDialogStore(state => state.isInventoryImportProcessing); // Get specific loading state
+  const isInventoryImportProcessing = useUIDialogStore(state => state.isInventoryImportProcessing);
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [isClient, setIsClient] = React.useState(false);
@@ -120,15 +119,17 @@ export default function InventoryPage() {
   const [selectedLocationIds, setSelectedLocationIds] = React.useState<string[]>([]);
   const [isBatchDeleteItemDialogOpen, setIsBatchDeleteItemDialogOpen] = React.useState(false);
   const [isBatchDeleteLocationDialogOpen, setIsBatchDeleteLocationDialogOpen] = React.useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
+  const [isExportMenuContextLoading, setIsExportMenuContextLoading] = React.useState(false);
 
 
   React.useEffect(() => {
     setIsClient(true);
     fetchItems();
-    fetchLocations(); 
-    fetchCategories(); 
-    fetchUnits(); 
-    fetchSuppliers(); 
+    fetchLocations();
+    fetchCategories();
+    fetchUnits();
+    fetchSuppliers();
   }, [fetchItems, fetchLocations, fetchCategories, fetchUnits, fetchSuppliers]);
 
   const addItemForm = useForm<ItemFormValues>({
@@ -161,8 +162,8 @@ export default function InventoryPage() {
     resolver: zodResolver(locationFormSchema),
   });
 
-  const locationToEdit = uiStore.editingLocationId ? getLocationById(uiStore.editingLocationId) : null;
-  const locationAboutToBeDeleted = locationToDeleteId ? getLocationById(locationToDeleteId) : null;
+  const locationToEdit = React.useMemo(() => uiStore.editingLocationId ? getLocationById(uiStore.editingLocationId) : null, [uiStore.editingLocationId, getLocationById]);
+  const locationAboutToBeDeleted = React.useMemo(() => locationToDeleteId ? getLocationById(locationToDeleteId) : null, [locationToDeleteId, getLocationById]);
 
  React.useEffect(() => {
     if (uiStore.editingItemId && uiStore.isEditItemDialogOpen) {
@@ -194,12 +195,12 @@ export default function InventoryPage() {
     }
   }, [locationToEdit, uiStore.isEditLocationDialogOpen, editLocationForm]);
 
-  const handleOpenAddItemDialogInternal = () => {
+  const handleOpenAddItemDialogInternal = React.useCallback(() => {
     addItemForm.reset(defaultItemFormValues);
     uiStore.openAddItemDialog();
-  };
+  }, [addItemForm, uiStore]);
 
-  const handleAddItemSubmit = async (values: ItemFormValues) => {
+  const handleAddItemSubmit = React.useCallback(async (values: ItemFormValues) => {
     const newItem = await addItemToStore(values);
     if (newItem) {
         toast({
@@ -210,18 +211,18 @@ export default function InventoryPage() {
     } else {
          toast({ title: "Error Adding Item", description: inventoryError || "Failed to add item.", variant: "destructive" });
     }
-  };
+  }, [addItemToStore, toast, uiStore, inventoryError]);
 
-  const handleOpenEditItemDialogInternal = (itemId: string) => {
+  const handleOpenEditItemDialogInternal = React.useCallback((itemId: string) => {
     const currentItem = getItemById(itemId);
     if (currentItem) {
       uiStore.openEditItemDialog(itemId);
     } else {
       toast({ title: "Error", description: "Item not found for editing.", variant: "destructive" });
     }
-  };
+  }, [getItemById, uiStore, toast]);
 
-  const handleEditItemSubmit = async (values: ItemFormValues) => {
+  const handleEditItemSubmit = React.useCallback(async (values: ItemFormValues) => {
     if (!uiStore.editingItemId) {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
@@ -242,9 +243,9 @@ export default function InventoryPage() {
         variant: "destructive",
       });
     }
-  };
+  }, [uiStore, toast, updateItemInStore, getItemById, inventoryError]);
 
-  const handleBatchEditItemSubmit = async (values: ItemBatchEditFormValues) => {
+  const handleBatchEditItemSubmit = React.useCallback(async (values: ItemBatchEditFormValues) => {
     if (selectedItemIds.length === 0) {
       toast({ title: "No Items Selected", description: "Please select items to edit.", variant: "destructive" });
       return;
@@ -271,29 +272,29 @@ export default function InventoryPage() {
     } else {
       toast({ title: "Batch Update Error", description: inventoryError || "An error occurred during batch update.", variant: "destructive" });
     }
-  };
+  }, [selectedItemIds, toast, batchUpdateItems, uiStore, batchEditItemForm, inventoryError]);
 
-  const handleOpenAddLocationDialogInternal = () => {
+  const handleOpenAddLocationDialogInternal = React.useCallback(() => {
     addLocationForm.reset({ name: "", description: ""});
     uiStore.openAddLocationDialog();
-  };
+  }, [addLocationForm, uiStore]);
 
-  const handleAddLocationSubmit = async (values: LocationFormValues) => {
-    const newLocation = await addLocationToInventoryStore(values); 
+  const handleAddLocationSubmit = React.useCallback(async (values: LocationFormValues) => {
+    const newLocation = await addLocationToInventoryStore(values);
     if (newLocation) {
       toast({ title: "Location Added", description: `"${getDisplayValue(newLocation.name)}" has been added.` });
       uiStore.closeAddLocationDialog();
     } else {
       toast({ title: "Error Adding Location", description: inventoryError || "Location name might already exist or is invalid.", variant: "destructive" });
     }
-  };
+  }, [addLocationToInventoryStore, toast, uiStore, inventoryError]);
 
-  const handleDeleteLocationConfirmation = (locationId: string) => {
+  const handleDeleteLocationConfirmation = React.useCallback((locationId: string) => {
     setLocationToDeleteId(locationId);
     setIsDeleteLocationAlertDialogOpen(true);
-  };
+  }, []);
 
-  const executeDeleteLocation = async () => {
+  const executeDeleteLocation = React.useCallback(async () => {
     if (locationAboutToBeDeleted) {
       const itemsInLocation = storeItems.filter(item => item.locationId === locationAboutToBeDeleted.id);
       if (itemsInLocation.length > 0) {
@@ -307,7 +308,7 @@ export default function InventoryPage() {
           setLocationToDeleteId(null);
           return;
       }
-      const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id); 
+      const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id);
       if (success) {
         toast({ title: "Location Deleted", description: `"${getDisplayValue(locationAboutToBeDeleted.name)}" has been removed.` });
       } else {
@@ -316,22 +317,22 @@ export default function InventoryPage() {
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
     }
-  };
+  }, [locationAboutToBeDeleted, storeItems, toast, deleteLocationFromInventoryStore, inventoryError]);
 
-  const handleOpenEditLocationDialogInternal = (locationId: string) => {
+  const handleOpenEditLocationDialogInternal = React.useCallback((locationId: string) => {
      const currentLoc = getLocationById(locationId);
      if (currentLoc) {
         uiStore.openEditLocationDialog(locationId);
      } else {
         toast({ title: "Error", description: "Location not found for editing.", variant: "destructive" });
      }
-  };
+  }, [getLocationById, uiStore, toast]);
 
-  const handleEditLocationSubmit = async (values: LocationFormValues) => {
+  const handleEditLocationSubmit = React.useCallback(async (values: LocationFormValues) => {
     if (!locationToEdit || !uiStore.editingLocationId) {
         return;
     }
-    const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values); 
+    const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values);
     if(success) {
         const updatedLoc = getLocationById(uiStore.editingLocationId);
         toast({ title: "Location Updated", description: `"${getDisplayValue(updatedLoc?.name)}" has been updated.` });
@@ -339,7 +340,7 @@ export default function InventoryPage() {
     } else {
         toast({ title: "Error Updating Location", description: inventoryError || "Failed to update location.", variant: "destructive" });
     }
-  };
+  }, [locationToEdit, uiStore, updateLocationInInventoryStore, getLocationById, toast, inventoryError]);
 
   const itemsForDisplay = React.useMemo(() => {
     if (!isClient) return [];
@@ -383,18 +384,18 @@ export default function InventoryPage() {
   const totalItemPages = Math.ceil(filteredAndSortedItems.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
-  const currentDisplayItems = filteredAndSortedItems.slice(startIndex, endIndex);
+  const currentDisplayItems = React.useMemo(() => filteredAndSortedItems.slice(startIndex, endIndex), [filteredAndSortedItems, startIndex, endIndex]);
 
-  const handlePreviousPage = () => {
+  const handlePreviousPage = React.useCallback(() => {
     setCurrentPage((prev) => Math.max(prev - 1, 1));
     setSelectedItemIds([]);
-  }
-  const handleNextPage = () => {
+  }, [])
+  const handleNextPage = React.useCallback(() => {
     setCurrentPage((prev) => Math.min(prev + 1, totalItemPages));
     setSelectedItemIds([]);
-  }
+  }, [totalItemPages])
 
-  const executeBatchDeleteItem = async () => {
+  const executeBatchDeleteItem = React.useCallback(async () => {
     const success = await deleteMultipleItems(selectedItemIds);
     if(success) {
       toast({
@@ -406,9 +407,9 @@ export default function InventoryPage() {
     } else {
        toast({ title: "Batch Delete Error", description: inventoryError || "An error occurred during batch delete.", variant: "destructive" });
     }
-  };
+  }, [deleteMultipleItems, selectedItemIds, toast, inventoryError]);
 
-  const handleBatchDeleteLocation = async () => {
+  const handleBatchDeleteLocation = React.useCallback(async () => {
      const success = await deleteMultipleLocations(selectedLocationIds);
     if (success) {
         toast({
@@ -420,81 +421,87 @@ export default function InventoryPage() {
     } else {
          toast({ title: "Batch Delete Location Error", description: inventoryError || "An error occurred. Some locations might not be deletable if they contain items.", variant: "destructive" });
     }
-  };
+  }, [deleteMultipleLocations, selectedLocationIds, toast, inventoryError]);
 
-  const handleSelectAllLocations = (checked: boolean | 'indeterminate') => {
+  const handleSelectAllLocations = React.useCallback((checked: boolean | 'indeterminate') => {
     if (checked === true) {
       setSelectedLocationIds(locationsForDisplay.map(loc => loc.id));
     } else {
       setSelectedLocationIds([]);
     }
-  };
+  }, [locationsForDisplay]);
 
-  const handleSelectLocation = (locationId: string, checked: boolean) => {
+  const handleSelectLocation = React.useCallback((locationId: string, checked: boolean) => {
     if (checked) {
-      setSelectedLocationIds([...selectedLocationIds, locationId]);
+      setSelectedLocationIds(prev => [...prev, locationId]);
     } else {
-      setSelectedLocationIds(selectedLocationIds.filter(id => id !== locationId));
+      setSelectedLocationIds(prev => prev.filter(id => id !== locationId));
     }
-  };
+  }, []);
 
-  const handleExportDecryptedInventoryCSV = () => {
-    if (storeItems.length === 0) {
-      toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
-      return;
-    }
-    const dataToExport = storeItems.map(item => ({
-      Name: getDisplayValue(item.name),
-      Category: item.category ? getDisplayValue(item.category.name) : '',
-      Quantity: item.quantity,
-      Unit: item.unit ? getDisplayValue(item.unit.name) : '',
-      'Reorder Point': item.reorderPoint,
-      Location: item.location ? getDisplayValue(item.location.name) : '',
-      Supplier: item.supplier ? getDisplayValue(item.supplier.name) : '',
-      Description: getDisplayValue(item.description) || '',
-      'Last Updated': safeFormatDate(item.updatedAt), 
-    }));
-
-    const now = new Date();
-    const dateString = now.toISOString().split('T')[0];
-    const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-    const filename = `inventory_decrypted_${dateString}_${timeString}.csv`;
-
-    exportDataToCSV(dataToExport, filename);
-    toast({ title: "Decrypted Inventory Exported", description: "Inventory data has been exported to CSV."});
-  };
-
-  const handleExportEncryptedInventoryJSON = () => {
-    if (storeItems.length === 0) {
-      toast({ title: "No Data", description: "There is no inventory data to encrypt and export.", variant: "destructive" });
-      return;
-    }
-    try {
+  const handleExportDecryptedInventoryCSV = React.useCallback(() => {
+    setTimeout(() => {
+      if (storeItems.length === 0) {
+        toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
+        return;
+      }
       const dataToExport = storeItems.map(item => ({
-        ...item,
-        createdAt: item.createdAt.toISOString(), 
-        updatedAt: item.updatedAt.toISOString(), 
+        Name: getDisplayValue(item.name),
+        Category: item.category ? getDisplayValue(item.category.name) : '',
+        Quantity: item.quantity,
+        Unit: item.unit ? getDisplayValue(item.unit.name) : '',
+        'Reorder Point': item.reorderPoint,
+        Location: item.location ? getDisplayValue(item.location.name) : '',
+        Supplier: item.supplier ? getDisplayValue(item.supplier.name) : '',
+        Description: getDisplayValue(item.description) || '',
+        'Last Updated': safeFormatDate(item.updatedAt),
       }));
-      const jsonString = JSON.stringify(dataToExport, null, 2);
-
-      const stringToExport = mockEncrypt(jsonString);
 
       const now = new Date();
       const dateString = now.toISOString().split('T')[0];
       const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-      const filename = `inventory_encrypted_${dateString}_${timeString}.json.enc`;
+      const filename = `inventory_decrypted_${dateString}_${timeString}.csv`;
 
-      downloadTextFile(stringToExport, filename, 'application/octet-stream');
-      toast({ title: "Encrypted Inventory Exported", description: "Encrypted inventory data has been exported as a JSON file."});
-    } catch (error) {
-      console.error("Error during encrypted export:", error);
-      toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive"});
-    }
-  };
+      exportDataToCSV(dataToExport, filename);
+      toast({ title: "Decrypted Inventory Exported", description: "Inventory data has been exported to CSV."});
+      setExportMenuOpen(false);
+    }, 0);
+  }, [storeItems, toast]);
+
+  const handleExportEncryptedInventoryJSON = React.useCallback(() => {
+   setTimeout(() => {
+      if (storeItems.length === 0) {
+        toast({ title: "No Data", description: "There is no inventory data to encrypt and export.", variant: "destructive" });
+        return;
+      }
+      try {
+        const dataToExport = storeItems.map(item => ({
+          ...item,
+          createdAt: item.createdAt.toISOString(),
+          updatedAt: item.updatedAt.toISOString(),
+        }));
+        const jsonString = JSON.stringify(dataToExport, null, 2);
+
+        const stringToExport = mockEncrypt(jsonString);
+
+        const now = new Date();
+        const dateString = now.toISOString().split('T')[0];
+        const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
+        const filename = `inventory_encrypted_${dateString}_${timeString}.json.enc`;
+
+        downloadTextFile(stringToExport, filename, 'application/octet-stream');
+        toast({ title: "Encrypted Inventory Exported", description: "Encrypted inventory data has been exported as a JSON file."});
+      } catch (error) {
+        console.error("Error during encrypted export:", error);
+        toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive"});
+      }
+      setExportMenuOpen(false);
+    }, 0);
+  }, [storeItems, toast]);
 
 
   const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locationsForDisplay.length;
-  const isSelectAllLocationsChecked = selectedLocationIds.length === locationsForDisplay.length && locationsForDisplay.length > 0;
+  const isSelectAllLocationsChecked = locationsForDisplay.length > 0 && selectedLocationIds.length === locationsForDisplay.length;
 
   let selectAllLocationsCheckedState: boolean | 'indeterminate' = false;
   if (isClient) {
@@ -505,10 +512,16 @@ export default function InventoryPage() {
     }
   }
 
-  // Combine loading states
-  const pageIsLoading = isLoadingInventoryStore || isInventoryImportProcessing;
+  const pageIsLoading = React.useMemo(() => isLoadingInventoryStore || isInventoryImportProcessing, [isLoadingInventoryStore, isInventoryImportProcessing]);
 
-  if (isLoadingInventoryStore && !isClient) { // Only show full page skeleton on initial server render if store is loading
+  React.useEffect(() => {
+    if(exportMenuOpen) {
+      setIsExportMenuContextLoading(pageIsLoading);
+    }
+  }, [exportMenuOpen, pageIsLoading]);
+
+
+  if (isLoadingInventoryStore && !isClient) {
     return (
       <div className="flex flex-col gap-6 md:gap-8 w-full">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -583,19 +596,20 @@ export default function InventoryPage() {
                   <Button onClick={uiStore.openInventoryImportDialog} variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
                     <Upload className="mr-2 h-4 w-4" /> Import Items
                   </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
+                  <DropdownMenu open={exportMenuOpen} onOpenChange={setExportMenuOpen}>
+                    <DropdownMenuTrigger
+                       disabled={pageIsLoading}
+                       className={Button({variant: "outline", className: "w-full xs:w-auto", "aria-disabled": pageIsLoading})}
+                    >
                         <FileDown className="mr-2 h-4 w-4" /> Export Options
-                      </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={handleExportDecryptedInventoryCSV} disabled={pageIsLoading}>
+                      <DropdownMenuItem onSelect={handleExportDecryptedInventoryCSV} disabled={isExportMenuContextLoading}>
                         <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={handleExportEncryptedInventoryJSON} disabled={pageIsLoading}>
+                      <DropdownMenuItem onSelect={handleExportEncryptedInventoryJSON} disabled={isExportMenuContextLoading}>
                          <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -605,13 +619,13 @@ export default function InventoryPage() {
             {inventoryError && <p className="text-destructive text-center mb-4">Error: {inventoryError}</p>}
             <InventoryItemsTable
               items={currentDisplayItems}
-              isLoading={isLoadingInventoryStore && isClient} // Use specific store loading for table
+              isLoading={isLoadingInventoryStore && isClient}
               selectedItems={selectedItemIds}
               onSelectedItemsChange={setSelectedItemIds}
               startIndex={startIndex}
               onEditItem={handleOpenEditItemDialogInternal}
             />
-            {isClient && totalItemPages > 1 && !isLoadingInventoryStore && ( // Use specific store loading
+            {isClient && totalItemPages > 1 && !isLoadingInventoryStore && (
                 <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
                     <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
                         Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
@@ -983,3 +997,4 @@ export default function InventoryPage() {
     </fm.div>
   );
 }
+

@@ -1,3 +1,4 @@
+
  'use client';
 
 import * as React from 'react';
@@ -11,7 +12,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuGroup,
-    DropdownMenuTrigger, // Added DropdownMenuTrigger
+    DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -48,20 +49,19 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
-import { RHFFormProvider } from "@/components/ui/form"; 
+import { RHFFormProvider } from "@/components/ui/form";
 import { useToast } from '@/hooks/use-toast';
-// import { logAuditEvent, useCurrentUserIdentity } from '@/lib/audit-logger'; // Audit logging disabled
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { fulfillmentFormSchema, type FulfillmentFormValues, requisitionFormSchema, type RequisitionFormValues, fullFulfillmentSchema } from '@/lib/schemas';
-import { FulfillmentForm, baseDefaultFulfillmentFormValues } from '@/components/fulfillment-form'; 
+import { FulfillmentForm, baseDefaultFulfillmentFormValues } from '@/components/fulfillment-form';
 import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form';
 import Link from 'next/link';
 import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
-import { motion as fm } from "framer-motion"; 
-import { exportDataToCSV, downloadTextFile, mockEncrypt, mockDecrypt, safeFormatDate, cn } from '@/lib/utils'; 
+import { motion as fm } from "framer-motion";
+import { exportDataToCSV, downloadTextFile, mockEncrypt, mockDecrypt, safeFormatDate, cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 
@@ -84,24 +84,23 @@ type ParsedFulfillmentItemForPreview = Partial<Fulfillment> & {
     _originalRow?: any;
     _importErrors?: string[];
     _rowIndex?: number;
-    _resolvedItemName?: string; // To display item name if resolved
-    _resolvedRecipientName?: string; // To display recipient name
-    _resolvedRequisitionNumber?: string; // To display req number
-    _insufficientStock?: boolean; // For stock checking if needed
+    _resolvedItemName?: string;
+    _resolvedRecipientName?: string;
+    _resolvedRequisitionNumber?: string;
+    _insufficientStock?: boolean;
 };
 
 
 export default function FulfillmentPage() {
-    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId, setFulfillments: setFulfillmentsInStore } = useFulfillmentStore();
-    const { getItemById, updateItem: updateInventoryItem, items: inventoryItems } = useInventoryStore();
-    const { staffMembers, grades } = useSettingsStore();
-    const { 
-        requisitions, getRequisitionById, updateRequisitionStatus, 
+    const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId, setFulfillments: setFulfillmentsInStore, fetchFulfillments } = useFulfillmentStore();
+    const { getItemById, updateItem: updateInventoryItem, items: inventoryItems, fetchItems } = useInventoryStore();
+    const { staffMembers, grades, fetchStaffMembers, fetchGrades } = useSettingsStore();
+    const {
+        requisitions, getRequisitionById, updateRequisitionStatus,
         deleteRequisition, deleteMultipleRequisitions, batchUpdateRequisitionStatus,
-        updateRequisition: updateRequisitionInStore, 
+        updateRequisition: updateRequisitionInStore, fetchRequisitions
     } = useRequisitionStore();
     const router = useNextRouter();
-    // const currentUser = useCurrentUserIdentity(); // Audit logging disabled
     const {
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
         isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog,
@@ -122,7 +121,7 @@ export default function FulfillmentPage() {
 
     const [selectedFulfillmentIds, setSelectedFulfillmentIds] = React.useState<string[]>([]);
     const [isBatchDeleteFulfillmentDialogOpen, setIsBatchDeleteFulfillmentDialogOpen] = React.useState(false);
-    
+
     const [selectedActionableReqIds, setSelectedActionableReqIds] = React.useState<string[]>([]);
     const [isBatchActionReqDialogOpen, setIsBatchActionReqDialogOpen] = React.useState(false);
     const [batchReqActionType, setBatchReqActionType] = React.useState<'approve' | 'reject' | 'delete' | null>(null);
@@ -136,7 +135,8 @@ export default function FulfillmentPage() {
 
     const [isDeleteRequisitionAlertDialogOpen, setIsDeleteRequisitionAlertDialogOpen] = React.useState(false);
     const [requisitionToDeleteId, setRequisitionToDeleteId] = React.useState<string | null>(null);
-    const requisitionAboutToBeDeleted = requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null;
+    const requisitionAboutToBeDeleted = React.useMemo(() => requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null, [requisitionToDeleteId, getRequisitionById]);
+
 
     const encryptedFulfillmentInputRef = React.useRef<HTMLInputElement>(null);
     const [isPreviewEncryptedJsonDialogOpen, setIsPreviewEncryptedJsonDialogOpen] = React.useState(false);
@@ -146,30 +146,34 @@ export default function FulfillmentPage() {
 
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
         resolver: zodResolver(fulfillmentFormSchema),
-        defaultValues: baseDefaultFulfillmentFormValues, 
+        defaultValues: baseDefaultFulfillmentFormValues,
     });
 
-    const editRequisitionForm = useForm<RequisitionFormValues>({ 
+    const editRequisitionForm = useForm<RequisitionFormValues>({
         resolver: zodResolver(requisitionFormSchema),
         defaultValues: defaultRequisitionFormValues,
     });
-    const requisitionToAmend = editingRequisitionId ? getRequisitionById(editingRequisitionId) : null;
+    const requisitionToAmend = React.useMemo(() => editingRequisitionId ? getRequisitionById(editingRequisitionId) : null, [editingRequisitionId, getRequisitionById]);
 
 
     React.useEffect(() => {
         setIsClient(true);
-        setIsSummaryLoading(false); 
-        // logAuditEvent({action: 'VIEW_FULFILLMENT_LOG', details: 'User viewed fulfillment & actionable requisitions page.', userContext: currentUser}); // Audit logging disabled
-    }, []); 
+        fetchFulfillments();
+        fetchItems();
+        fetchStaffMembers();
+        fetchGrades();
+        fetchRequisitions();
+        setIsSummaryLoading(false);
+    }, [fetchFulfillments, fetchItems, fetchStaffMembers, fetchGrades, fetchRequisitions]);
 
-    React.useEffect(() => { 
+    React.useEffect(() => {
         if (requisitionToAmend && isEditRequisitionDialogOpen) {
             editRequisitionForm.reset({
-                requesterType: requisitionToAmend.requestedBy.type,
-                requesterId: requisitionToAmend.requestedBy.id,
+                requesterType: requisitionToAmend.requestedByType,
+                requesterId: requisitionToAmend.requestedByStaffId || requisitionToAmend.requestedByGradeId || "",
                 reason: requisitionToAmend.reason || "",
                 items: requisitionToAmend.items.map(item => ({
-                    itemId: item.itemId,
+                    itemId: item.inventoryItemId || undefined,
                     itemName: item.itemName,
                     itemDescription: item.itemDescription || "",
                     itemUnit: item.itemUnit || "",
@@ -190,10 +194,14 @@ export default function FulfillmentPage() {
         if (!isClient) return [];
         return fulfillments.filter(fulfillment => {
             const fulfillmentItemName = fulfillment.items.length > 0 ? fulfillment.items[0].itemName : 'N/A';
+            const issuedToName = fulfillment.issuedToStaff?.name || fulfillment.issuedToGrade?.name || 'N/A';
+            const req = fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId) : null;
+            const reqNumber = req ? req.requisitionNumber : 'N/A';
+
             const matchesSearch = searchTermFulfillments === '' ||
                 fulfillmentItemName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
-                fulfillment.issuedTo.name.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
-                (fulfillment.requisitionId && getRequisitionById(fulfillment.requisitionId)?.requisitionNumber.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
+                issuedToName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
+                (reqNumber && reqNumber.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
                 (fulfillment.notes && fulfillment.notes.toLowerCase().includes(searchTermFulfillments.toLowerCase()));
             const matchesType = typeFilterFulfillments === 'all' || fulfillment.type === typeFilterFulfillments;
             return matchesSearch && matchesType;
@@ -203,10 +211,11 @@ export default function FulfillmentPage() {
     const actionableRequisitions = React.useMemo(() => {
         if (!isClient) return [];
         return requisitions.filter(req => {
-            const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'Partially Issued';
+            const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'PartiallyIssued';
+            const requesterName = req.requestedByStaff?.name || req.requestedByGrade?.name || 'N/A';
             const matchesSearch = searchTermRequisitions === '' ||
                 req.requisitionNumber.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
-                req.requestedBy.name.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
+                requesterName.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
                 req.items.some(item => item.itemName.toLowerCase().includes(searchTermRequisitions.toLowerCase()));
             const matchesStatus = statusFilterRequisitions === 'all' || req.status === statusFilterRequisitions;
             return isActionableStatus && matchesSearch && matchesStatus;
@@ -232,83 +241,82 @@ export default function FulfillmentPage() {
     const totalFulfillmentPages = Math.ceil(filteredFulfillments.length / FULFILLMENTS_PER_PAGE);
     const fulfillmentStartIndex = (currentFulfillmentPage - 1) * FULFILLMENTS_PER_PAGE;
     const fulfillmentEndIndex = fulfillmentStartIndex + FULFILLMENTS_PER_PAGE;
-    const currentFulfillmentRecords = filteredFulfillments.slice(fulfillmentStartIndex, fulfillmentEndIndex);
+    const currentFulfillmentRecords = React.useMemo(() => filteredFulfillments.slice(fulfillmentStartIndex, fulfillmentEndIndex), [filteredFulfillments, fulfillmentStartIndex, fulfillmentEndIndex]);
 
     const totalRequisitionPages = Math.ceil(actionableRequisitions.length / REQUISITIONS_PER_PAGE);
     const requisitionStartIndex = (currentRequisitionPage - 1) * REQUISITIONS_PER_PAGE;
     const requisitionEndIndex = requisitionStartIndex + REQUISITIONS_PER_PAGE;
-    const currentActionableRequisitions = actionableRequisitions.slice(requisitionStartIndex, requisitionEndIndex);
+    const currentActionableRequisitions = React.useMemo(() => actionableRequisitions.slice(requisitionStartIndex, requisitionEndIndex), [actionableRequisitions, requisitionStartIndex, requisitionEndIndex]);
 
 
-    const handlePreviousFulfillmentPage = () => { setCurrentFulfillmentPage((prev) => Math.max(prev - 1, 1)); setSelectedFulfillmentIds([]); };
-    const handleNextFulfillmentPage = () => { setCurrentFulfillmentPage((prev) => Math.min(prev + 1, totalFulfillmentPages)); setSelectedFulfillmentIds([]); };
-    const handleSearchFulfillmentsChange = (event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermFulfillments(event.target.value); setCurrentFulfillmentPage(1); };
-    const handleTypeFulfillmentsChange = (value: string) => { setTypeFilterFulfillments(value as FulfillmentType | 'all'); setCurrentFulfillmentPage(1); };
+    const handlePreviousFulfillmentPage = React.useCallback(() => { setCurrentFulfillmentPage((prev) => Math.max(prev - 1, 1)); setSelectedFulfillmentIds([]); }, []);
+    const handleNextFulfillmentPage = React.useCallback(() => { setCurrentFulfillmentPage((prev) => Math.min(prev + 1, totalFulfillmentPages)); setSelectedFulfillmentIds([]); }, [totalFulfillmentPages]);
+    const handleSearchFulfillmentsChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermFulfillments(event.target.value); setCurrentFulfillmentPage(1); }, []);
+    const handleTypeFulfillmentsChange = React.useCallback((value: string) => { setTypeFilterFulfillments(value as FulfillmentType | 'all'); setCurrentFulfillmentPage(1); }, []);
 
-    const handlePreviousRequisitionPage = () => { setCurrentRequisitionPage((prev) => Math.max(prev - 1, 1)); setSelectedActionableReqIds([]); };
-    const handleNextRequisitionPage = () => { setCurrentRequisitionPage((prev) => Math.min(prev + 1, totalRequisitionPages)); setSelectedActionableReqIds([]); };
-    const handleSearchRequisitionsChange = (event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermRequisitions(event.target.value); setCurrentRequisitionPage(1); };
-    const handleStatusRequisitionsChange = (value: string) => { setStatusFilterRequisitions(value as RequisitionStatus | 'all'); setCurrentRequisitionPage(1); };
+    const handlePreviousRequisitionPage = React.useCallback(() => { setCurrentRequisitionPage((prev) => Math.max(prev - 1, 1)); setSelectedActionableReqIds([]); }, []);
+    const handleNextRequisitionPage = React.useCallback(() => { setCurrentRequisitionPage((prev) => Math.min(prev + 1, totalRequisitionPages)); setSelectedActionableReqIds([]); }, [totalRequisitionPages]);
+    const handleSearchRequisitionsChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => { setSearchTermRequisitions(event.target.value); setCurrentRequisitionPage(1); }, []);
+    const handleStatusRequisitionsChange = React.useCallback((value: string) => { setStatusFilterRequisitions(value as RequisitionStatus | 'all'); setCurrentRequisitionPage(1); }, []);
 
-    const handleOpenDialogAndSetReqId = (requisitionId?: string) => {
+    const handleOpenDialogAndSetReqId = React.useCallback((requisitionId?: string) => {
         addFulfillmentForm.reset(baseDefaultFulfillmentFormValues);
         openAddFulfillmentDialog(requisitionId);
-    };
+    }, [addFulfillmentForm, openAddFulfillmentDialog]);
 
-    const handleApproveRequisition = (reqId: string) => {
-        updateRequisitionStatus(reqId, 'Approved', 'staff-admin-mock');
-        // logAuditEvent({action: 'APPROVE_REQUISITION', details: `Approved requisition ${getRequisitionById(reqId)?.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: reqId}); // Audit logging disabled
-        toast({ title: "Requisition Approved", description: `Requisition ${getRequisitionById(reqId)?.requisitionNumber} approved.`});
-    };
+    const handleApproveRequisition = React.useCallback((reqId: string) => {
+        updateRequisitionStatus(reqId, 'Approved', 'system-placeholder-user');
+        const req = getRequisitionById(reqId);
+        toast({ title: "Requisition Approved", description: `Requisition ${req?.requisitionNumber} approved.`});
+    }, [updateRequisitionStatus, getRequisitionById, toast]);
 
-    const handleRejectRequisition = (reqId: string) => {
+    const handleRejectRequisition = React.useCallback((reqId: string) => {
         updateRequisitionStatus(reqId, 'Rejected');
-        // logAuditEvent({action: 'REJECT_REQUISITION', details: `Rejected requisition ${getRequisitionById(reqId)?.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: reqId}); // Audit logging disabled
-        toast({ title: "Requisition Rejected", description: `Requisition ${getRequisitionById(reqId)?.requisitionNumber} rejected.`, variant: "destructive"});
-    };
+        const req = getRequisitionById(reqId);
+        toast({ title: "Requisition Rejected", description: `Requisition ${req?.requisitionNumber} rejected.`, variant: "destructive"});
+    }, [updateRequisitionStatus, getRequisitionById, toast]);
 
-    const handleDeleteRequisitionConfirmation = (currentRequisitionId: string) => {
+    const handleDeleteRequisitionConfirmation = React.useCallback((currentRequisitionId: string) => {
         setRequisitionToDeleteId(currentRequisitionId);
         setIsDeleteRequisitionAlertDialogOpen(true);
-    };
+    }, []);
 
-    const executeDeleteRequisition = () => {
+    const executeDeleteRequisition = React.useCallback(() => {
         if (requisitionAboutToBeDeleted) {
             const oldReqValue = { ...requisitionAboutToBeDeleted };
             deleteRequisition(requisitionAboutToBeDeleted.id);
-            // logAuditEvent({action: 'DELETE_REQUISITION', details: `Deleted requisition ${oldReqValue.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: oldReqValue.id, previousState: oldReqValue}); // Audit logging disabled
             toast({ title: "Requisition Deleted", description: `Requisition ${oldReqValue.requisitionNumber} has been deleted.` });
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
         }
-    };
+    }, [requisitionAboutToBeDeleted, deleteRequisition, toast]);
 
-    const getRequisitionStatusBadgeVariant = (status: RequisitionStatus) => {
+    const getRequisitionStatusBadgeVariant = React.useCallback((status: RequisitionStatus) => {
         switch (status) {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline';
             case 'Issued': return 'success';
-            case 'Partially Issued': return 'default';
+            case 'PartiallyIssued': return 'default';
             case 'Rejected': return 'destructive';
             default: return 'secondary';
         }
-    };
+    }, []);
 
-    const handleOpenRequisitionViewDialog = (reqId: string) => {
+    const handleOpenRequisitionViewDialog = React.useCallback((reqId: string) => {
         const req = getRequisitionById(reqId);
         if (req) {
             setViewingRequisition(req);
             setIsViewRequisitionDialogOpen(true);
         }
-    };
+    }, [getRequisitionById]);
 
 
-    const handleAddFulfillmentSubmit = (values: FulfillmentFormValues) => {
-        const issuedTo = values.recipientType === 'Staff'
+    const handleAddFulfillmentSubmit = React.useCallback(async (values: FulfillmentFormValues) => {
+        const issuedToUserOrGrade = values.recipientType === 'Staff'
             ? staffMembers.find(s => s.id === values.recipientId)
             : grades.find(g => g.id === values.recipientId);
 
-        if (!issuedTo) {
+        if (!issuedToUserOrGrade) {
             toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
             return;
         }
@@ -319,144 +327,102 @@ export default function FulfillmentPage() {
             toast({ title: "No Items to Fulfill", description: "Please specify a quantity greater than 0 for at least one item.", variant: "destructive" });
             return;
         }
-        
-        const fulfillmentItemsForRecord: FulfillmentItem[] = [];
+
+        const fulfillmentItemsForRecord: Array<Omit<FulfillmentItem, 'id'|'fulfillmentId'|'createdAt'|'updatedAt'>> = [];
 
         for (const fulfilledItem of itemsToProcess) {
-            const stockItem = getItemById(fulfilledItem.itemId);
+            const stockItem = getInventoryItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
-                toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemId}". Available: ${stockItem?.quantity || 0}. Requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
+                toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemName}". Available: ${stockItem?.quantity || 0}. Requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
                 return;
             }
             if(stockItem) {
                 fulfillmentItemsForRecord.push({
-                    itemId: stockItem.id,
+                    inventoryItemId: stockItem.id,
                     itemName: stockItem.name,
                     quantityIssued: fulfilledItem.quantityIssued,
                 });
             }
         }
 
-        try {
-            const newFulfillment = addFulfillmentToStore({
-                items: fulfillmentItemsForRecord,
-                issuedTo: { id: issuedTo.id, name: issuedTo.name, type: values.recipientType as 'Staff' | 'Grade' },
-                issuedBy: "staff-current-user-mock", 
-                type: values.requisitionId ? 'Requisition' : 'Impromptu',
-                requisitionId: values.requisitionId, notes: values.notes,
-            });
+        const newFulfillment = await addFulfillmentToStore({
+            items: fulfillmentItemsForRecord,
+            issuedToType: values.recipientType,
+            recipientId: issuedToUserOrGrade.id,
+            issuedById: "system-placeholder-user",
+            type: values.requisitionId ? 'Requisition' : 'Impromptu',
+            notes: values.notes,
+            ...(values.requisitionId && { requisitionId: values.requisitionId }),
+        });
 
-            // Update inventory for each fulfilled item
-            fulfillmentItemsForRecord.forEach(item => {
-                const stockItem = getItemById(item.itemId);
-                if (stockItem) {
-                    updateInventoryItem(stockItem.id, { quantity: stockItem.quantity - item.quantityIssued });
-                }
-            });
-            
-            if (values.requisitionId) {
-                const requisition = getRequisitionById(values.requisitionId);
-                if (requisition) {
-                    const allFulfillmentsForThisReq = getFulfillmentsByRequisitionId(values.requisitionId);
-                    let allItemsInReqFullyFulfilled = true;
-                    let atLeastOneItemInReqHasSomeFulfillment = false;
-
-                    for (const reqItem of requisition.items) {
-                        const totalIssuedForThisReqItem = allFulfillmentsForThisReq
-                            .flatMap(ful => Array.isArray(ful.items) ? ful.items : []) 
-                            .filter(fi => {
-                                if (reqItem.itemId) return fi.itemId === reqItem.itemId;
-                                return fi.itemName === reqItem.itemName; 
-                            })
-                            .reduce((sum, fi) => sum + fi.quantityIssued, 0);
-                        
-                        if (totalIssuedForThisReqItem < reqItem.quantityRequested) {
-                            allItemsInReqFullyFulfilled = false;
-                        }
-                        if (totalIssuedForThisReqItem > 0) {
-                            atLeastOneItemInReqHasSomeFulfillment = true;
-                        }
-                    }
-                    
-                    if (allItemsInReqFullyFulfilled) {
-                        if (requisition.status !== 'Issued') {
-                           updateRequisitionStatus(values.requisitionId, 'Issued');
-                        }
-                    } else if (atLeastOneItemInReqHasSomeFulfillment) {
-                        if (requisition.status !== 'Partially Issued') {
-                            updateRequisitionStatus(values.requisitionId, 'Partially Issued');
-                        }
-                    }
-                }
-            }
+        if (newFulfillment) {
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
-        } catch (error: any) {
-            toast({ title: "Error", description: "Failed to record fulfillment. Please try again.", variant: "destructive" });
+        } else {
+            toast({ title: "Error", description: useFulfillmentStore.getState().error || "Failed to record fulfillment.", variant: "destructive" });
         }
-    };
+    }, [staffMembers, grades, getInventoryItemById, addFulfillmentToStore, toast, closeAddFulfillmentDialog]);
 
 
-    const executeBatchDeleteFulfillment = () => {
-        const fulfillmentsToDeleteDetails = selectedFulfillmentIds.map(id => fulfillments.find(f => f.id === id)).filter(Boolean) as Fulfillment[];
+    const executeBatchDeleteFulfillment = React.useCallback(() => {
         deleteMultipleFulfillments(selectedFulfillmentIds);
         toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
-    };
+    }, [deleteMultipleFulfillments, selectedFulfillmentIds, toast]);
 
-    const handleSelectAllFulfillments = (checked: boolean | 'indeterminate') => {
+    const handleSelectAllFulfillments = React.useCallback((checked: boolean | 'indeterminate') => {
       if (checked === true) setSelectedFulfillmentIds(currentFulfillmentRecords.map(f => f.id));
       else setSelectedFulfillmentIds([]);
-    };
-    const handleSelectFulfillment = (fulfillmentId: string, checked: boolean) => { setSelectedFulfillmentIds(checked ? [...selectedFulfillmentIds, fulfillmentId] : selectedFulfillmentIds.filter(id => id !== fulfillmentId)); };
-    const handleOpenViewFulfillmentDialog = (fulfillmentId: string) => { const fulfillment = fulfillments.find(f => f.id === fulfillmentId); if(fulfillment){ setViewingFulfillment(fulfillment); setIsViewFulfillmentDialogOpen(true); }};
+    }, [currentFulfillmentRecords]);
+    const handleSelectFulfillment = React.useCallback((fulfillmentId: string, checked: boolean) => { setSelectedFulfillmentIds(prev => checked ? [...prev, fulfillmentId] : prev.filter(id => id !== fulfillmentId)); }, []);
+    const handleOpenViewFulfillmentDialog = React.useCallback((fulfillmentId: string) => { const fulfillment = fulfillments.find(f => f.id === fulfillmentId); if(fulfillment){ setViewingFulfillment(fulfillment); setIsViewFulfillmentDialogOpen(true); }}, [fulfillments]);
 
     const isSelectAllFulfillmentsIndeterminate = selectedFulfillmentIds.length > 0 && selectedFulfillmentIds.length < currentFulfillmentRecords.length;
     const isSelectAllFulfillmentsChecked = currentFulfillmentRecords.length > 0 && selectedFulfillmentIds.length === currentFulfillmentRecords.length;
-    
+
     let selectAllFulfillmentsCheckedState: boolean | 'indeterminate' = false;
-    if (isClient){ 
-        if (isSelectAllFulfillmentsIndeterminate) selectAllFulfillmentsCheckedState = 'indeterminate'; 
-        else if (isSelectAllFulfillmentsChecked) selectAllFulfillmentsCheckedState = true; 
+    if (isClient){
+        if (isSelectAllFulfillmentsIndeterminate) selectAllFulfillmentsCheckedState = 'indeterminate';
+        else if (isSelectAllFulfillmentsChecked) selectAllFulfillmentsCheckedState = true;
     }
 
-    const handleExportFulfillments = () => {
+    const handleExportFulfillments = React.useCallback(() => {
         const allFulfillmentsForExport = useFulfillmentStore.getState().fulfillments;
         if (allFulfillmentsForExport.length === 0) {
           toast({ title: "No Data", description: "There are no fulfillment records to export.", variant: "destructive" });
           return;
         }
         const dataToExport = allFulfillmentsForExport.flatMap(f => {
-            if (!f.items || !Array.isArray(f.items)) { 
+            if (!f.items || !Array.isArray(f.items)) {
                 console.warn(`Fulfillment record ${f.id} has missing or invalid items array.`);
                 return [];
             }
+            const req = f.requisitionId ? getRequisitionById(f.requisitionId) : null;
             return f.items.map(item => ({
                 'Fulfillment ID': f.id || '',
                 'Date Issued': safeFormatDate(f.dateIssued),
                 'Item Name': item.itemName || '',
                 'Quantity Issued': item.quantityIssued,
-                'Issued To Name': f.issuedTo?.name || '',
-                'Issued To Type': f.issuedTo?.type || '',
-                'Issued By': f.issuedBy || '',
+                'Issued To Name': f.issuedToStaff?.name || f.issuedToGrade?.name || '',
+                'Issued To Type': f.issuedToType || '',
+                'Issued By': f.issuedBy?.name || f.issuedById || '',
                 'Fulfillment Type': f.type || '',
-                'Requisition No.': f.requisitionId ? getRequisitionById(f.requisitionId)?.requisitionNumber || 'N/A' : 'N/A',
+                'Requisition No.': req?.requisitionNumber || 'N/A',
                 'Notes': f.notes || '',
-                'Last Updated': safeFormatDate(f.lastUpdated),
+                'Last Updated': safeFormatDate(f.updatedAt),
             }))
         });
-    
+
         const now = new Date();
         const dateString = now.toISOString().split('T')[0];
         const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
         const filename = `fulfillments_export_${dateString}_${timeString}.csv`;
-    
-        exportDataToCSV(dataToExport, filename);
-        // logAuditEvent({action: 'EXPORT_FULFILLMENTS_CSV', details: `Exported ${allFulfillmentsForExport.length} fulfillment records. Filename: ${filename}`, status: 'success', userContext: currentUser}); // Audit logging disabled
-        toast({ title: "Fulfillments Exported", description: "Fulfillment data has been exported to CSV."});
-      };
 
-    const handleExportEncryptedFulfillments = () => {
+        exportDataToCSV(dataToExport, filename);
+        toast({ title: "Fulfillments Exported", description: "Fulfillment data has been exported to CSV."});
+      }, [toast, getRequisitionById]);
+
+    const handleExportEncryptedFulfillments = React.useCallback(() => {
         const allFulfillments = useFulfillmentStore.getState().fulfillments;
         if (allFulfillments.length === 0) {
             toast({ title: "No Data", description: "There is no fulfillment data to encrypt and export.", variant: "destructive" });
@@ -477,15 +443,15 @@ export default function FulfillmentPage() {
             console.error("Error during encrypted export:", error);
             toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive" });
         }
-    };
-    
-    const handleImportEncryptedFulfillmentsTrigger = () => {
+    }, [toast]);
+
+    const handleImportEncryptedFulfillmentsTrigger = React.useCallback(() => {
         if (encryptedFulfillmentInputRef.current) {
             encryptedFulfillmentInputRef.current.click();
         }
-    };
+    }, []);
 
-    const handleEncryptedFulfillmentFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const handleEncryptedFulfillmentFileSelected = React.useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) {
             toast({ title: "No File Selected", description: "Please select an encrypted fulfillment file (.json.enc).", variant: "destructive" });
@@ -493,7 +459,7 @@ export default function FulfillmentPage() {
         }
         if (!file.name.endsWith('.json.enc')) {
             toast({ title: "Invalid File Type", description: "Please upload a .json.enc file for encrypted fulfillments.", variant: "destructive" });
-            if (event.target) event.target.value = ''; 
+            if (event.target) event.target.value = '';
             return;
         }
         setIsEncryptedImportLoading(true);
@@ -502,14 +468,14 @@ export default function FulfillmentPage() {
             try {
                 const encryptedContent = e.target?.result as string;
                 if (!encryptedContent) throw new Error("Could not read encrypted file content.");
-                
+
                 const decryptedJson = mockDecrypt(encryptedContent);
                 const importedRawFulfillments = JSON.parse(decryptedJson) as any[];
 
                 if (!Array.isArray(importedRawFulfillments)) {
                     throw new Error("Decrypted data is not in the expected array format.");
                 }
-                
+
                 const dataForPreview: ParsedFulfillmentItemForPreview[] = importedRawFulfillments.map((rawFulfill, index) => {
                     const validationResult = fullFulfillmentSchema.safeParse(rawFulfill);
                     let importErrors: string[] = [];
@@ -517,26 +483,24 @@ export default function FulfillmentPage() {
 
                     if (!validationResult.success) {
                         validationResult.error.errors.forEach(err => importErrors.push(`${err.path.join('.') || 'Fulfillment'}: ${err.message}`));
-                        // Try to use raw data for preview even if validation fails for some fields
-                        validatedFulfillment = rawFulfill; 
+                        validatedFulfillment = rawFulfill;
                     } else {
                         validatedFulfillment = validationResult.data;
                     }
-                    
-                    // Attempt to resolve names for preview
+
                     let resolvedItemName = 'N/A';
                     if (validatedFulfillment.items && validatedFulfillment.items.length > 0) {
                          const firstItem = validatedFulfillment.items[0];
-                         const invItem = getItemById(firstItem.itemId);
+                         const invItem = getItemById(firstItem.inventoryItemId);
                          resolvedItemName = invItem?.name || firstItem.itemName || 'Unknown Item';
                     }
 
                     let resolvedRecipientName = 'N/A';
-                     if (validatedFulfillment.issuedTo) {
-                        const recipient = validatedFulfillment.issuedTo.type === 'Staff'
-                            ? staffMembers.find(s => s.id === validatedFulfillment.issuedTo?.id)
-                            : grades.find(g => g.id === validatedFulfillment.issuedTo?.id);
-                        resolvedRecipientName = recipient?.name || validatedFulfillment.issuedTo.name || 'Unknown Recipient';
+                     if (validatedFulfillment.issuedToType) {
+                        const recipient = validatedFulfillment.issuedToType === 'Staff'
+                            ? staffMembers.find(s => s.id === validatedFulfillment.issuedToStaffId)
+                            : grades.find(g => g.id === validatedFulfillment.issuedToGradeId);
+                        resolvedRecipientName = recipient?.name || 'Unknown Recipient';
                     }
 
                     let resolvedRequisitionNumber = 'N/A';
@@ -564,13 +528,13 @@ export default function FulfillmentPage() {
                 toast({ title: "Import Error", description: `Failed to import encrypted fulfillments: ${error.message || "Unknown error"}`, variant: "destructive" });
             } finally {
                 setIsEncryptedImportLoading(false);
-                if (event.target) event.target.value = ''; 
+                if (event.target) event.target.value = '';
             }
         };
         reader.readAsText(file);
-    };
+    }, [toast, getItemById, staffMembers, grades, getRequisitionById]);
 
-    const handleConfirmEncryptedJsonImport = () => {
+    const handleConfirmEncryptedJsonImport = React.useCallback(() => {
         if (previewEncryptedJsonData.length === 0) {
             toast({ title: "No Data to Import", variant: "destructive" });
             return;
@@ -584,33 +548,25 @@ export default function FulfillmentPage() {
                 errorCount++;
                 return;
             }
-            // Re-validate with fullFulfillmentSchema to be absolutely sure
             const finalValidation = fullFulfillmentSchema.safeParse(previewItem);
             if (finalValidation.success) {
                 const fulfillment = finalValidation.data;
-                 // Ensure dates are Date objects
                  const robustFulfillment: Fulfillment = {
                     ...fulfillment,
                     dateIssued: new Date(fulfillment.dateIssued),
-                    lastUpdated: fulfillment.lastUpdated ? new Date(fulfillment.lastUpdated) : new Date(),
+                    updatedAt: fulfillment.updatedAt ? new Date(fulfillment.updatedAt) : new Date(),
                  };
                 validFulfillmentsToImport.push(robustFulfillment);
             } else {
                 errorCount++;
-                // Optionally, update previewItem._importErrors again here if needed
             }
         });
 
         if (validFulfillmentsToImport.length > 0) {
-            // Here you decide if you append or replace. Current store `setFulfillments` replaces.
-            // To append, you would get current fulfillments and concat.
-            // For an "import/restore" scenario, replacing might be intended.
-            // For merging, you'd need more complex logic (e.g., checking IDs).
-            // Assuming replace for now as per original setFulfillmentsInStore
-            setFulfillmentsInStore(validFulfillmentsToImport); 
+            setFulfillmentsInStore(validFulfillmentsToImport);
             toast({ title: "Encrypted Fulfillments Imported", description: `${validFulfillmentsToImport.length} fulfillment record(s) imported successfully.` });
         }
-        
+
         if (errorCount > 0) {
             toast({ title: "Import Errors", description: `${errorCount} record(s) had errors during final validation and were not imported.`, variant: "destructive" });
         }
@@ -618,16 +574,15 @@ export default function FulfillmentPage() {
         setIsEncryptedImportLoading(false);
         setIsPreviewEncryptedJsonDialogOpen(false);
         setPreviewEncryptedJsonData([]);
-    };
-    
+    }, [previewEncryptedJsonData, toast, setFulfillmentsInStore]);
 
-     // Batch Actions for Actionable Requisitions
-    const handleSelectAllActionableRequisitions = (checked: boolean | 'indeterminate') => {
+
+    const handleSelectAllActionableRequisitions = React.useCallback((checked: boolean | 'indeterminate') => {
         setSelectedActionableReqIds(checked === true ? currentActionableRequisitions.map(req => req.id) : []);
-    };
-    const handleSelectActionableRequisition = (reqId: string, checked: boolean) => {
-        setSelectedActionableReqIds(checked ? [...selectedActionableReqIds, reqId] : selectedActionableReqIds.filter(id => id !== reqId));
-    };
+    }, [currentActionableRequisitions]);
+    const handleSelectActionableRequisition = React.useCallback((reqId: string, checked: boolean) => {
+        setSelectedActionableReqIds(prev => checked ? [...prev, reqId] : prev.filter(id => id !== reqId));
+    }, []);
     const isSelectAllActionableReqsIndeterminate = selectedActionableReqIds.length > 0 && selectedActionableReqIds.length < currentActionableRequisitions.length;
     const isSelectAllActionableReqsChecked = currentActionableRequisitions.length > 0 && selectedActionableReqIds.length === currentActionableRequisitions.length;
     let selectAllActionableReqsCheckedState: boolean | 'indeterminate' = false;
@@ -635,30 +590,29 @@ export default function FulfillmentPage() {
         if (isSelectAllActionableReqsIndeterminate) selectAllActionableReqsCheckedState = 'indeterminate';
         else if (isSelectAllActionableReqsChecked) selectAllActionableReqsCheckedState = true;
     }
-    
-    const handleOpenBatchActionReqDialog = (action: 'approve' | 'reject' | 'delete') => {
+
+    const handleOpenBatchActionReqDialog = React.useCallback((action: 'approve' | 'reject' | 'delete') => {
         if (selectedActionableReqIds.length === 0) {
             toast({title: "No Requisitions Selected", description: "Please select requisitions to perform a batch action.", variant: "destructive"});
             return;
         }
         setBatchReqActionType(action);
         setIsBatchActionReqDialogOpen(true);
-    };
-    const executeBatchRequisitionAction = () => {
+    }, [selectedActionableReqIds, toast]);
+
+    const executeBatchRequisitionAction = React.useCallback(async () => {
         if (!batchReqActionType || selectedActionableReqIds.length === 0) return;
 
         let successCount = 0;
         if (batchReqActionType === 'approve') {
-            successCount = batchUpdateRequisitionStatus(selectedActionableReqIds, 'Approved', 'staff-admin-mock');
+            successCount = await batchUpdateRequisitionStatus(selectedActionableReqIds, 'Approved', 'system-placeholder-user');
         } else if (batchReqActionType === 'reject') {
-            successCount = batchUpdateRequisitionStatus(selectedActionableReqIds, 'Rejected');
+            successCount = await batchUpdateRequisitionStatus(selectedActionableReqIds, 'Rejected');
         } else if (batchReqActionType === 'delete') {
-             const reqsToDeleteDetails = selectedActionableReqIds.map(id => getRequisitionById(id)).filter(Boolean) as Requisition[];
-            deleteMultipleRequisitions(selectedActionableReqIds);
-             // logAuditEvent({action: 'BATCH_DELETE_REQUISITIONS', details: `Deleted ${selectedActionableReqIds.length} requisitions. IDs: ${selectedActionableReqIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: reqsToDeleteDetails.map(r => ({id: r.id, requisitionNumber: r.requisitionNumber }))}); // Audit logging disabled
-            successCount = selectedActionableReqIds.length; // Assuming deleteMultiple always "succeeds" for the count
+            const success = await deleteMultipleRequisitions(selectedActionableReqIds);
+            if (success) successCount = selectedActionableReqIds.length;
         }
-        
+
         if (successCount > 0) {
             toast({title: `Batch ${batchReqActionType} Successful`, description: `${successCount} requisition(s) processed.`});
         } else {
@@ -667,48 +621,35 @@ export default function FulfillmentPage() {
         setSelectedActionableReqIds([]);
         setIsBatchActionReqDialogOpen(false);
         setBatchReqActionType(null);
-    };
+    }, [batchReqActionType, selectedActionableReqIds, batchUpdateRequisitionStatus, deleteMultipleRequisitions, toast]);
 
-    const handleOpenAmendDialog = (reqId: string) => {
+    const handleOpenAmendDialog = React.useCallback((reqId: string) => {
         const reqToAmend = getRequisitionById(reqId);
         if (reqToAmend && (reqToAmend.status === 'Approved' || reqToAmend.status === 'Pending' || reqToAmend.status === 'Rejected')) {
             openEditRequisitionDialog(reqId);
         } else {
             toast({title: "Cannot Amend", description: `Requisition ${reqToAmend?.requisitionNumber} is ${reqToAmend?.status} and cannot be amended.`, variant: "destructive"});
         }
-    };
-    const handleAmendRequisitionSubmit = (values: RequisitionFormValues) => {
+    }, [getRequisitionById, openEditRequisitionDialog, toast]);
+
+    const handleAmendRequisitionSubmit = React.useCallback(async (values: RequisitionFormValues) => {
         if (!editingRequisitionId || !requisitionToAmend) return;
          const oldValues = { ...requisitionToAmend };
-         const requestedBy = values.requesterType === 'Staff'
-            ? staffMembers.find(s => s.id === values.requesterId)
-            : grades.find(g => g.id === values.requesterId);
 
-        if (!requestedBy) {
-            toast({ title: "Error", description: "Invalid requester selected.", variant: "destructive" });
-            return;
-        }
-
-        try {
-            updateRequisitionInStore({
-                id: editingRequisitionId, 
-                requestedBy: { id: requestedBy.id, name: requestedBy.name, type: values.requesterType as 'Staff' | 'Grade' },
-                items: values.items, 
-                reason: values.reason,
-            });
-            // logAuditEvent({action: 'AMEND_REQUISITION', details: `Amended requisition ${oldValues.requisitionNumber}`, status: 'success', userContext: currentUser, targetId: editingRequisitionId, previousState: oldValues, newState: values}); // Audit logging disabled
+        const success = await updateRequisitionInStore(editingRequisitionId, values);
+        if (success) {
             toast({ title: "Requisition Amended", description: `Requisition ${oldValues.requisitionNumber} has been amended and reset to Pending.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
-            toast({ title: "Error Amending Requisition", description: error.message || "Failed to amend requisition.", variant: "destructive" });
+            toast({ title: "Error Amending Requisition", description: useRequisitionStore.getState().error || "Failed to amend requisition.", variant: "destructive" });
         }
-    };
+    }, [editingRequisitionId, requisitionToAmend, updateRequisitionInStore, toast, closeEditRequisitionDialog]);
 
 
 
     return (
         <RHFFormProvider {...addFulfillmentForm}>
-            <fm.div 
+            <fm.div
             className="flex flex-col gap-6 md:gap-8 text-pretty lg:text-center w-full"
             variants={pageVariants}
             initial="hidden"
@@ -754,13 +695,12 @@ export default function FulfillmentPage() {
                         <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
                     </div>
                 </div>
-                {/* Hidden file input for encrypted JSON import */}
-                <input 
-                    type="file" 
-                    ref={encryptedFulfillmentInputRef} 
-                    onChange={handleEncryptedFulfillmentFileSelected} 
-                    style={{ display: 'none' }} 
-                    accept=".json.enc" 
+                <input
+                    type="file"
+                    ref={encryptedFulfillmentInputRef}
+                    onChange={handleEncryptedFulfillmentFileSelected}
+                    style={{ display: 'none' }}
+                    accept=".json.enc"
                 />
 
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
@@ -826,8 +766,8 @@ export default function FulfillmentPage() {
                     </Card>
                 </div>
 
-                <RequisitionSummaryCard 
-                    actionableRequisitions={actionableRequisitions} 
+                <RequisitionSummaryCard
+                    actionableRequisitions={actionableRequisitions}
                     inventoryItems={inventoryItems}
                     isLoading={isSummaryLoading || !isClient}
                 />
@@ -853,7 +793,7 @@ export default function FulfillmentPage() {
                                     <SelectItem value="all">All Actionable</SelectItem>
                                     <SelectItem value="Pending">Pending Approval</SelectItem>
                                     <SelectItem value="Approved">Approved (Ready to Fulfill)</SelectItem>
-                                    <SelectItem value="Partially Issued">Partially Issued</SelectItem>
+                                    <SelectItem value="PartiallyIssued">Partially Issued</SelectItem>
                                 </SelectContent>
                             </Select>
                             {selectedActionableReqIds.length > 0 && (
@@ -896,7 +836,7 @@ export default function FulfillmentPage() {
                                                     {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
                                                 </TableCell>
                                                 <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
-                                                <TableCell>{req.requestedBy.name} ({req.requestedBy.type})</TableCell>
+                                                <TableCell>{req.requestedByStaff?.name || req.requestedByGrade?.name} ({req.requestedByType})</TableCell>
                                                 <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ')}</TableCell>
                                                 <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell>
                                                 <TableCell className="text-right">
@@ -911,7 +851,7 @@ export default function FulfillmentPage() {
                                                              {(req.status === 'Approved' || req.status === 'Pending' || req.status === 'Rejected') && (
                                                                 <DropdownMenuItem onClick={() => handleOpenAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> {req.status === 'Approved' ? 'Amend' : 'Edit'} Requisition</DropdownMenuItem>
                                                             )}
-                                                            {(req.status === 'Approved' || req.status === 'Partially Issued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
+                                                            {(req.status === 'Approved' || req.status === 'PartiallyIssued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem onSelect={() => handleDeleteRequisitionConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Requisition</DropdownMenuItem>
                                                         </DropdownMenuContent>
@@ -927,7 +867,7 @@ export default function FulfillmentPage() {
                         </div>
                         {isClient && totalRequisitionPages > 1 && (
                             <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
-                                <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentRequisitionPage} of {totalRequisitionPages} </span> 
+                                <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentRequisitionPage} of {totalRequisitionPages} </span>
                                 <div className="flex space-x-2">
                                     <Button variant="outline" size="sm" onClick={handlePreviousRequisitionPage} disabled={currentRequisitionPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button>
                                     <Button variant="outline" size="sm" onClick={handleNextRequisitionPage} disabled={currentRequisitionPage === totalRequisitionPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button>
@@ -955,19 +895,19 @@ export default function FulfillmentPage() {
                                 <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Items Fulfilled</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                                 <TableBody>
                                     {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
-                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map(i => i.itemName).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map(i => `${i.itemName} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{fulfillment.issuedTo.name} ({fulfillment.issuedTo.type})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
+                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map(i => i.itemName).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map(i => `${i.itemName} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{fulfillment.issuedToStaff?.name || fulfillment.issuedToGrade?.name} ({fulfillment.issuedToType})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
                                     ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
                                 </TableBody>
                             </Table>
                         </div>
-                        {isClient && totalFulfillmentPages > 1 && ( 
-                            <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4"> 
-                                <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span> 
-                                <div className="flex space-x-2"> 
-                                    <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button> 
-                                    <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button> 
-                                </div> 
-                            </div> 
+                        {isClient && totalFulfillmentPages > 1 && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+                                <span className="text-sm text-muted-foreground mb-2 sm:mb-0"> Page {currentFulfillmentPage} of {totalFulfillmentPages} </span>
+                                <div className="flex space-x-2">
+                                    <Button variant="outline" size="sm" onClick={handlePreviousFulfillmentPage} disabled={currentFulfillmentPage === 1}><ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span></Button>
+                                    <Button variant="outline" size="sm" onClick={handleNextFulfillmentPage} disabled={currentFulfillmentPage === totalFulfillmentPages}><span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" /></Button>
+                                </div>
+                            </div>
                         )}
                     </CardContent>
                 </Card>
@@ -983,7 +923,7 @@ export default function FulfillmentPage() {
                         <RHFFormProvider {...addFulfillmentForm}>
                             <form onSubmit={addFulfillmentForm.handleSubmit(handleAddFulfillmentSubmit)}>
                                 <FulfillmentForm
-                                    key={fulfillingRequisitionId || 'impromptu-fulfillment'} 
+                                    key={fulfillingRequisitionId || 'impromptu-fulfillment'}
                                     form={addFulfillmentForm}
                                     staffMembers={staffMembers}
                                     grades={grades}
@@ -1024,7 +964,7 @@ export default function FulfillmentPage() {
                                             <Button type="button" variant="outline">Cancel</Button>
                                         </DialogClose>
                                         <Button type="submit" disabled={editRequisitionForm.formState.isSubmitting}>
-                                            {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> 
+                                            {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" />
                                                 {requisitionToAmend?.status === 'Approved' ? 'Amend & Re-submit' : 'Save Changes'}
                                             </>}
                                         </Button>
@@ -1049,16 +989,16 @@ export default function FulfillmentPage() {
                         </DialogHeader>
                         {viewingFulfillment ? (
                             <div className="grid gap-3 py-4 text-sm max-h-[60vh] overflow-y-auto">
-                                <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedTo.name} ({viewingFulfillment.issuedTo.type})</p>
-                                <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy}</p>
+                                <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedToStaff?.name || viewingFulfillment.issuedToGrade?.name} ({viewingFulfillment.issuedToType})</p>
+                                <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy?.name || viewingFulfillment.issuedById}</p>
                                 <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></div>
                                 {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber || viewingFulfillment.requisitionId}</p>}
                                 {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {viewingFulfillment.notes}</p>}
                                 <h4 className="font-semibold text-md mt-2">Items Fulfilled:</h4>
                                 {viewingFulfillment.items.length > 0 ? (
                                     <ul className="list-disc list-inside space-y-1 pl-4">
-                                        {viewingFulfillment.items.map((item, idx) => ( 
-                                            <li key={item.itemId || `view-fulfill-item-${idx}`}>{item.itemName} - Quantity: {item.quantityIssued}</li>
+                                        {viewingFulfillment.items.map((item, idx) => (
+                                            <li key={item.inventoryItemId || `view-fulfill-item-${idx}`}>{item.itemName} - Quantity: {item.quantityIssued}</li>
                                         ))}
                                     </ul>
                                 ) : <p className="text-muted-foreground">No items in this fulfillment record.</p>}
@@ -1082,10 +1022,10 @@ export default function FulfillmentPage() {
                         {viewingRequisition ? (
                             <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                                 <div className="space-y-1">
-                                    <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedBy.name} ({viewingRequisition.requestedBy.type})</p>
+                                    <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedByStaff?.name || viewingRequisition.requestedByGrade?.name} ({viewingRequisition.requestedByType})</p>
                                     <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
                                     {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
-                                    {viewingRequisition.approvedBy && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedBy)?.name || viewingRequisition.approvedBy}</p>}
+                                    {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById}</p>}
                                     {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
                                     {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
                                 </div>
@@ -1107,17 +1047,17 @@ export default function FulfillmentPage() {
                                                 {viewingRequisition.items.map((item, idx) => {
                                                     const relevantFulfillments = fulfillments.filter(ful => ful.requisitionId === viewingRequisition?.id);
                                                     const totalIssuedForItem = relevantFulfillments
-                                                        .flatMap(ful => Array.isArray(ful.items) ? ful.items : []) 
-                                                        .filter(fi => { 
-                                                            if (item.itemId) return fi.itemId === item.itemId;
+                                                        .flatMap(ful => Array.isArray(ful.items) ? ful.items : [])
+                                                        .filter(fi => {
+                                                            if (item.inventoryItemId) return fi.inventoryItemId === item.inventoryItemId;
                                                             return fi.itemName === item.itemName;
                                                         })
                                                         .reduce((sum, fi) => sum + fi.quantityIssued, 0);
                                                     const quantityRemaining = item.quantityRequested - totalIssuedForItem;
 
                                                     return (
-                                                        <TableRow key={item.itemId || `new-${idx}`}>
-                                                            <TableCell>{item.itemName} {item.itemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                        <TableRow key={item.inventoryItemId || `new-${idx}`}>
+                                                            <TableCell>{item.itemName} {item.inventoryItemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
                                                             <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
                                                             <TableCell>{item.itemUnit || '-'}</TableCell>
                                                             <TableCell className="text-right">{item.quantityRequested}</TableCell>
@@ -1159,14 +1099,14 @@ export default function FulfillmentPage() {
                         <AlertDialogHeader>
                             <AlertDialogTitle>Confirm Batch Requisition Action</AlertDialogTitle>
                             <AlertDialogDescription>
-                                Are you sure you want to {batchReqActionType || 'perform this action on'} {selectedActionableReqIds.length} requisition(s)? 
+                                Are you sure you want to {batchReqActionType || 'perform this action on'} {selectedActionableReqIds.length} requisition(s)?
                                 {batchReqActionType === 'delete' && " This action cannot be undone."}
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                              <AlertDialogCancel onClick={() => { setIsBatchActionReqDialogOpen(false); setBatchReqActionType(null); }}>Cancel</AlertDialogCancel>
-                            <AlertDialogAction 
-                                onClick={executeBatchRequisitionAction} 
+                            <AlertDialogAction
+                                onClick={executeBatchRequisitionAction}
                                 className={batchReqActionType === 'delete' ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
                                 disabled={!batchReqActionType}
                             >
@@ -1210,7 +1150,7 @@ export default function FulfillmentPage() {
                                             <TableRow key={item.id || `preview-enc-${index}`} className={cn(item._importErrors && item._importErrors.length > 0 && 'bg-destructive/10')}>
                                                 <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedItemName || item.items?.[0]?.itemName || 'N/A'}</TableCell>
                                                 <TableCell className="text-center text-xs">{item.items?.[0]?.quantityIssued || 'N/A'}</TableCell>
-                                                <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedRecipientName || item.issuedTo?.name || 'N/A'} ({item.issuedTo?.type || 'N/A'})</TableCell>
+                                                <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedRecipientName || (item.issuedToStaff?.name || item.issuedToGrade?.name) || 'N/A'} ({item.issuedToType || 'N/A'})</TableCell>
                                                 <TableCell className="text-xs">{item.type || 'N/A'}</TableCell>
                                                 <TableCell className="text-xs">{item._resolvedRequisitionNumber || 'N/A'}</TableCell>
                                                 <TableCell className="text-xs">{item.dateIssued ? new Date(item.dateIssued).toLocaleDateString() : 'N/A'}</TableCell>
@@ -1231,7 +1171,7 @@ export default function FulfillmentPage() {
                             <ScrollArea className="mt-2 p-2 border rounded-md max-h-24 bg-muted/30 dark:bg-muted/10">
                                 <p className="text-sm font-semibold text-destructive mb-1">Error Details:</p>
                                 {previewEncryptedJsonData.filter(item => item._importErrors && item._importErrors.length > 0).slice(0, 5).map((item) => (
-                                    <div key={`err-enc-${item.id || item._rowIndex}`} className="text-xs mb-0.5 text-destructive">
+                                    item._importErrors && <div key={`err-enc-${item.id || item._rowIndex}`} className="text-xs mb-0.5 text-destructive">
                                         <span className="font-medium">Row { (item._rowIndex ?? 0) + 1 }</span> ({item.items?.[0]?.itemName || 'Unknown Item'}): {item._importErrors?.join(', ')}
                                     </div>
                                 ))}
@@ -1257,20 +1197,3 @@ export default function FulfillmentPage() {
         </RHFFormProvider>
     );
 }
-
-    
-
-
-      
-
-
-
-
-
-
-
-
-
-
-
-
