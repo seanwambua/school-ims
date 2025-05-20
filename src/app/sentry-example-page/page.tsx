@@ -1,3 +1,4 @@
+
 "use client";
 
 import Head from "next/head";
@@ -21,6 +22,7 @@ export default function Page() {
       setIsConnected(result !== 'sentry-unreachable');
     }
     checkConnectivity();
+    Sentry.captureMessage("Sentry Client Test Message - Page Load"); // ADDED TEST MESSAGE
   }, []);
 
   return (
@@ -54,7 +56,8 @@ export default function Page() {
               const res = await fetch("/api/sentry-example-api");
               if (!res.ok) {
                 setHasSentError(true);
-                throw new SentryExampleFrontendError("This error is raised on the frontend of the example page.");
+                const error = new SentryExampleFrontendError("This error is raised on the frontend of the example page after API call.");
+                Sentry.captureException(error); // Explicitly capture
               }
             });
           }}
@@ -198,3 +201,4 @@ export default function Page() {
     </div>
   );
 }
+
