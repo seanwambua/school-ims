@@ -51,8 +51,14 @@ export const useInventoryStore = create<InventoryState>(
         try {
           const response = await fetch('/api/inventory/items');
           if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch items' }));
-            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+            let errorData = { message: 'Failed to fetch items. Unknown API error.' };
+            try {
+              errorData = await response.json();
+            } catch (e) {
+              // Ignore if response isn't JSON
+            }
+            const detailedErrorMessage = `Failed to fetch items. API responded with status ${response.status}. Server message: "${errorData.message || 'No additional message provided.'}" Please check server logs for more details.`;
+            throw new Error(detailedErrorMessage);
           }
           const itemsData = await response.json();
           set({
@@ -61,7 +67,7 @@ export const useInventoryStore = create<InventoryState>(
             lastUpdated: new Date()
           });
         } catch (error: any) {
-          console.error("Failed to fetch items:", error);
+          console.error("Inventory Store - Failed to fetch items:", error);
           set({ isLoading: false, error: error.message, lastUpdated: new Date() });
         }
       },
@@ -71,8 +77,14 @@ export const useInventoryStore = create<InventoryState>(
         try {
           const response = await fetch('/api/inventory/locations');
           if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch locations' }));
-            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
+            let errorData = { message: 'Failed to fetch locations. Unknown API error.' };
+            try {
+              errorData = await response.json();
+            } catch (e) {
+              // Ignore if response isn't JSON
+            }
+            const detailedErrorMessage = `Failed to fetch locations. API responded with status ${response.status}. Server message: "${errorData.message || 'No additional message provided.'}" Please check server logs for more details.`;
+            throw new Error(detailedErrorMessage);
           }
           const locationsData = await response.json();
           set({
@@ -81,7 +93,7 @@ export const useInventoryStore = create<InventoryState>(
             lastUpdated: new Date()
           });
         } catch (error: any) {
-          console.error("Failed to fetch locations:", error);
+          console.error("Inventory Store - Failed to fetch locations:", error);
           set({ isLoading: false, error: error.message, lastUpdated: new Date() });
         }
       },
@@ -360,5 +372,3 @@ if (typeof window !== 'undefined') {
   useInventoryStore.getState().fetchItems();
   useInventoryStore.getState().fetchLocations();
 }
-
-    
