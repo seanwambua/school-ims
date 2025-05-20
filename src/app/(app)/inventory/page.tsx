@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button"; // Ensured buttonVariants is imported
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock, MoreHorizontal, FileEdit } from "lucide-react";
 import {
@@ -62,7 +62,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
-import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage, cn } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
 
 
@@ -599,17 +599,17 @@ export default function InventoryPage() {
                   <DropdownMenu open={exportMenuOpen} onOpenChange={setExportMenuOpen}>
                     <DropdownMenuTrigger
                        disabled={pageIsLoading}
-                       className={Button({variant: "outline", className: "w-full xs:w-auto", "aria-disabled": pageIsLoading})}
+                       className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
                     >
                         <FileDown className="mr-2 h-4 w-4" /> Export Options
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={handleExportDecryptedInventoryCSV} disabled={isExportMenuContextLoading}>
+                      <DropdownMenuItem onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportDecryptedInventoryCSV, 0);}} disabled={isExportMenuContextLoading}>
                         <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={handleExportEncryptedInventoryJSON} disabled={isExportMenuContextLoading}>
+                      <DropdownMenuItem onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportEncryptedInventoryJSON, 0);}} disabled={isExportMenuContextLoading}>
                          <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
                       </DropdownMenuItem>
                     </DropdownMenuContent>
