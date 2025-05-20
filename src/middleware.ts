@@ -1,13 +1,17 @@
 
-import { NextResponse, type NextRequest } from 'next/server';
+import { authMiddleware } from "@clerk/nextjs/server";
 
-// This is a basic middleware example.
-// If you had specific logic for Clerk, it's removed now.
-// You can add other middleware logic here if needed in the future.
-export function middleware(request: NextRequest) {
-  return NextResponse.next();
-}
+export default authMiddleware({
+  // Routes that can be accessed while signed out
+  publicRoutes: ['/sign-in', '/sign-up', '/api/audit-log'], // Making audit log public for now, might need protection
+  // Routes that can always be accessed, and have
+  // no authentication information
+  // ignoredRoutes: ['/no-auth-in-this-route'],
+});
 
 export const config = {
-  matcher: ['/((?!.*\\..*|_next).*)', '/', '/(api|trpc)(.*)'],
+  // Protects all routes, including api/trpc.
+  // See https://clerk.com/docs/references/nextjs/auth-middleware
+  // for more information about configuring your Middleware
+  matcher: ["/((?!.+\\.[\\w]+$|_next).*)", "/", "/(api|trpc)(.*)"],
 };

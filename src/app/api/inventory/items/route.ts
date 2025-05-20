@@ -2,12 +2,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { itemFormSchema } from '@/lib/schemas';
-import type { Item } from '@prisma/client';
-import { Prisma } from '@prisma/client'; // Import Prisma namespace for error types
+import { Prisma } from '@prisma/client';
+import { getAuth } from '@clerk/nextjs/server';
 
 // GET all items
 export async function GET(request: NextRequest) {
   try {
+    // const { userId } = getAuth(request);
+    // if (!userId) {
+    //   return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
+    // }
+    // Add 'where: { userId }' to prisma.item.findMany if items are user-specific
+
     const items = await prisma.item.findMany({
       orderBy: { name: 'asc' },
       include: {
@@ -24,13 +30,12 @@ export async function GET(request: NextRequest) {
     let errorDetail = error.message;
 
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      // More specific error for known Prisma issues
       errorMessage = `Database request error while fetching items. Prisma Code: ${error.code}`;
-      errorDetail = error.message; // Prisma error messages are usually informative
+      errorDetail = error.message;
       console.error(`Prisma KnownRequestError fetching items: Code ${error.code}`, error);
-      if (error.code === 'P2021' || error.code === 'P2022') { // Common codes for "Table or column does not exist"
+      if (error.code === 'P2021' || error.code === 'P2022') {
         errorMessage = `Database schema error: A required table or column for items was not found. Please ensure your database migrations have been run successfully.`;
-        statusCode = 503; // Service Unavailable (indicates a server-side setup issue)
+        statusCode = 503;
       }
     } else if (error instanceof Prisma.PrismaClientInitializationError) {
       errorMessage = `Failed to initialize database connection. Please check the database server status and connection string.`;
@@ -44,8 +49,6 @@ export async function GET(request: NextRequest) {
     } else {
       console.error('API Error fetching items (Non-Prisma):', error);
     }
-    // In production, you might not want to send error.message directly to the client for security.
-    // For development, error.message can be helpful.
     return NextResponse.json({ message: errorMessage, detail: errorDetail }, { status: statusCode });
   }
 }
@@ -53,6 +56,11 @@ export async function GET(request: NextRequest) {
 // POST a new item
 export async function POST(request: NextRequest) {
   try {
+    const { userId: clerkUserId } = getAuth(request); // Get Clerk user ID
+    if (!clerkUserId) {
+      return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
+    }
+
     const body = await request.json();
     const validation = itemFormSchema.safeParse(body);
 
@@ -80,7 +88,7 @@ export async function POST(request: NextRequest) {
         description,
         quantity,
         reorderPoint,
-        userId: "system-placeholder", // TODO: Replace with actual user ID from auth
+        userId: clerkUserId, // Associate with Clerk user
         category: { connect: { id: categoryId } },
         unit: { connect: { id: unitId } },
         ...(supplierId && { supplier: { connect: { id: supplierId } } }),
@@ -101,10 +109,10 @@ export async function POST(request: NextRequest) {
       if (error.code === 'P2002' && error.meta?.target) {
         const target = Array.isArray(error.meta.target) ? error.meta.target.join(', ') : error.meta.target;
         errorMessage = `Cannot create item. An item with the same '${target}' already exists.`;
-        statusCode = 409; // Conflict
+        statusCode = 409;
       } else if (error.code === 'P2025') {
         errorMessage = `Failed to create item. A related record (e.g., Category, Unit, Supplier, Location) was not found. Please ensure the IDs are correct.`;
-        statusCode = 400; // Bad request, as a required related entity doesn't exist
+        statusCode = 400;
       } else {
         errorMessage = `Database request error creating item. Prisma Code: ${error.code}`;
       }

@@ -22,17 +22,18 @@ import { Skeleton } from './ui/skeleton';
 import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
 import { Progress } from "@/components/ui/progress";
 import { useInventoryStore, useSettingsStore, useRequisitionStore, useFulfillmentStore, usePurchaseOrderStore, useAuditLogStore } from '@/lib/store';
-import type { Item } from '@/lib/types';
+import { useUser, SignOutButton } from '@clerk/nextjs';
 
 export function UserNav() {
   const { toast } = useToast();
+  const { user, isLoaded, isSignedIn } = useUser();
+
   const [isClient, setIsClient] = React.useState(false);
   const [encryptionStatus, setEncryptionStatus] = React.useState<LocalStorageEncryptionStatus>('unknown');
   const [isProcessingEncryption, setIsProcessingEncryption] = React.useState(false);
   const [isRefreshingData, setIsRefreshingData] = React.useState(false);
   const [encryptionProgress, setEncryptionProgress] = React.useState(0);
 
-  // Get store fetch actions
   const fetchInventoryItems = useInventoryStore(state => state.fetchItems);
   const fetchInventoryLocations = useInventoryStore(state => state.fetchLocations);
   const fetchSettingsCategories = useSettingsStore(state => state.fetchCategories);
@@ -97,8 +98,6 @@ export function UserNav() {
     setIsRefreshingData(true);
     toast({ title: "Refreshing Data", description: "Fetching latest data from the server..." });
 
-    const localInventoryBeforeFetch = useInventoryStore.getState().items;
-
     try {
       await Promise.all([
         fetchInventoryItems(),
@@ -113,33 +112,6 @@ export function UserNav() {
         fetchPurchaseOrders(),
         fetchAuditLogs(),
       ]);
-
-      const cloudInventory = useInventoryStore.getState().items; // Get items after fetch
-
-      // Simplified conflict detection (example for the first item's quantity)
-      if (localInventoryBeforeFetch.length > 0 && cloudInventory.length > 0) {
-        const localFirstItem = localInventoryBeforeFetch[0] as Item | undefined; // Type assertion
-        const cloudFirstItem = cloudInventory[0] as Item | undefined; // Type assertion
-
-        if (localFirstItem && cloudFirstItem && localFirstItem.quantity !== cloudFirstItem.quantity) {
-          const userChoice = window.confirm(
-            `Data for item '${localFirstItem.name}' differs.\n` +
-            `Server version has quantity: ${cloudFirstItem.quantity}.\n` +
-            `Your local cache had quantity: ${localFirstItem.quantity}.\n\n` +
-            `Do you want to use the version from the server (OK) or keep your local version (Cancel)?\n` +
-            `(Note: Keeping local currently means the display will update to server version, but a real 'keep local' would require pushing changes up).`
-          );
-          if (userChoice) {
-            console.log("User chose to use cloud data for the conflicting item (store already updated by fetch).");
-            // Potentially trigger a specific "force_overwrite_local_with_cloud" action if needed for other items
-          } else {
-            console.log("User chose to 'keep local data' for the conflicting item. (Note: Store currently reflects cloud data due to fetch implementation. A push mechanism for local changes would be needed).");
-            // Here, you would ideally revert the store state for localFirstItem.id to localFirstItem
-            // OR call an API to push localFirstItem to the server.
-            // For this example, we just log.
-          }
-        }
-      }
       toast({ title: "Data Refreshed", description: "All data has been updated from the server." });
     } catch (error: any) {
       console.error("Failed to refresh data:", error);
@@ -169,8 +141,16 @@ export function UserNav() {
     return encryptionStatus === 'encrypted' ? "Status: Encrypted" : "Status: Decrypted";
   };
 
-  if (!isClient) { 
+  if (!isLoaded) { 
     return <Skeleton className="h-8 w-8 rounded-full" />; 
+  }
+
+  if (!isSignedIn) {
+    return (
+      <Button asChild>
+        <Link href="/sign-in">Sign In</Link>
+      </Button>
+    );
   }
 
   return (
@@ -179,17 +159,17 @@ export function UserNav() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className={cn("relative h-8 w-8 rounded-full", encryptionStatus === 'encrypted' && "ring-2 ring-primary/50")}>
             <Avatar className="h-8 w-8">
-              <AvatarImage src="https://placehold.co/32x32.png" alt="User Avatar" data-ai-hint="user avatar" />
-              <AvatarFallback>U</AvatarFallback>
+              <AvatarImage src={user?.imageUrl} alt={user?.fullName || "User Avatar"} />
+              <AvatarFallback>{user?.fullName?.charAt(0) || 'U'}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-64" align="end" forceMount>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-1">
-              <p className="text-sm font-medium leading-none">Admin User</p>
+              <p className="text-sm font-medium leading-none">{user?.fullName || "User"}</p>
               <p className="text-xs leading-none text-muted-foreground">
-                admin@schoolflow.dev
+                {user?.primaryEmailAddress?.emailAddress || "No email"}
               </p>
             </div>
           </DropdownMenuLabel>
@@ -227,6 +207,15 @@ export function UserNav() {
             {isProcessingEncryption && (
               <Progress value={encryptionProgress} className="w-[calc(100%-1.5rem)] h-1.5 mt-1 ml-6" />
             )}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <SignOutButton>
+                <Button variant="ghost" className="w-full justify-start px-2 py-1.5">
+                    <LogOut className="mr-2 h-4 w-4" />
+                    <span>Log out</span>
+                </Button>
+            </SignOutButton>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
