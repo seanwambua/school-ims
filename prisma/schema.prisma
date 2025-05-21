@@ -1,268 +1,233 @@
-
-datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-}
-
 generator client {
   provider = "prisma-client-js"
 }
 
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
 model Item {
-  id            String  @id @default(cuid())
-  name          String  @unique
-  description   String?
-  quantity      Int     @default(0)
-  reorderPoint  Int     @default(0)
-  userId        String? // Link to Clerk User ID, optional if items can be system-wide
-
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  categoryId    String?
-  category      Category? @relation(fields: [categoryId], references: [id])
-
-  unitId        String?
-  unit          Unit?     @relation(fields: [unitId], references: [id])
-
-  supplierId    String?
-  supplier      Supplier? @relation(fields: [supplierId], references: [id])
-
-  locationId    String?
-  location      StorageLocation? @relation(fields: [locationId], references: [id])
-
-  requisitionItems RequisitionItem[]
+  id                 String              @id @default(cuid())
+  name               String              @unique
+  description        String?
+  quantity           Int                 @default(0)
+  reorderPoint       Int                 @default(0)
+  userId             String?
+  categoryId         String?
+  unitId             String?
+  supplierId         String?
+  locationId         String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  fulfillmentItems   FulfillmentItem[]
+  category           Category?           @relation(fields: [categoryId], references: [id])
+  location           StorageLocation?    @relation(fields: [locationId], references: [id])
+  supplier           Supplier?           @relation(fields: [supplierId], references: [id])
+  unit               Unit?               @relation(fields: [unitId], references: [id])
   purchaseOrderItems PurchaseOrderItem[]
-  fulfillmentItems FulfillmentItem[]
+  requisitionItems   RequisitionItem[]
 }
 
 model Category {
-  id        String @id @default(cuid())
-  name      String @unique
-  items     Item[]
+  id        String   @id @default(cuid())
+  name      String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  items     Item[]
 }
 
 model Unit {
-  id        String @id @default(cuid())
-  name      String @unique
-  items     Item[]
+  id        String   @id @default(cuid())
+  name      String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  items     Item[]
 }
 
 model Supplier {
-  id        String @id @default(cuid())
-  name      String @unique
-  contactName String?
-  contactEmail String?
-  contactPhone String?
-  items     Item[]
+  id             String          @id @default(cuid())
+  name           String          @unique
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  contactEmail   String?
+  contactName    String?
+  contactPhone   String?
+  items          Item[]
   purchaseOrders PurchaseOrder[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
 }
 
 model StorageLocation {
-  id          String  @id @default(cuid())
-  name        String  @unique
+  id          String   @id @default(cuid())
+  name        String   @unique
   description String?
-  items       Item[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  items       Item[]
 }
 
 model StaffMember {
-  id            String  @id @default(cuid())
-  userId        String? @unique // Clerk User ID, optional if staff aren't directly Clerk users
-  name          String
-  role          String
-  department    String?
-  email         String? @unique
-  phone         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  requisitionsRequested Requisition[] @relation("RequestedByStaff")
-  requisitionsApproved  Requisition[] @relation("ApprovedRequisitions")
-  fulfillmentsIssued    Fulfillment[] @relation("IssuedByStaff")
-  fulfillmentsReceived  Fulfillment[] @relation("IssuedToStaff")
-  purchaseOrdersCreated PurchaseOrder[] @relation("CreatedByStaff")
+  id                     String          @id @default(cuid())
+  name                   String
+  role                   String
+  department             String?
+  email                  String?         @unique
+  phone                  String?
+  userId                 String?         @unique
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  auditLogEntries        AuditLogEntry[] @relation("AuditLogUser")
+  fulfillmentsIssued     Fulfillment[]   @relation("IssuedByStaff")
+  fulfillmentsReceived   Fulfillment[]   @relation("IssuedToStaff")
   purchaseOrdersApproved PurchaseOrder[] @relation("ApprovedByStaff")
-  auditLogEntries AuditLogEntry[] @relation("AuditLogUser") // If linking audit logs to staff
+  purchaseOrdersCreated  PurchaseOrder[] @relation("CreatedByStaff")
+  requisitionsApproved   Requisition[]   @relation("ApprovedRequisitions")
+  requisitionsRequested  Requisition[]   @relation("RequestedByStaff")
 }
 
 model Grade {
-  id            String  @id @default(cuid())
-  name          String  @unique
-  teacherInCharge String?
-  studentEnrollment Int?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  requisitionsRequested Requisition[] @relation("RequestedByGrade")
+  id                    String        @id @default(cuid())
+  name                  String        @unique
+  teacherInCharge       String?
+  studentEnrollment     Int?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
   fulfillmentsReceived  Fulfillment[] @relation("IssuedToGrade")
+  requisitionsRequested Requisition[] @relation("RequestedByGrade")
 }
 
 model Requisition {
-  id                String   @id @default(cuid())
-  requisitionNumber String   @unique
-  userId            String?  // Clerk User ID of the person who created the requisition
-  status            RequisitionStatus @default(Pending)
-  reason            String?
-  isAmended         Boolean  @default(false)
-  dateRequested     DateTime @default(now())
-  dateApproved      DateTime?
-  dateIssued        DateTime? // Date when fully or first partially issued
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  items             RequisitionItem[]
-
-  requestedByType   String // "Staff" or "Grade"
+  id                 String            @id @default(cuid())
+  requisitionNumber  String            @unique
+  requestedByType    String
   requestedByStaffId String?
   requestedByGradeId String?
-  
-  requestedByStaff  StaffMember? @relation("RequestedByStaff", fields: [requestedByStaffId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  requestedByGrade  Grade?       @relation("RequestedByGrade", fields: [requestedByGradeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  approvedById      String?
-  approvedBy        StaffMember? @relation("ApprovedRequisitions", fields: [approvedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  
-  fulfillments      Fulfillment[]
+  reason             String?
+  status             RequisitionStatus @default(Pending)
+  isAmended          Boolean           @default(false)
+  approvedById       String?
+  dateRequested      DateTime          @default(now())
+  dateApproved       DateTime?
+  dateIssued         DateTime?
+  userId             String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  fulfillments       Fulfillment[]
+  approvedBy         StaffMember?      @relation("ApprovedRequisitions", fields: [approvedById], references: [id])
+  requestedByGrade   Grade?            @relation("RequestedByGrade", fields: [requestedByGradeId], references: [id], onDelete: Restrict)
+  requestedByStaff   StaffMember?      @relation("RequestedByStaff", fields: [requestedByStaffId], references: [id], onDelete: Restrict)
+  items              RequisitionItem[]
 }
 
 model RequisitionItem {
-  id                String  @id @default(cuid())
+  id                String      @id @default(cuid())
   requisitionId     String
-  requisition       Requisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
-  
-  inventoryItemId   String? // Link to an existing item in inventory
-  inventoryItem     Item?   @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull) // SetNull if item deleted, or Restrict
-  
-  itemName          String  // Name of the item (could be from inventory or a new item)
+  inventoryItemId   String?
+  itemName          String
   itemDescription   String?
-  itemUnit          String? // Unit of the item (e.g., "pcs", "box")
+  itemUnit          String?
   quantityRequested Int
-  quantityIssued    Int     @default(0)
-
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  quantityIssued    Int         @default(0)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  inventoryItem     Item?       @relation(fields: [inventoryItemId], references: [id])
+  requisition       Requisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
 }
 
 model Fulfillment {
-  id             String      @id @default(cuid())
-  userId         String?     // Clerk User ID of the staff who processed fulfillment
-  notes          String?
-  type           FulfillmentType // Requisition or Impromptu
-  dateIssued     DateTime    @default(now())
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-
-  items          FulfillmentItem[]
-
-  issuedToType   String // "Staff" or "Grade"
+  id              String            @id @default(cuid())
+  requisitionId   String?
+  type            FulfillmentType
+  notes           String?
+  issuedToType    String
   issuedToStaffId String?
   issuedToGradeId String?
-
-  staffIssuedTo  StaffMember? @relation("IssuedToStaff", fields: [issuedToStaffId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "fulfillment_issued_to_staff_fkey")
-  gradeIssuedTo  Grade?       @relation("IssuedToGrade", fields: [issuedToGradeId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "fulfillment_issued_to_grade_fkey")
-  
-  issuedById     String 
-  issuedBy       StaffMember @relation("IssuedByStaff", fields: [issuedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  requisitionId  String?
-  requisition    Requisition? @relation(fields: [requisitionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  issuedById      String
+  dateIssued      DateTime          @default(now())
+  userId          String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  issuedBy        StaffMember       @relation("IssuedByStaff", fields: [issuedById], references: [id])
+  requisition     Requisition?      @relation(fields: [requisitionId], references: [id])
+  gradeIssuedTo   Grade?            @relation("IssuedToGrade", fields: [issuedToGradeId], references: [id], onDelete: Restrict, map: "fulfillment_issued_to_grade_fkey")
+  staffIssuedTo   StaffMember?      @relation("IssuedToStaff", fields: [issuedToStaffId], references: [id], onDelete: Restrict, map: "fulfillment_issued_to_staff_fkey")
+  items           FulfillmentItem[]
 }
 
 model FulfillmentItem {
-  id              String   @id @default(cuid())
+  id              String      @id @default(cuid())
   fulfillmentId   String
-  fulfillment     Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
-  
-  inventoryItemId String   // ID of the item from the main inventory
-  inventoryItem   Item     @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict) // Ensure item exists
-  
-  itemName        String   // Store name at time of fulfillment for historical accuracy
+  inventoryItemId String
+  itemName        String
   quantityIssued  Int
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  fulfillment     Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+  inventoryItem   Item        @relation(fields: [inventoryItemId], references: [id])
 }
 
 model PurchaseOrder {
-  id              String    @id @default(cuid())
-  poNumber        String    @unique
-  userId          String?   // Clerk User ID of the creator
-  status          PurchaseOrderStatus @default(Draft)
-  notes           String?
-  totalAmount     Float?    // Optional, can be calculated
-  dateGenerated   DateTime  @default(now())
-  dateApproved    DateTime?
-  dateOrdered     DateTime?
-  dateReceived    DateTime?
-  dateCancelled   DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  items           PurchaseOrderItem[]
-
-  supplierId      String?
-  supplier        Supplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  
-  createdById     String
-  createdBy       StaffMember @relation("CreatedByStaff", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  
-  approvedById    String?
-  approvedBy      StaffMember? @relation("ApprovedByStaff", fields: [approvedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  id            String              @id @default(cuid())
+  poNumber      String              @unique
+  supplierId    String?
+  status        PurchaseOrderStatus @default(Draft)
+  notes         String?
+  totalAmount   Float?
+  dateGenerated DateTime            @default(now())
+  dateApproved  DateTime?
+  dateOrdered   DateTime?
+  dateReceived  DateTime?
+  dateCancelled DateTime?
+  createdById   String
+  approvedById  String?
+  userId        String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  approvedBy    StaffMember?        @relation("ApprovedByStaff", fields: [approvedById], references: [id])
+  createdBy     StaffMember         @relation("CreatedByStaff", fields: [createdById], references: [id])
+  supplier      Supplier?           @relation(fields: [supplierId], references: [id])
+  items         PurchaseOrderItem[]
 }
 
 model PurchaseOrderItem {
-  id                String  @id @default(cuid())
-  purchaseOrderId   String
-  purchaseOrder     PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  
-  inventoryItemId   String? // Optional: Link to an existing item in inventory
-  inventoryItem     Item?   @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull) // SetNull if item deleted
-  
-  itemName          String  // Name of the item (could be from inventory or a new item)
-  itemDescription   String?
-  itemUnit          String? // Unit of the item
-  quantity          Int
-  unitPrice         Float?  // Optional
-  totalPrice        Float?  // Optional, typically quantity * unitPrice
-  
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  inventoryItemId String?
+  itemName        String
+  itemDescription String?
+  itemUnit        String?
+  quantity        Int
+  unitPrice       Float?
+  totalPrice      Float?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  inventoryItem   Item?         @relation(fields: [inventoryItemId], references: [id])
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 }
 
 model AuditLogEntry {
-  id            String    @id @default(cuid())
-  timestamp     DateTime  @default(now())
-  action        AuditLogActionType
-  user          String    // User identifier (e.g., email or name, or system)
-  userIdClerk   String?   // Clerk User ID, if available
+  id            String             @id @default(cuid())
+  timestamp     DateTime           @default(now())
+  userIdClerk   String?
   details       String
   status        AuditLogStatus
-  targetId      String?   // ID of the entity being acted upon
+  targetId      String?
   previousState Json?
   newState      Json?
-  
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  // Optional: Link to StaffMember if 'user' often corresponds to a staff member ID
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  user          String
+  action        AuditLogActionType
   staffMemberId String?
-  staffMember   StaffMember? @relation("AuditLogUser", fields: [staffMemberId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  staffMember   StaffMember?       @relation("AuditLogUser", fields: [staffMemberId], references: [id])
 }
 
 enum RequisitionStatus {
   Pending
   Approved
-  Rejected
-  Issued // Fully issued
   PartiallyIssued
+  Issued
+  Rejected
 }
 
 enum FulfillmentType {

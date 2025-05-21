@@ -13,11 +13,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Settings, RefreshCw, LogOut, ShieldOff } from "lucide-react";
+import { Settings, RefreshCw, LogOut, Shield, Lock, Unlock } from "lucide-react";
 import * as React from "react";
 import { siteConfig } from '@/config/site';
 import { useToast } from "@/hooks/use-toast";
-import { cn, backupAllStoreData } from '@/lib/utils'; // Added backupAllStoreData
+import { cn, backupAllStoreData } from '@/lib/utils';
 import { Skeleton } from './ui/skeleton';
 import { Progress } from "@/components/ui/progress";
 import {
@@ -29,13 +29,16 @@ import {
   useAuditLogStore,
   useUIDialogStore
 } from '@/lib/store';
+import { getEncryptionStatus, encryptAllStoreData, decryptAllStoreData, type EncryptionStatus as LocalStorageEncryptionStatus, type ProgressCallback } from '@/lib/localStorageEncryptionService';
+
 
 export function UserNav() {
   const { toast } = useToast();
-
   const [isClient, setIsClient] = React.useState(false);
-  // Encryption state is removed
   const [isRefreshingData, setIsRefreshingData] = React.useState(false);
+  const [encryptionStatus, setEncryptionStatus] = React.useState<LocalStorageEncryptionStatus>('unknown');
+  const [isProcessingEncryption, setIsProcessingEncryption] = React.useState(false);
+  const [encryptionProgress, setEncryptionProgress] = React.useState(0);
 
   const fetchInventoryItems = useInventoryStore(state => state.fetchItems);
   const fetchInventoryLocations = useInventoryStore(state => state.fetchLocations);
@@ -62,66 +65,88 @@ export function UserNav() {
 
   const isInventoryImportProcessing = useUIDialogStore(state => state.isInventoryImportProcessing);
 
+
   React.useEffect(() => {
     setIsClient(true);
+    if (typeof window !== 'undefined') {
+      setEncryptionStatus(getEncryptionStatus());
+    }
   }, []);
 
-  const handleRefreshAllData = () => {
-    if (isRefreshingData || isInventoryImportProcessing || anyStoreLoading) return;
 
-    // Backup data BEFORE fetching new data
-    backupAllStoreData(); // Call the backup function
+  const handleRefreshAllData = async () => {
+    if (isRefreshingData || isInventoryImportProcessing || anyStoreLoading || isProcessingEncryption) return;
+
+    backupAllStoreData();
     toast({ title: "Local Data Backed Up", description: "Current local storage data has been saved to a file." });
 
-
     setIsRefreshingData(true);
-    toast({ title: "Refreshing Data", description: "Fetching latest data from the server..." });
+    toast({ title: "Refreshing Data", description: "Reloading data from local storage..." });
 
-    setTimeout(async () => {
-      const localInventoryBeforeFetch = useInventoryStore.getState().items.map(item => ({ id: item.id, name: item.name, quantity: item.quantity }));
-
-      try {
-        await Promise.all([
-          fetchInventoryItems(),
-          fetchInventoryLocations(),
-          fetchSettingsCategories(),
-          fetchSettingsUnits(),
-          fetchSettingsSuppliers(),
-          fetchSettingsStaff(),
-          fetchSettingsGrades(),
-          fetchRequisitions(),
-          fetchFulfillments(),
-          fetchPurchaseOrders(),
-          fetchAuditLogs(),
-        ]);
-
-        const cloudInventory = useInventoryStore.getState().items;
-        if (localInventoryBeforeFetch.length > 0 && cloudInventory.length > 0) {
-          const firstLocalItem = localInventoryBeforeFetch[0];
-          const firstCloudItem = cloudInventory.find(item => item.id === firstLocalItem.id);
-
-          if (firstCloudItem && firstLocalItem.quantity !== firstCloudItem.quantity) {
-            const userConfirmed = window.confirm(
-              `Data for item '${firstCloudItem.name}' differs. Cloud has: ${firstCloudItem.quantity}, Local had: ${firstLocalItem.quantity}. Overwrite local with cloud version?`
-            );
-            if (userConfirmed) {
-              console.log("User chose to use cloud data. Store is already updated.");
-              toast({ title: "Sync Conflict", description: `Used cloud data for item '${firstCloudItem.name}'. Local data was overwritten.` });
-            } else {
-              console.log("User chose to keep local data (Note: Store currently reflects cloud data due to fetch implementation).");
-              toast({ title: "Sync Conflict", description: `User chose to keep local data for item '${firstCloudItem.name}'. (Note: UI reflects cloud data until next local save or refresh).`, variant: "default", duration: 7000 });
-            }
-          }
-        }
-        toast({ title: "Data Refreshed", description: "All data has been updated from the server." });
-      } catch (error: any) {
-        console.error("Failed to refresh data:", error);
-        toast({ title: "Refresh Failed", description: error.message || "Could not refresh all data.", variant: "destructive" });
-      } finally {
-        setIsRefreshingData(false);
-      }
-    }, 0);
+    // For localStorage based stores, "refreshing" means re-triggering the initial load
+    // which is handled by the persist middleware. We can call the fetch actions to ensure
+    // they run their internal logic (like setting isLoading and lastUpdated).
+    try {
+      await Promise.all([
+        fetchInventoryItems(),
+        fetchInventoryLocations(),
+        fetchSettingsCategories(),
+        fetchSettingsUnits(),
+        fetchSettingsSuppliers(),
+        fetchSettingsStaff(),
+        fetchSettingsGrades(),
+        fetchRequisitions(),
+        fetchFulfillments(),
+        fetchPurchaseOrders(),
+        fetchAuditLogs(),
+      ]);
+      toast({ title: "Data Reloaded", description: "All data has been reloaded from local storage." });
+    } catch (error: any) {
+      console.error("Failed to reload data:", error);
+      toast({ title: "Reload Failed", description: error.message || "Could not reload all data.", variant: "destructive" });
+    } finally {
+      setIsRefreshingData(false);
+    }
   };
+
+  const handleToggleEncryption = async () => {
+    if (typeof window === 'undefined' || isProcessingEncryption) return;
+    setIsProcessingEncryption(true);
+    setEncryptionProgress(0);
+    const currentStatus = getEncryptionStatus();
+    let result: { success: boolean; message: string };
+
+    const progressCb: ProgressCallback = (progress) => {
+      setEncryptionProgress(progress);
+    };
+
+    try {
+      if (currentStatus === 'decrypted' || currentStatus === 'unknown') {
+        result = encryptAllStoreData(progressCb);
+      } else {
+        result = decryptAllStoreData(progressCb);
+      }
+
+      const newStatus = getEncryptionStatus();
+      setEncryptionStatus(newStatus);
+
+      if (result.success) {
+        toast({ title: "Storage Encryption", description: `${result.message}. App will reload.` });
+         setTimeout(() => window.location.reload(), 2500);
+      } else {
+        toast({ title: "Storage Encryption Error", description: result.message, variant: "destructive" });
+      }
+    } catch (error: any) {
+        toast({ title: "Encryption Operation Failed", description: error.message || "An unexpected error occurred.", variant: "destructive" });
+        setEncryptionStatus(getEncryptionStatus());
+    } finally {
+        setTimeout(() => {
+            setIsProcessingEncryption(false);
+            setEncryptionProgress(0);
+        }, (result && result.success) ? 2500 : 500);
+    }
+  };
+
 
   if (!isClient) {
     return <Skeleton className="h-8 w-8 rounded-full" />;
@@ -147,7 +172,7 @@ export function UserNav() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="relative h-8 w-8 rounded-full">
             <Avatar className="h-8 w-8">
-              <AvatarImage src={placeholderUser.imageUrl} alt={placeholderUser.fullName || "User Avatar"} />
+              <AvatarImage src={placeholderUser.imageUrl} alt={placeholderUser.fullName || "User Avatar"} data-ai-hint="user avatar" />
               <AvatarFallback>{placeholderUser.fullName?.charAt(0) || 'A'}</AvatarFallback>
             </Avatar>
           </Button>
@@ -175,9 +200,25 @@ export function UserNav() {
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+           <DropdownMenuItem
+            onSelect={(e) => { e.preventDefault(); handleToggleEncryption(); }}
+            disabled={isProcessingEncryption || !isClient }
+          >
+            {encryptionStatus === 'encrypted' ? <Unlock className="mr-2 h-4 w-4" /> : <Lock className="mr-2 h-4 w-4" />}
+            <span>
+              {isProcessingEncryption ? (encryptionStatus === 'encrypted' ? 'Decrypting...' : 'Encrypting...') : (encryptionStatus === 'encrypted' ? 'Decrypt Storage' : 'Encrypt Storage')}
+            </span>
+             {encryptionStatus !== 'unknown' && <span className="ml-auto text-xs text-muted-foreground">Status: {encryptionStatus.charAt(0).toUpperCase() + encryptionStatus.slice(1)}</span>}
+          </DropdownMenuItem>
+          {isProcessingEncryption && (
+            <div className="px-2 py-1">
+              <Progress value={encryptionProgress} className="h-2" />
+              <p className="text-xs text-muted-foreground text-center mt-1">{encryptionProgress}%</p>
+            </div>
+          )}
           <DropdownMenuItem
-            onSelect={(e) => { e.preventDefault(); setTimeout(handleRefreshAllData, 0); }}
-            disabled={isRefreshingData || isInventoryImportProcessing || !isClient || anyStoreLoading}
+            onSelect={(e) => { e.preventDefault(); handleRefreshAllData(); }}
+            disabled={isRefreshingData || isInventoryImportProcessing || !isClient || anyStoreLoading || isProcessingEncryption}
           >
             <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshingData ? 'animate-spin' : ''}`} />
             <span>{isRefreshingData ? "Refreshing..." : "Refresh Data"}</span>
@@ -186,8 +227,8 @@ export function UserNav() {
            <DropdownMenuItem onSelect={() => {
              toast({ title: "Signed Out", description: "You have been signed out."});
              if (typeof window !== 'undefined') {
-                localStorage.clear();
-                window.location.href = '/';
+                localStorage.clear(); // Clears all localStorage for the domain
+                window.location.href = '/'; // Redirect to home, which should go to sign-in
              }
            }}>
             <LogOut className="mr-2 h-4 w-4" />

@@ -1,25 +1,39 @@
 
 import { create } from 'zustand';
-import type { AuditLogEntry as PrismaAuditLogEntry } from '@prisma/client';
-import type { AuditLogEntry } from '@/lib/types';
-import { processApiAuditLogEntry } from '../api/apiUtils';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import type { AuditLogEntry as PrismaAuditLogEntry } from '@prisma/client'; // Assuming Prisma types are available
+import type { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types'; // Your application-specific types
+import { generateId } from '@/lib/utils';
+import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
+interface AuditLogFilters {
+  userId?: string;
+  action?: string;
+  entityType?: string;
+  entityId?: string;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  limit?: number;
+}
+
+const auditLogDateFields = ['timestamp', 'createdAt', 'updatedAt'];
 
 interface AuditLogState {
   logs: AuditLogEntry[];
-  totalLogCount: number;
+  totalLogCount: number; // Kept for consistency, though might be less relevant with local storage
   isLoading: boolean;
   error: string | null;
   lastUpdated: Date | null;
 
-  fetchLogs: (filters?: any) => Promise<void>; // Allow filters
-  addLogEntry: (entryData: Omit<PrismaAuditLogEntry, 'id' | 'timestamp' | 'createdAt' | 'updatedAt' | 'user'> & { user: string }) => Promise<AuditLogEntry | null>; // Match API payload
-  clearLogs: () => Promise<boolean>; // Potentially API call
-  setLogs: (logs: PrismaAuditLogEntry[]) => void;
+  fetchLogs: (filters?: AuditLogFilters) => Promise<void>; // Loads from localStorage via persist
+  addLogEntry: (entryData: Omit<AuditLogEntry, 'id' | 'timestamp' | 'createdAt' | 'updatedAt' | 'userIdClerk'> & { userIdClerk?: string | null }) => AuditLogEntry | null;
+  clearLogs: () => boolean;
+  setLogs: (logs: AuditLogEntry[]) => void;
 }
 
-
-export const useAuditLogStore = create<AuditLogState>(
+export const useAuditLogStore = create(
+  persist<AuditLogState>(
     (set, get) => ({
       logs: [],
       totalLogCount: 0,
@@ -28,85 +42,105 @@ export const useAuditLogStore = create<AuditLogState>(
       lastUpdated: null,
 
       fetchLogs: async (filters = {}) => {
-        set({ isLoading: true, error: null });
+        // Data is loaded by persist middleware. This can be used to apply client-side filtering if needed.
+        set({ isLoading: false, lastUpdated: new Date() });
+        // If you wanted client-side filtering, you'd do it here on get().logs
+      },
+
+      addLogEntry: (entryData) => {
         try {
-          const queryParams = new URLSearchParams(filters).toString();
-          const response = await fetch(`/api/audit-log${queryParams ? `?${queryParams}` : ''}`);
-          if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch audit logs' }));
-            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
-          }
-          const data = await response.json();
-          set({
-            logs: data.map(processApiAuditLogEntry).sort((a: AuditLogEntry, b: AuditLogEntry) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
-            totalLogCount: data.length, // Assuming API sends all or we adjust for pagination later
-            isLoading: false,
-            lastUpdated: new Date()
-          });
-        } catch (error: any) {
-          console.error("Failed to fetch audit logs:", error);
-          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
+          const now = new Date();
+          const newEntry: AuditLogEntry = {
+            id: generateId('log'),
+            timestamp: now,
+            action: entryData.action,
+            user: entryData.user,
+            details: entryData.details,
+            status: entryData.status,
+            targetId: entryData.targetId || null,
+            previousState: entryData.previousState || null,
+            newState: entryData.newState || null,
+            userIdClerk: entryData.userIdClerk || null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          
+          set((state) => ({
+            logs: [newEntry, ...state.logs].slice(0, 500), // Keep a reasonable limit
+            totalLogCount: (state.totalLogCount || 0) + 1,
+            lastUpdated: new Date(),
+            error: null,
+          }));
+          return newEntry;
+        } catch (e) {
+            console.error("Error adding audit log locally:", e);
+            set({ error: "Failed to add audit log locally" });
+            return null;
         }
       },
 
-      addLogEntry: async (entryData) => {
-        set({ isLoading: true, error: null });
+      clearLogs: () => {
         try {
-          const response = await fetch('/api/audit-log', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(entryData),
-          });
-          if (!response.ok) {
-            const errorData = await response.json().catch(() => ({ message: 'Failed to add audit log entry' }));
-            throw new Error(errorData.message || `HTTP error! status: ${response.status}`);
-          }
-          const newEntry = await response.json();
-          const processedNewEntry = processApiAuditLogEntry(newEntry);
-          set((state) => ({
-            logs: [processedNewEntry, ...state.logs].slice(0, 500).sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()), // Keep a reasonable limit in client store
-            totalLogCount: state.totalLogCount + 1,
-            isLoading: false,
-            lastUpdated: new Date(),
-          }));
-          return processedNewEntry;
-        } catch (error: any) {
-          console.error("Failed to add audit log entry:", error);
-          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
-          return null;
+            set({ logs: [], totalLogCount: 0, lastUpdated: new Date(), error: null });
+            return true;
+        } catch (e) {
+            console.error("Error clearing logs locally:", e);
+            set({ error: "Failed to clear logs locally" });
+            return false;
         }
       },
-      clearLogs: async () => {
-        // This should ideally be an API call to clear logs on the server if they are persisted there.
-        // For a client-only store or if API doesn't support clearing, this is fine.
-        // Example if there was a DELETE /api/audit-log endpoint:
-        /*
-        set({ isLoading: true, error: null });
-        try {
-          const response = await fetch('/api/audit-log', { method: 'DELETE' });
-          if (!response.ok) throw new Error('Failed to clear audit logs');
-          set({ logs: [], totalLogCount: 0, isLoading: false, lastUpdated: new Date() });
-          return true;
-        } catch (error: any) {
-          set({ isLoading: false, error: error.message, lastUpdated: new Date() });
-          return false;
-        }
-        */
-        set({ logs: [], totalLogCount: 0, lastUpdated: new Date() });
-        return true;
-      },
+
       setLogs: (logs) => set({
-        logs: logs.map(processApiAuditLogEntry).sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+        logs: logs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
         totalLogCount: logs.length,
         isLoading: false,
         error: null,
         lastUpdated: new Date()
       }),
-    })
+    }),
+    {
+      name: 'audit-log-storage',
+      storage: createJSONStorage(() => encryptedLocalStorage, {
+         replacer: (key, value) => {
+          if (auditLogDateFields.includes(key) && value instanceof Date) {
+            return value.toISOString();
+          }
+          // No specific array handling needed for `logs` if each log entry is individually processed
+          return value;
+        },
+        reviver: (key, value) => {
+          if (auditLogDateFields.includes(key) && typeof value === 'string') {
+            const d = new Date(value);
+            if (!isNaN(d.getTime())) return d;
+          }
+           if (key === 'logs' && Array.isArray(value)) {
+            return value.map((log: any) => {
+              const revivedLog = { ...log };
+              auditLogDateFields.forEach(dateKey => {
+                if (log[dateKey] && typeof log[dateKey] === 'string') {
+                  const d = new Date(log[dateKey]);
+                  if (!isNaN(d.getTime())) revivedLog[dateKey] = d;
+                  else revivedLog[dateKey] = new Date(0);
+                } else {
+                  revivedLog[dateKey] = new Date(0); // Default for missing/invalid dates
+                }
+              });
+              return revivedLog;
+            });
+          }
+          return value;
+        },
+      }),
+      version: 2,
+      migrate: (persistedState: unknown, version: number) => {
+        console.log(`Migrating audit-log-storage from version ${version}`);
+        // Add any specific migration logic here if needed in the future
+        return persistedState as AuditLogState;
+      },
+    }
+  )
 );
 
 if (typeof window !== 'undefined') {
   useAuditLogStore.getState().fetchLogs();
 }
-
-    
