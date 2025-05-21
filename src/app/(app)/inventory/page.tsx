@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Unlock, MoreHorizontal, FileEdit } from "lucide-react"; // Removed Lock
+import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, MoreHorizontal, FileEdit } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -62,7 +62,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
-import { exportDataToCSV, downloadTextFile, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage, cn } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, safeFormatDate, getDisplayValue, cn } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
 
 
@@ -72,8 +72,8 @@ const defaultItemFormValues: ItemFormValues = {
     reorderPoint: 0,
     categoryId: "",
     unitId: "",
-    locationId: null, 
-    supplierId: null, 
+    locationId: null,
+    supplierId: null,
 };
 
 const pageVariants = {
@@ -119,7 +119,7 @@ export default function InventoryPage() {
   const [selectedLocationIds, setSelectedLocationIds] = React.useState<string[]>([]);
   const [isBatchDeleteItemDialogOpen, setIsBatchDeleteItemDialogOpen] = React.useState(false);
   const [isBatchDeleteLocationDialogOpen, setIsBatchDeleteLocationDialogOpen] = React.useState(false);
-  
+
   const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
   const [isExportMenuContextLoading, setIsExportMenuContextLoading] = React.useState(false);
 
@@ -345,8 +345,6 @@ export default function InventoryPage() {
 
   const itemsForDisplay = React.useMemo(() => {
     if (!isClient) return [];
-    // Ensure category, unit, location, supplier are string names by looking them up
-    // This assumes your store/types.ts Item now stores IDs for relations
     return storeItems.map(item => {
       const category = categories.find(c => c.id === item.categoryId);
       const unit = units.find(u => u.id === item.unitId);
@@ -449,14 +447,9 @@ export default function InventoryPage() {
     }
   }, []);
 
-  const handleExportDecryptedInventoryCSV = React.useCallback(() => {
+ const handleExportDecryptedInventoryCSV = React.useCallback(() => {
     setTimeout(() => {
-      if (storeItems.length === 0) {
-        toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
-        return;
-      }
-      const dataToExport = storeItems.map(item => {
-        // Resolve names from IDs for export
+      const itemsToExport = storeItems.map(item => {
         const categoryName = categories.find(c => c.id === item.categoryId)?.name || 'N/A';
         const unitName = units.find(u => u.id === item.unitId)?.name || 'N/A';
         const locationName = storeLocationsFromInventoryStore.find(l => l.id === item.locationId)?.name || 'N/A';
@@ -474,13 +467,18 @@ export default function InventoryPage() {
         };
       });
 
+      if (itemsToExport.length === 0) {
+        toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
+        return;
+      }
+
       const now = new Date();
       const dateString = now.toISOString().split('T')[0];
       const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-      const filename = `inventory_export_${dateString}_${timeString}.csv`; // Simplified name
+      const filename = `inventory_export_${dateString}_${timeString}.csv`;
 
-      exportDataToCSV(dataToExport, filename);
-      toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."}); // Simplified message
+      exportDataToCSV(itemsToExport, filename);
+      toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
       setExportMenuOpen(false);
     }, 0);
   }, [storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
@@ -509,7 +507,7 @@ export default function InventoryPage() {
 
   if (isLoadingInventoryStore && !isClient) {
     return (
-      <div className="flex flex-col gap-6 md:gap-8 w-full">
+      <fm.div className="flex flex-col gap-6 md:gap-8 w-full">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <Skeleton className="h-10 w-1/3 rounded-md" />
             <Skeleton className="h-10 w-24 rounded-md" />
@@ -530,7 +528,7 @@ export default function InventoryPage() {
                 <Skeleton className="h-48 w-full rounded-md" />
             </CardContent>
         </Card>
-      </div>
+      </fm.div>
     );
   }
 
@@ -589,19 +587,22 @@ export default function InventoryPage() {
                     }
                   }}>
                     <DropdownMenuTrigger
-                       disabled={pageIsLoading}
                        className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
+                       // Removed disabled={pageIsLoading} from here
                     >
-                         <FileDown className="mr-2 h-4 w-4" /> Export Options
+                        <FileDown className="mr-2 h-4 w-4" /> Export Options
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem 
-                        onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportDecryptedInventoryCSV, 0);}} 
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setExportMenuOpen(false);
+                          setTimeout(handleExportDecryptedInventoryCSV, 0);
+                        }}
                         disabled={isExportMenuContextLoading}
                       >
-                        <Unlock className="mr-2 h-4 w-4" /> Export (CSV)
+                        CSV File
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -819,7 +820,7 @@ export default function InventoryPage() {
         onSubmit={handleBatchEditItemSubmit}
         selectedItemCount={selectedItemIds.length}
         inventoryLocations={locationsForDisplay}
-        categories={categories} 
+        categories={categories}
         units={units}
         suppliers={suppliers}
       />
