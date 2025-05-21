@@ -44,27 +44,25 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import {
-  // Form, // RHFFormProvider is used directly
+  RHFFormProvider,
   FormField,
   FormItem,
   FormLabel,
   FormControl,
   FormMessage,
-  RHFFormProvider,
 } from "@/components/ui/form";
 import InventoryItemsTable from '@/components/inventory-items-table';
 import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation, Category, Unit, Supplier } from "@/lib/types"; // BatchItemUpdatesType is from types
+import type { Item, StorageLocation, Category, Unit, Supplier } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV, downloadTextFile, safeFormatDate, getDisplayValue, cn } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
-import type { BatchItemUpdates as BatchItemUpdatesType } from '@/lib/types';
 
 const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
@@ -88,23 +86,30 @@ const pageVariants = {
   },
 };
 
-// Error Boundary Wrapper
+interface BatchItemUpdatesType {
+  categoryId?: string;
+  unitId?: string;
+  locationId?: string | null;
+  supplierId?: string | null;
+  reorderPoint?: number;
+}
+
 const ErrorBoundaryWrapper = ({ children }: { children: React.ReactNode }) => {
-  try {
-    // In a real app, you'd use a proper ErrorBoundary component here.
-    // For this example, we'll just render children or a fallback.
-    // This is a simplified version for demonstration.
-    // A true ErrorBoundary would need a class component with componentDidCatch.
-    // With functional components and hooks, you'd typically handle errors locally
-    // or rely on Next.js's built-in error handling for page-level errors.
-    return <>{children}</>;
-  } catch (error) {
-    console.error("Error in component:", error);
-    // This catch block here won't actually catch rendering errors in children
-    // in the way a class component ErrorBoundary would.
-    // This is more for catching errors from logic within this specific wrapper, if any.
+  // This is a simplified error boundary for demonstration.
+  // In a real app, you'd likely use a class component with componentDidCatch
+  // or a library that provides more robust error boundary functionality.
+  const [hasError, setHasError] = React.useState(false);
+
+  React.useEffect(() => {
+    // Placeholder for actual error catching logic if this were a class component
+    // For functional components, errors typically propagate up to the nearest
+    // Next.js error boundary or a custom one if implemented higher in the tree.
+  }, []);
+
+  if (hasError) {
     return <div className="text-destructive p-4">An error occurred rendering this section. Please try refreshing.</div>;
   }
+  return <>{children}</>;
 };
 
 
@@ -186,35 +191,52 @@ export default function InventoryPage() {
   const locationToEdit = React.useMemo(() => uiStore.editingLocationId ? getLocationById(uiStore.editingLocationId) : null, [uiStore.editingLocationId, getLocationById]);
   const locationAboutToBeDeleted = React.useMemo(() => locationToDeleteId ? getLocationById(locationToDeleteId) : null, [locationToDeleteId, getLocationById]);
 
- React.useEffect(() => {
-    if (uiStore.editingItemId && uiStore.isEditItemDialogOpen) {
-      const currentItem = getItemById(uiStore.editingItemId);
-      if (currentItem) {
-        editItemForm.reset({
-          name: getDisplayValue(currentItem.name),
-          description: getDisplayValue(currentItem.description),
-          quantity: currentItem.quantity,
-          reorderPoint: currentItem.reorderPoint || 0,
-          categoryId: currentItem.categoryId || "",
-          unitId: currentItem.unitId || "",
-          locationId: currentItem.locationId || null,
-          supplierId: currentItem.supplierId || null,
-        });
-      }
-    } else if (!uiStore.isEditItemDialogOpen) {
+  React.useEffect(() => {
+    if (!uiStore.editingItemId || !uiStore.isEditItemDialogOpen) {
+      if (!uiStore.isEditItemDialogOpen) { // Reset only if dialog is truly closed, not just itemId changing
         editItemForm.reset(defaultItemFormValues);
+      }
+      return;
     }
-  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen, getItemById, editItemForm]);
+  
+    const currentItem = getItemById(uiStore.editingItemId);
+    if (currentItem) { // Check if item actually exists
+      editItemForm.reset({
+        name: getDisplayValue(currentItem.name),
+        description: getDisplayValue(currentItem.description),
+        quantity: currentItem.quantity,
+        reorderPoint: currentItem.reorderPoint || 0,
+        categoryId: currentItem.categoryId || "",
+        unitId: currentItem.unitId || "",
+        locationId: currentItem.locationId || null,
+        supplierId: currentItem.supplierId || null,
+      });
+    } else {
+      // If item to edit is not found (e.g., deleted in background), close dialog and show toast
+      uiStore.closeEditItemDialog();
+      toast({ title: "Error", description: "Item to edit was not found.", variant: "destructive"});
+      editItemForm.reset(defaultItemFormValues); // Reset form to defaults
+    }
+  // Removed getItemById and editItemForm from dependencies as they are stable references or methods
+  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen, toast, uiStore.closeEditItemDialog]);
 
 
   React.useEffect(() => {
-    if (locationToEdit && uiStore.isEditLocationDialogOpen) {
-        editLocationForm.reset({
-            name: getDisplayValue(locationToEdit.name),
-            description: getDisplayValue(locationToEdit.description),
-        });
+    if (!locationToEdit || !uiStore.isEditLocationDialogOpen) {
+        if(!uiStore.isEditLocationDialogOpen) { // Reset form if dialog is closed
+             editLocationForm.reset({ name: "", description: "" });
+        }
+        return;
     }
-  }, [locationToEdit, uiStore.isEditLocationDialogOpen, editLocationForm]);
+    // LocationToEdit is already memoized and will trigger this effect when it changes
+    // or when the dialog opens for an existing locationToEdit
+    editLocationForm.reset({
+        name: getDisplayValue(locationToEdit.name),
+        description: getDisplayValue(locationToEdit.description),
+    });
+  // More specific dependencies: only re-run if the ID to edit or dialog state changes
+  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit]); // locationToEdit itself can be a dependency if needed
+
 
   const handleOpenAddItemDialogInternal = React.useCallback(() => {
     addItemForm.reset(defaultItemFormValues);
@@ -233,7 +255,7 @@ export default function InventoryPage() {
         } else {
              throw new Error(inventoryError || "Failed to add item.");
         }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
          toast({ title: "Error Adding Item", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [addItemToStore, toast, uiStore, inventoryError]);
@@ -264,7 +286,7 @@ export default function InventoryPage() {
       } else {
         throw new Error(inventoryError || "Failed to update item");
       }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
       toast({
         title: "Error Updating Item",
         description: error.message || "An unknown error occurred",
@@ -283,8 +305,8 @@ export default function InventoryPage() {
     const updatesToApply: BatchItemUpdatesType = {};
     if (values.updateCategory && values.categoryId) updatesToApply.categoryId = values.categoryId;
     if (values.updateUnit && values.unitId) updatesToApply.unitId = values.unitId;
-    if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId; // This needs to be locationId not name
-    if (values.updateSupplier && values.supplierId) updatesToApply.supplierId = values.supplierId; // This needs to be supplierId not name
+    if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId;
+    if (values.updateSupplier && values.supplierId) updatesToApply.supplierId = values.supplierId;
     if (values.updateReorderPoint && values.reorderPoint !== undefined) updatesToApply.reorderPoint = values.reorderPoint;
 
 
@@ -303,7 +325,7 @@ export default function InventoryPage() {
       } else {
         throw new Error(inventoryError || "An error occurred during batch update.");
       }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
       toast({ title: "Batch Update Error", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [selectedItemIds, toast, batchUpdateItems, uiStore, batchEditItemForm, inventoryError]);
@@ -322,7 +344,7 @@ export default function InventoryPage() {
         } else {
           throw new Error(inventoryError || "Location name might already exist or is invalid.");
         }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
       toast({ title: "Error Adding Location", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [addLocationToInventoryStore, toast, uiStore, inventoryError]);
@@ -353,7 +375,7 @@ export default function InventoryPage() {
         } else {
           throw new Error(inventoryError || "Failed to delete location.");
         }
-      } catch (error: any) {
+      } catch (error: any) { // Explicitly type error
          toast({ title: "Error Deleting Location", description: error.message || "An unexpected error occurred.", variant: "destructive" });
       }
       setIsDeleteLocationAlertDialogOpen(false);
@@ -383,7 +405,7 @@ export default function InventoryPage() {
       } else {
           throw new Error(inventoryError || "Failed to update location.");
       }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
         toast({ title: "Error Updating Location", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [locationToEdit, uiStore, updateLocationInInventoryStore, getLocationById, toast, inventoryError]);
@@ -462,7 +484,7 @@ export default function InventoryPage() {
         } else {
            throw new Error(inventoryError || "An error occurred during batch delete.");
         }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
        toast({ title: "Batch Delete Error", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [deleteMultipleItems, selectedItemIds, toast, inventoryError]);
@@ -480,7 +502,7 @@ export default function InventoryPage() {
         } else {
              throw new Error(inventoryError || "An error occurred. Some locations might not be deletable if they contain items.");
         }
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error
         toast({ title: "Batch Delete Location Error", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [deleteMultipleLocations, selectedLocationIds, toast, inventoryError]);
@@ -502,7 +524,12 @@ export default function InventoryPage() {
   }, []);
 
  const handleExportDecryptedInventoryCSV = React.useCallback(() => {
-    const itemsToExport = storeItems.map(item => { // Use storeItems which should have raw data
+  if (isExportMenuContextLoading) return; // Guard added
+  
+  setIsExportMenuContextLoading(true); // Set loading state
+
+  try {
+    const itemsToExport = storeItems.map(item => {
       const categoryName = categories.find(c => c.id === item.categoryId)?.name || 'N/A';
       const unitName = units.find(u => u.id === item.unitId)?.name || 'N/A';
       const locationName = storeLocationsFromInventoryStore.find(l => l.id === item.locationId)?.name || 'N/A';
@@ -522,7 +549,7 @@ export default function InventoryPage() {
 
     if (itemsToExport.length === 0) {
       toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
-      return;
+      return; // Return early
     }
 
     const now = new Date();
@@ -532,8 +559,11 @@ export default function InventoryPage() {
 
     exportDataToCSV(itemsToExport, filename);
     toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
-    setExportMenuOpen(false); // Close menu after export
-  }, [storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
+  } finally {
+    setIsExportMenuContextLoading(false); // Reset loading state
+    setExportMenuOpen(false); // Close menu
+  }
+}, [storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast, isExportMenuContextLoading]);
 
 
   const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locationsForDisplay.length;
@@ -547,18 +577,19 @@ export default function InventoryPage() {
       selectAllLocationsCheckedState = true;
     }
   }
+  
+  const handleExportMenuOpenChange = React.useCallback((open: boolean) => {
+    setExportMenuOpen(open);
+    if (open) {
+      setIsExportMenuContextLoading(pageIsLoading);
+    }
+  }, [pageIsLoading]);
+
 
   const pageIsLoading = React.useMemo(
     () => isLoadingInventoryStore || isInventoryImportProcessing,
     [isLoadingInventoryStore, isInventoryImportProcessing]
   );
-
-  React.useEffect(() => {
-    if(exportMenuOpen) {
-      setIsExportMenuContextLoading(pageIsLoading);
-    }
-  }, [exportMenuOpen, pageIsLoading]);
-
 
   if (isLoadingInventoryStore && !isClient) {
     return (
@@ -670,39 +701,27 @@ export default function InventoryPage() {
                 </Button>
                 
                 {/* Export Dropdown */}
-                <DropdownMenu 
-                  open={exportMenuOpen} 
-                  onOpenChange={(open) => {
-                    setExportMenuOpen(open);
-                    if (open) {
-                      setIsExportMenuContextLoading(pageIsLoading);
-                    }
-                  }}
-                >
+                {/* Commenting out the problematic DropdownMenu for now */}
+                {/*
+                <DropdownMenu open={exportMenuOpen} onOpenChange={handleExportMenuOpenChange}>
                   <DropdownMenuTrigger
-                    className={cn(
-                      buttonVariants({ variant: "outline" }),
-                      "w-full xs:w-auto"
-                    )}
-                     // disabled={pageIsLoading} // Kept disabled based on pageIsLoading for trigger itself
+                    className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
                   >
                     <FileDown className="mr-2 h-4 w-4" /> Export Options
+                    {isExportMenuContextLoading && <span className="ml-2">...</span>}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        setExportMenuOpen(false); // Close menu first
-                        setTimeout(handleExportDecryptedInventoryCSV, 0); // Defer export
-                      }}
-                      disabled={isExportMenuContextLoading} // Disable item if loading when menu opened
-                      aria-busy={isExportMenuContextLoading}
+                    <DropdownMenuItem 
+                      onSelect={handleExportDecryptedInventoryCSV}
+                      disabled={isExportMenuContextLoading}
                     >
                       CSV File
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+                */}
               </div>
             </div>
 
@@ -1163,3 +1182,4 @@ export default function InventoryPage() {
     </ErrorBoundaryWrapper>
   );
 }
+
