@@ -44,7 +44,7 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import {
-  Form,
+  // Form, // RHFFormProvider is used directly
   FormField,
   FormItem,
   FormLabel,
@@ -57,14 +57,14 @@ import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation, Category, Unit, Supplier, BatchItemUpdates as BatchItemUpdatesType } from "@/lib/types";
+import type { Item, StorageLocation, Category, Unit, Supplier } from "@/lib/types"; // BatchItemUpdatesType is from types
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
 import { exportDataToCSV, downloadTextFile, safeFormatDate, getDisplayValue, cn } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
-
+import type { BatchItemUpdates as BatchItemUpdatesType } from '@/lib/types';
 
 const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
@@ -87,6 +87,26 @@ const pageVariants = {
     },
   },
 };
+
+// Error Boundary Wrapper
+const ErrorBoundaryWrapper = ({ children }: { children: React.ReactNode }) => {
+  try {
+    // In a real app, you'd use a proper ErrorBoundary component here.
+    // For this example, we'll just render children or a fallback.
+    // This is a simplified version for demonstration.
+    // A true ErrorBoundary would need a class component with componentDidCatch.
+    // With functional components and hooks, you'd typically handle errors locally
+    // or rely on Next.js's built-in error handling for page-level errors.
+    return <>{children}</>;
+  } catch (error) {
+    console.error("Error in component:", error);
+    // This catch block here won't actually catch rendering errors in children
+    // in the way a class component ErrorBoundary would.
+    // This is more for catching errors from logic within this specific wrapper, if any.
+    return <div className="text-destructive p-4">An error occurred rendering this section. Please try refreshing.</div>;
+  }
+};
+
 
 export default function InventoryPage() {
   const { toast } = useToast();
@@ -202,15 +222,19 @@ export default function InventoryPage() {
   }, [addItemForm, uiStore]);
 
   const handleAddItemSubmit = React.useCallback(async (values: ItemFormValues) => {
-    const newItem = await addItemToStore(values);
-    if (newItem) {
-        toast({
-          title: "Item Added",
-          description: `Successfully added "${getDisplayValue(newItem.name)}" to inventory.`,
-        });
-        uiStore.closeAddItemDialog();
-    } else {
-         toast({ title: "Error Adding Item", description: inventoryError || "Failed to add item.", variant: "destructive" });
+    try {
+        const newItem = await addItemToStore(values);
+        if (newItem) {
+            toast({
+              title: "Item Added",
+              description: `Successfully added "${getDisplayValue(newItem.name)}" to inventory.`,
+            });
+            uiStore.closeAddItemDialog();
+        } else {
+             throw new Error(inventoryError || "Failed to add item.");
+        }
+    } catch (error: any) {
+         toast({ title: "Error Adding Item", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [addItemToStore, toast, uiStore, inventoryError]);
 
@@ -228,23 +252,27 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Cannot update item, original not found.", variant: "destructive" });
       return;
     }
-
-    const success = await updateItemInStore(uiStore.editingItemId, values);
-    if (success) {
-      const updatedItem = getItemById(uiStore.editingItemId);
-      toast({
-        title: "Item Updated",
-        description: `Successfully updated "${getDisplayValue(updatedItem?.name)}".`,
-      });
-      uiStore.closeEditItemDialog();
-    } else {
+    try {
+      const success = await updateItemInStore(uiStore.editingItemId, values);
+      if (success) {
+        const updatedItem = getItemById(uiStore.editingItemId);
+        toast({
+          title: "Item Updated",
+          description: `Successfully updated "${getDisplayValue(updatedItem?.name)}".`,
+        });
+        uiStore.closeEditItemDialog();
+      } else {
+        throw new Error(inventoryError || "Failed to update item");
+      }
+    } catch (error: any) {
       toast({
         title: "Error Updating Item",
-        description: inventoryError || "Failed to update item. Please try again.",
+        description: error.message || "An unknown error occurred",
         variant: "destructive",
       });
     }
   }, [uiStore, toast, updateItemInStore, getItemById, inventoryError]);
+
 
   const handleBatchEditItemSubmit = React.useCallback(async (values: ItemBatchEditFormValues) => {
     if (selectedItemIds.length === 0) {
@@ -255,23 +283,28 @@ export default function InventoryPage() {
     const updatesToApply: BatchItemUpdatesType = {};
     if (values.updateCategory && values.categoryId) updatesToApply.categoryId = values.categoryId;
     if (values.updateUnit && values.unitId) updatesToApply.unitId = values.unitId;
-    if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId;
-    if (values.updateSupplier && values.supplierId) updatesToApply.supplierId = values.supplierId;
+    if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId; // This needs to be locationId not name
+    if (values.updateSupplier && values.supplierId) updatesToApply.supplierId = values.supplierId; // This needs to be supplierId not name
     if (values.updateReorderPoint && values.reorderPoint !== undefined) updatesToApply.reorderPoint = values.reorderPoint;
+
 
     if (Object.keys(updatesToApply).length === 0) {
       toast({ title: "No Changes Selected", description: "Please select fields to update and provide new values.", variant: "default" });
       return;
     }
 
-    const success = await batchUpdateItems(selectedItemIds, updatesToApply);
-    if (success) {
-      toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
-      uiStore.closeBatchEditItemDialog();
-      batchEditItemForm.reset();
-      setSelectedItemIds([]);
-    } else {
-      toast({ title: "Batch Update Error", description: inventoryError || "An error occurred during batch update.", variant: "destructive" });
+    try {
+      const success = await batchUpdateItems(selectedItemIds, updatesToApply);
+      if (success) {
+        toast({ title: "Items Batch Updated", description: `${selectedItemIds.length} item(s) have been updated.` });
+        uiStore.closeBatchEditItemDialog();
+        batchEditItemForm.reset();
+        setSelectedItemIds([]);
+      } else {
+        throw new Error(inventoryError || "An error occurred during batch update.");
+      }
+    } catch (error: any) {
+      toast({ title: "Batch Update Error", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [selectedItemIds, toast, batchUpdateItems, uiStore, batchEditItemForm, inventoryError]);
 
@@ -281,12 +314,16 @@ export default function InventoryPage() {
   }, [addLocationForm, uiStore]);
 
   const handleAddLocationSubmit = React.useCallback(async (values: LocationFormValues) => {
-    const newLocation = await addLocationToInventoryStore(values);
-    if (newLocation) {
-      toast({ title: "Location Added", description: `"${getDisplayValue(newLocation.name)}" has been added.` });
-      uiStore.closeAddLocationDialog();
-    } else {
-      toast({ title: "Error Adding Location", description: inventoryError || "Location name might already exist or is invalid.", variant: "destructive" });
+    try {
+        const newLocation = await addLocationToInventoryStore(values);
+        if (newLocation) {
+          toast({ title: "Location Added", description: `"${getDisplayValue(newLocation.name)}" has been added.` });
+          uiStore.closeAddLocationDialog();
+        } else {
+          throw new Error(inventoryError || "Location name might already exist or is invalid.");
+        }
+    } catch (error: any) {
+      toast({ title: "Error Adding Location", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [addLocationToInventoryStore, toast, uiStore, inventoryError]);
 
@@ -309,11 +346,15 @@ export default function InventoryPage() {
           setLocationToDeleteId(null);
           return;
       }
-      const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id);
-      if (success) {
-        toast({ title: "Location Deleted", description: `"${getDisplayValue(locationAboutToBeDeleted.name)}" has been removed.` });
-      } else {
-        toast({ title: "Error Deleting Location", description: inventoryError || "Failed to delete location.", variant: "destructive" });
+      try {
+        const success = await deleteLocationFromInventoryStore(locationAboutToBeDeleted.id);
+        if (success) {
+          toast({ title: "Location Deleted", description: `"${getDisplayValue(locationAboutToBeDeleted.name)}" has been removed.` });
+        } else {
+          throw new Error(inventoryError || "Failed to delete location.");
+        }
+      } catch (error: any) {
+         toast({ title: "Error Deleting Location", description: error.message || "An unexpected error occurred.", variant: "destructive" });
       }
       setIsDeleteLocationAlertDialogOpen(false);
       setLocationToDeleteId(null);
@@ -333,13 +374,17 @@ export default function InventoryPage() {
     if (!locationToEdit || !uiStore.editingLocationId) {
         return;
     }
-    const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values);
-    if(success) {
-        const updatedLoc = getLocationById(uiStore.editingLocationId);
-        toast({ title: "Location Updated", description: `"${getDisplayValue(updatedLoc?.name)}" has been updated.` });
-        uiStore.closeEditLocationDialog();
-    } else {
-        toast({ title: "Error Updating Location", description: inventoryError || "Failed to update location.", variant: "destructive" });
+    try {
+      const success = await updateLocationInInventoryStore(uiStore.editingLocationId, values);
+      if(success) {
+          const updatedLoc = getLocationById(uiStore.editingLocationId);
+          toast({ title: "Location Updated", description: `"${getDisplayValue(updatedLoc?.name)}" has been updated.` });
+          uiStore.closeEditLocationDialog();
+      } else {
+          throw new Error(inventoryError || "Failed to update location.");
+      }
+    } catch (error: any) {
+        toast({ title: "Error Updating Location", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [locationToEdit, uiStore, updateLocationInInventoryStore, getLocationById, toast, inventoryError]);
 
@@ -350,6 +395,7 @@ export default function InventoryPage() {
       const unit = units.find(u => u.id === item.unitId);
       const location = storeLocationsFromInventoryStore.find(l => l.id === item.locationId);
       const supplier = suppliers.find(s => s.id === item.supplierId);
+      
       return {
         ...item,
         name: getDisplayValue(item.name),
@@ -378,14 +424,14 @@ export default function InventoryPage() {
     if (searchTerm) {
       const lowerSearchTerm = searchTerm.toLowerCase();
       filtered = itemsForDisplay.filter(item =>
-        item.name.toLowerCase().includes(lowerSearchTerm) ||
-        (item.description && item.description.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.category && item.category.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.location && item.location.toLowerCase().includes(lowerSearchTerm)) ||
-        (item.supplier && item.supplier.toLowerCase().includes(lowerSearchTerm))
+        getDisplayValue(item.name).toLowerCase().includes(lowerSearchTerm) ||
+        (getDisplayValue(item.description)).toLowerCase().includes(lowerSearchTerm) ||
+        (getDisplayValue(item.category)).toLowerCase().includes(lowerSearchTerm) ||
+        (getDisplayValue(item.location)).toLowerCase().includes(lowerSearchTerm) ||
+        (getDisplayValue(item.supplier)).toLowerCase().includes(lowerSearchTerm)
       );
     }
-    return filtered.sort((a, b) => a.name.localeCompare(b.name));
+    return filtered.sort((a, b) => getDisplayValue(a.name).localeCompare(getDisplayValue(b.name)));
   }, [itemsForDisplay, searchTerm]);
 
 
@@ -404,30 +450,38 @@ export default function InventoryPage() {
   }, [totalItemPages])
 
   const executeBatchDeleteItem = React.useCallback(async () => {
-    const success = await deleteMultipleItems(selectedItemIds);
-    if(success) {
-      toast({
-        title: `${selectedItemIds.length} Item(s) Deleted`,
-        description: "Selected items have been removed from inventory.",
-      });
-      setIsBatchDeleteItemDialogOpen(false);
-      setSelectedItemIds([]);
-    } else {
-       toast({ title: "Batch Delete Error", description: inventoryError || "An error occurred during batch delete.", variant: "destructive" });
+    try {
+        const success = await deleteMultipleItems(selectedItemIds);
+        if(success) {
+          toast({
+            title: `${selectedItemIds.length} Item(s) Deleted`,
+            description: "Selected items have been removed from inventory.",
+          });
+          setIsBatchDeleteItemDialogOpen(false);
+          setSelectedItemIds([]);
+        } else {
+           throw new Error(inventoryError || "An error occurred during batch delete.");
+        }
+    } catch (error: any) {
+       toast({ title: "Batch Delete Error", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [deleteMultipleItems, selectedItemIds, toast, inventoryError]);
 
   const handleBatchDeleteLocation = React.useCallback(async () => {
+    try {
      const success = await deleteMultipleLocations(selectedLocationIds);
-    if (success) {
-        toast({
-          title: `${selectedLocationIds.length} Location(s) Deleted`,
-          description: "Selected locations have been removed.",
-        });
-        setIsBatchDeleteLocationDialogOpen(false);
-        setSelectedLocationIds([]);
-    } else {
-         toast({ title: "Batch Delete Location Error", description: inventoryError || "An error occurred. Some locations might not be deletable if they contain items.", variant: "destructive" });
+        if (success) {
+            toast({
+              title: `${selectedLocationIds.length} Location(s) Deleted`,
+              description: "Selected locations have been removed.",
+            });
+            setIsBatchDeleteLocationDialogOpen(false);
+            setSelectedLocationIds([]);
+        } else {
+             throw new Error(inventoryError || "An error occurred. Some locations might not be deletable if they contain items.");
+        }
+    } catch (error: any) {
+        toast({ title: "Batch Delete Location Error", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [deleteMultipleLocations, selectedLocationIds, toast, inventoryError]);
 
@@ -448,39 +502,37 @@ export default function InventoryPage() {
   }, []);
 
  const handleExportDecryptedInventoryCSV = React.useCallback(() => {
-    setTimeout(() => {
-      const itemsToExport = storeItems.map(item => {
-        const categoryName = categories.find(c => c.id === item.categoryId)?.name || 'N/A';
-        const unitName = units.find(u => u.id === item.unitId)?.name || 'N/A';
-        const locationName = storeLocationsFromInventoryStore.find(l => l.id === item.locationId)?.name || 'N/A';
-        const supplierName = suppliers.find(s => s.id === item.supplierId)?.name || 'N/A';
-        return {
-            Name: getDisplayValue(item.name),
-            Category: getDisplayValue(categoryName),
-            Quantity: item.quantity,
-            Unit: getDisplayValue(unitName),
-            'Reorder Point': item.reorderPoint,
-            Location: getDisplayValue(locationName),
-            Supplier: getDisplayValue(supplierName),
-            Description: getDisplayValue(item.description) || '',
-            'Last Updated': safeFormatDate(item.updatedAt),
-        };
-      });
+    const itemsToExport = storeItems.map(item => { // Use storeItems which should have raw data
+      const categoryName = categories.find(c => c.id === item.categoryId)?.name || 'N/A';
+      const unitName = units.find(u => u.id === item.unitId)?.name || 'N/A';
+      const locationName = storeLocationsFromInventoryStore.find(l => l.id === item.locationId)?.name || 'N/A';
+      const supplierName = suppliers.find(s => s.id === item.supplierId)?.name || 'N/A';
+      return {
+          Name: getDisplayValue(item.name),
+          Category: getDisplayValue(categoryName),
+          Quantity: item.quantity,
+          Unit: getDisplayValue(unitName),
+          'Reorder Point': item.reorderPoint,
+          Location: getDisplayValue(locationName),
+          Supplier: getDisplayValue(supplierName),
+          Description: getDisplayValue(item.description) || '',
+          'Last Updated': safeFormatDate(item.updatedAt),
+      };
+    });
 
-      if (itemsToExport.length === 0) {
-        toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
-        return;
-      }
+    if (itemsToExport.length === 0) {
+      toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
+      return;
+    }
 
-      const now = new Date();
-      const dateString = now.toISOString().split('T')[0];
-      const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-      const filename = `inventory_export_${dateString}_${timeString}.csv`;
+    const now = new Date();
+    const dateString = now.toISOString().split('T')[0];
+    const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
+    const filename = `inventory_export_${dateString}_${timeString}.csv`;
 
-      exportDataToCSV(itemsToExport, filename);
-      toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
-      setExportMenuOpen(false);
-    }, 0);
+    exportDataToCSV(itemsToExport, filename);
+    toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
+    setExportMenuOpen(false); // Close menu after export
   }, [storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
 
 
@@ -496,7 +548,10 @@ export default function InventoryPage() {
     }
   }
 
-  const pageIsLoading = React.useMemo(() => isLoadingInventoryStore || isInventoryImportProcessing, [isLoadingInventoryStore, isInventoryImportProcessing]);
+  const pageIsLoading = React.useMemo(
+    () => isLoadingInventoryStore || isInventoryImportProcessing,
+    [isLoadingInventoryStore, isInventoryImportProcessing]
+  );
 
   React.useEffect(() => {
     if(exportMenuOpen) {
@@ -534,81 +589,131 @@ export default function InventoryPage() {
 
 
   return (
-    <fm.div
-      className="flex flex-col gap-6 md:gap-8 w-full"
-      variants={pageVariants}
-      initial="hidden"
-      animate="visible"
-    >
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
-         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-             <Button onClick={handleOpenAddItemDialogInternal} className="w-full sm:w-auto" disabled={pageIsLoading}>
+    <ErrorBoundaryWrapper>
+      <fm.div
+        className="flex flex-col gap-6 md:gap-8 w-full"
+        variants={pageVariants}
+        initial="hidden"
+        animate="visible"
+      >
+        {/* Header Section */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+            <Button 
+              onClick={handleOpenAddItemDialogInternal} 
+              className="w-full sm:w-auto" 
+              disabled={pageIsLoading}
+              aria-busy={pageIsLoading}
+            >
               <PlusCircle className="mr-2 h-4 w-4" /> Add Item
-          </Button>
+            </Button>
+          </div>
         </div>
-      </div>
 
-      <Card>
-        <CardHeader className="relative">
+        {/* Inventory Table Card */}
+        <Card>
+          <CardHeader className="relative">
             <CardTitle>Current Stock</CardTitle>
             <CardDescription>Overview of all items currently in your inventory.</CardDescription>
-        </CardHeader>
-        <CardContent>
+          </CardHeader>
+          <CardContent>
+            {/* Search and Actions */}
             <div className="flex flex-col sm:flex-row items-center gap-4 mb-6">
               <div className="relative w-full sm:max-w-md">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search items (name, desc, category, location, supplier)..."
                   value={searchTerm}
-                  onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                  onChange={(e) => { 
+                    setSearchTerm(e.target.value); 
+                    setCurrentPage(1); 
+                  }}
                   className="pl-10 w-full"
                   disabled={pageIsLoading && isClient}
                 />
               </div>
+              
+              {/* Action Buttons */}
               <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
-                  {selectedItemIds.length > 0 && isClient && (
-                    <>
-                      <Button variant="outline" onClick={uiStore.openBatchEditItemDialog} className="w-full xs:w-auto" disabled={pageIsLoading}>
-                        <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
-                      </Button>
-                      <Button variant="destructive" onClick={() => setIsBatchDeleteItemDialogOpen(true)} className="w-full xs:w-auto" disabled={pageIsLoading}>
-                        <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
-                      </Button>
-                    </>
-                  )}
-                  <Button onClick={uiStore.openInventoryImportDialog} variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
-                    <Upload className="mr-2 h-4 w-4" /> Import Items
-                  </Button>
-                  <DropdownMenu open={exportMenuOpen} onOpenChange={(open) => {
+                {selectedItemIds.length > 0 && isClient && (
+                  <>
+                    <Button 
+                      variant="outline" 
+                      onClick={uiStore.openBatchEditItemDialog} 
+                      className="w-full xs:w-auto" 
+                      disabled={pageIsLoading}
+                      aria-busy={pageIsLoading}
+                    >
+                      <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
+                    </Button>
+                    <Button 
+                      variant="destructive" 
+                      onClick={() => setIsBatchDeleteItemDialogOpen(true)} 
+                      className="w-full xs:w-auto" 
+                      disabled={pageIsLoading}
+                      aria-busy={pageIsLoading}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedItemIds.length})
+                    </Button>
+                  </>
+                )}
+                
+                <Button 
+                  onClick={uiStore.openInventoryImportDialog} 
+                  variant="outline" 
+                  className="w-full xs:w-auto" 
+                  disabled={pageIsLoading}
+                  aria-busy={pageIsLoading}
+                >
+                  <Upload className="mr-2 h-4 w-4" /> Import Items
+                </Button>
+                
+                {/* Export Dropdown */}
+                <DropdownMenu 
+                  open={exportMenuOpen} 
+                  onOpenChange={(open) => {
                     setExportMenuOpen(open);
                     if (open) {
                       setIsExportMenuContextLoading(pageIsLoading);
                     }
-                  }}>
-                    <DropdownMenuTrigger
-                       className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
-                       // Removed disabled={pageIsLoading} from here
+                  }}
+                >
+                  <DropdownMenuTrigger
+                    className={cn(
+                      buttonVariants({ variant: "outline" }),
+                      "w-full xs:w-auto"
+                    )}
+                     // disabled={pageIsLoading} // Kept disabled based on pageIsLoading for trigger itself
+                  >
+                    <FileDown className="mr-2 h-4 w-4" /> Export Options
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setExportMenuOpen(false); // Close menu first
+                        setTimeout(handleExportDecryptedInventoryCSV, 0); // Defer export
+                      }}
+                      disabled={isExportMenuContextLoading} // Disable item if loading when menu opened
+                      aria-busy={isExportMenuContextLoading}
                     >
-                        <FileDown className="mr-2 h-4 w-4" /> Export Options
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          setExportMenuOpen(false);
-                          setTimeout(handleExportDecryptedInventoryCSV, 0);
-                        }}
-                        disabled={isExportMenuContextLoading}
-                      >
-                        CSV File
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                      CSV File
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
-            {inventoryError && <p className="text-destructive text-center mb-4">Error: {inventoryError}</p>}
+
+            {/* Error Display */}
+            {inventoryError && isClient && (
+              <p className="text-destructive text-center mb-4">
+                Error: {inventoryError}
+              </p>
+            )}
+
+            {/* Inventory Table */}
             <InventoryItemsTable
               items={currentDisplayItems}
               isLoading={isLoadingInventoryStore && isClient}
@@ -617,30 +722,34 @@ export default function InventoryPage() {
               startIndex={startIndex}
               onEditItem={handleOpenEditItemDialogInternal}
             />
+
+            {/* Pagination */}
             {isClient && totalItemPages > 1 && !isLoadingInventoryStore && (
-                <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
-                    <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
-                        Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
-                    </span>
-                    <div className="flex space-x-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handlePreviousPage}
-                            disabled={currentPage === 1 || (isLoadingInventoryStore && isClient)}
-                        >
-                            <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handleNextPage}
-                            disabled={currentPage === totalItemPages || (isLoadingInventoryStore && isClient)}
-                        >
-                            <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
-                        </Button>
-                    </div>
+              <div className="flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 pt-4">
+                <span className="text-sm text-muted-foreground mb-2 sm:mb-0">
+                  Page {currentPage} of {totalItemPages} ({filteredAndSortedItems.length} item(s))
+                </span>
+                <div className="flex space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handlePreviousPage}
+                    disabled={currentPage === 1 || (isLoadingInventoryStore && isClient)}
+                    aria-busy={isLoadingInventoryStore && isClient}
+                  >
+                    <ChevronLeft className="h-4 w-4 md:mr-1" /><span className="hidden md:inline">Previous</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleNextPage}
+                    disabled={currentPage === totalItemPages || (isLoadingInventoryStore && isClient)}
+                     aria-busy={isLoadingInventoryStore && isClient}
+                  >
+                    <span className="hidden md:inline">Next</span><ChevronRight className="h-4 w-4 md:ml-1" />
+                  </Button>
                 </div>
+              </div>
             )}
              {!isClient && filteredAndSortedItems.length === 0 && storeItems.length > 0 && totalItemPages > 1 && (
                 <div className="pt-4 flex flex-col sm:flex-row items-center justify-between space-y-2 sm:space-y-0 min-h-[52px]">
@@ -651,342 +760,406 @@ export default function InventoryPage() {
                     </div>
                 </div>
             )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-       <Card>
-            <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
-                 <div className="flex-grow">
-                    <CardTitle>Storage Locations</CardTitle>
-                    <CardDescription>Manage where your inventory items are stored.</CardDescription>
-                 </div>
-                 <div className="flex gap-2 w-full sm:w-auto pt-2 sm:pt-0">
-                    {selectedLocationIds.length > 0 && isClient && (
-                        <Button variant="destructive" size="sm" onClick={() => setIsBatchDeleteLocationDialogOpen(true)} className="w-full sm:w-auto" disabled={pageIsLoading}>
-                            <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
-                        </Button>
-                    )}
-                    <Button size="sm" className="w-full sm:w-auto" onClick={handleOpenAddLocationDialogInternal} disabled={pageIsLoading}>
-                        <PlusCircle className="mr-2 h-4 w-4" /> Add Location
-                    </Button>
-                 </div>
-            </CardHeader>
-            <CardContent>
-                 <Table>
-                     <TableHeader>
-                         <TableRow>
-                            <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
-                                <Checkbox
-                                    checked={selectAllLocationsCheckedState}
-                                    onCheckedChange={handleSelectAllLocations}
-                                    aria-label="Select all locations"
-                                    disabled={!isClient || locationsForDisplay.length === 0 || (isLoadingInventoryStore && isClient)}
-                                />
-                            </TableHead>
-                            <TableHead className="w-[50px]">No.</TableHead>
-                             <TableHead>Name</TableHead>
-                             <TableHead className="hidden sm:table-cell">Description</TableHead>
-                             <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
-                         </TableRow>
-                     </TableHeader>
-                     <TableBody>
-                         {isLoadingInventoryStore && isClient ? (
-                            Array(3).fill(null).map((_,index) => (
-                              <TableRow key={`skel-loc-${index}`}>
-                                <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
-                                <TableCell><Skeleton className="h-5 w-10 rounded-md"/></TableCell>
-                                <TableCell><Skeleton className="h-5 w-32 rounded-md"/></TableCell>
-                                <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-48 rounded-md"/></TableCell>
-                                <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
-                              </TableRow>
-                            ))
-                         ) : isClient && locationsForDisplay.length > 0 ? (
-                            locationsForDisplay.map((location, index) => (
-                                <TableRow key={location.id} data-state={selectedLocationIds.includes(location.id) ? "selected" : undefined}>
-                                    <TableCell padding="checkbox">
-                                      <Checkbox
-                                        checked={selectedLocationIds.includes(location.id)}
-                                        onCheckedChange={(checked) => handleSelectLocation(location.id, Boolean(checked))}
-                                        aria-label={`Select location ${getDisplayValue(location.name)}`}
-                                        disabled={!isClient}
-                                      />
-                                    </TableCell>
-                                    <TableCell>{index + 1}</TableCell>
-                                    <TableCell className="font-medium">{getDisplayValue(location.name)}</TableCell>
-                                    <TableCell className="hidden sm:table-cell">{getDisplayValue(location.description) ?? '-'}</TableCell>
-                                    <TableCell className="text-right">
-                                         <DropdownMenu>
-                                             <DropdownMenuTrigger asChild>
-                                                <Button aria-haspopup="true" size="icon" variant="ghost" disabled={pageIsLoading}>
-                                                 <MoreHorizontal className="h-4 w-4" />
-                                                 <span className="sr-only">Toggle location menu for {getDisplayValue(location.name)}</span>
-                                                </Button>
-                                             </DropdownMenuTrigger>
-                                             <DropdownMenuContent align="end">
-                                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                 <DropdownMenuItem onClick={() => handleOpenEditLocationDialogInternal(location.id)} disabled={pageIsLoading}>
-                                                    <FileEdit className="mr-2 h-4 w-4" />
-                                                    Edit
-                                                 </DropdownMenuItem>
-                                                <DropdownMenuItem
-                                                  onSelect={() => handleDeleteLocationConfirmation(location.id)}
-                                                  className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                                                  disabled={pageIsLoading}
-                                                >
-                                                    <Trash2 className="mr-2 h-4 w-4" />
-                                                    Delete
-                                                </DropdownMenuItem>
-                                             </DropdownMenuContent>
-                                         </DropdownMenu>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                         ) : (
-                            <TableRow>
-                                 <TableCell colSpan={5} className="h-24 text-center">
-                                    {isClient ? "No storage locations defined. Add one to get started." : "Loading locations..."}
-                                 </TableCell>
-                            </TableRow>
-                         )}
-                     </TableBody>
-                 </Table>
-            </CardContent>
-       </Card>
-
-      <Dialog open={uiStore.isAddItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeAddItemDialog(); addItemForm.reset(defaultItemFormValues); }}}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add New Inventory Item</DialogTitle>
-            <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
-          </DialogHeader>
-          <RHFFormProvider {...addItemForm}>
-            <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
-              <ItemForm
-                form={addItemForm}
-                categories={categories}
-                units={units}
-                locations={locationsForDisplay}
-                suppliers={suppliers}
-                isEditing={false}
-              />
-              <DialogFooter className="pt-6">
-                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                <Button type="submit" disabled={addItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient)}>
-                  {addItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient) ? "Adding..." : "Add Item"}
+        {/* Location Management Card */}
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-2 sm:space-y-0 pb-2">
+            <div className="flex-grow">
+              <CardTitle>Storage Locations</CardTitle>
+              <CardDescription>Manage where your inventory items are stored.</CardDescription>
+            </div>
+            <div className="flex gap-2 w-full sm:w-auto pt-2 sm:pt-0">
+              {selectedLocationIds.length > 0 && isClient && (
+                <Button 
+                  variant="destructive" 
+                  size="sm" 
+                  onClick={() => setIsBatchDeleteLocationDialogOpen(true)} 
+                  className="w-full sm:w-auto" 
+                  disabled={pageIsLoading}
+                  aria-busy={pageIsLoading}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
                 </Button>
-              </DialogFooter>
-            </form>
-          </RHFFormProvider>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={uiStore.isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditItemDialog(); editItemForm.reset(defaultItemFormValues); }}}>
-          <DialogContent className="sm:max-w-2xl">
-                <DialogHeader>
-                  <DialogTitle>Edit "{getDisplayValue(editItemForm.getValues().name) || 'Item'}"</DialogTitle>
-                  <DialogDescription>Modify the details for this inventory item.</DialogDescription>
-              </DialogHeader>
-              {uiStore.editingItemId && getItemById(uiStore.editingItemId) ? (
-                  <RHFFormProvider {...editItemForm}>
-                      <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
-                          <ItemForm
-                              form={editItemForm}
-                              categories={categories}
-                              units={units}
-                              locations={locationsForDisplay}
-                              suppliers={suppliers}
-                              isEditing={true}
-                          />
-                          <DialogFooter className="pt-6">
-                              <DialogClose asChild>
-                                  <Button type="button" variant="outline">Cancel</Button>
-                              </DialogClose>
-                              <Button type="submit" disabled={editItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient)}>
-                                  {editItemForm.formState.isSubmitting || (isLoadingInventoryStore && isClient) ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
-                              </Button>
-                          </DialogFooter>
-                      </form>
-                  </RHFFormProvider>
-              ) : (
-                  <div className="py-10 text-center text-muted-foreground">Loading item details...</div>
               )}
+              <Button 
+                size="sm" 
+                className="w-full sm:w-auto" 
+                onClick={handleOpenAddLocationDialogInternal} 
+                disabled={pageIsLoading}
+                aria-busy={pageIsLoading}
+              >
+                <PlusCircle className="mr-2 h-4 w-4" /> Add Location
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {/* Locations Table */}
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
+                    <Checkbox
+                      checked={selectAllLocationsCheckedState}
+                      onCheckedChange={handleSelectAllLocations}
+                      aria-label="Select all locations"
+                      disabled={!isClient || locationsForDisplay.length === 0 || (isLoadingInventoryStore && isClient)}
+                    />
+                  </TableHead>
+                  <TableHead className="w-[50px]">No.</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead className="hidden sm:table-cell">Description</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoadingInventoryStore && isClient ? (
+                  Array(3).fill(null).map((_, index) => (
+                    <TableRow key={`skel-loc-${index}`}>
+                      <TableCell><Skeleton className="h-5 w-5 rounded-md"/></TableCell>
+                      <TableCell><Skeleton className="h-5 w-10 rounded-md"/></TableCell>
+                      <TableCell><Skeleton className="h-5 w-32 rounded-md"/></TableCell>
+                      <TableCell className="hidden sm:table-cell"><Skeleton className="h-5 w-48 rounded-md"/></TableCell>
+                      <TableCell className="text-right"><Skeleton className="h-8 w-8 rounded-md"/></TableCell>
+                    </TableRow>
+                  ))
+                ) : isClient && locationsForDisplay.length > 0 ? (
+                  locationsForDisplay.map((location, index) => (
+                    <TableRow 
+                      key={location.id} 
+                      data-state={selectedLocationIds.includes(location.id) ? "selected" : undefined}
+                    >
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          checked={selectedLocationIds.includes(location.id)}
+                          onCheckedChange={(checked) => handleSelectLocation(location.id, Boolean(checked))}
+                          aria-label={`Select location ${getDisplayValue(location.name)}`}
+                          disabled={!isClient || pageIsLoading}
+                          aria-busy={pageIsLoading}
+                        />
+                      </TableCell>
+                      <TableCell>{index + 1}</TableCell>
+                      <TableCell className="font-medium">{getDisplayValue(location.name)}</TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        {getDisplayValue(location.description) ?? '-'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button 
+                              aria-haspopup="true" 
+                              size="icon" 
+                              variant="ghost" 
+                              disabled={pageIsLoading}
+                              aria-busy={pageIsLoading}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                              <span className="sr-only">
+                                Toggle location menu for {getDisplayValue(location.name)}
+                              </span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuItem 
+                              onClick={() => handleOpenEditLocationDialogInternal(location.id)} 
+                              disabled={pageIsLoading}
+                            >
+                              <FileEdit className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => handleDeleteLocationConfirmation(location.id)}
+                              className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                              disabled={pageIsLoading}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={5} className="h-24 text-center">
+                      {isClient ? "No storage locations defined. Add one to get started." : "Loading locations..."}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        {/* Add Item Dialog */}
+        <Dialog open={uiStore.isAddItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeAddItemDialog(); addItemForm.reset(defaultItemFormValues); }}}>
+          <DialogContent className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Add New Inventory Item</DialogTitle>
+              <DialogDescription>Fill in the details for the new inventory item.</DialogDescription>
+            </DialogHeader>
+            <RHFFormProvider {...addItemForm}>
+              <form onSubmit={addItemForm.handleSubmit(handleAddItemSubmit)} className="space-y-0">
+                <ItemForm
+                  form={addItemForm}
+                  categories={categories}
+                  units={units}
+                  locations={locationsForDisplay}
+                  suppliers={suppliers}
+                  isEditing={false}
+                />
+                <DialogFooter className="pt-6">
+                  <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                  <Button 
+                    type="submit" 
+                    disabled={addItemForm.formState.isSubmitting || pageIsLoading}
+                    aria-busy={addItemForm.formState.isSubmitting || pageIsLoading}
+                  >
+                    {addItemForm.formState.isSubmitting || pageIsLoading ? "Adding..." : "Add Item"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </RHFFormProvider>
           </DialogContent>
-      </Dialog>
+        </Dialog>
 
-      <InventoryBatchEditDialog
-        isOpen={uiStore.isBatchEditItemDialogOpen}
-        onClose={() => { uiStore.closeBatchEditItemDialog(); batchEditItemForm.reset(); }}
-        form={batchEditItemForm}
-        onSubmit={handleBatchEditItemSubmit}
-        selectedItemCount={selectedItemIds.length}
-        inventoryLocations={locationsForDisplay}
-        categories={categories}
-        units={units}
-        suppliers={suppliers}
-      />
+        {/* Edit Item Dialog */}
+        <Dialog open={uiStore.isEditItemDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditItemDialog(); editItemForm.reset(defaultItemFormValues); }}}>
+          <DialogContent className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Edit "{getDisplayValue(editItemForm.getValues().name) || 'Item'}"</DialogTitle>
+              <DialogDescription>Modify the details for this inventory item.</DialogDescription>
+            </DialogHeader>
+            {uiStore.editingItemId && getItemById(uiStore.editingItemId) ? (
+              <RHFFormProvider {...editItemForm}>
+                <form onSubmit={editItemForm.handleSubmit(handleEditItemSubmit)} className="space-y-0">
+                  <ItemForm
+                    form={editItemForm}
+                    categories={categories}
+                    units={units}
+                    locations={locationsForDisplay}
+                    suppliers={suppliers}
+                    isEditing={true}
+                  />
+                  <DialogFooter className="pt-6">
+                    <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                    <Button 
+                      type="submit" 
+                      disabled={editItemForm.formState.isSubmitting || pageIsLoading}
+                      aria-busy={editItemForm.formState.isSubmitting || pageIsLoading}
+                    >
+                      {editItemForm.formState.isSubmitting || pageIsLoading ? "Saving..." : <><Save className="mr-2 h-4 w-4" /> Save Changes</>}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </RHFFormProvider>
+            ) : (
+              <div className="py-10 text-center text-muted-foreground">Loading item details...</div>
+            )}
+          </DialogContent>
+        </Dialog>
 
-      <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
+        {/* Batch Edit Dialog */}
+        <InventoryBatchEditDialog
+          isOpen={uiStore.isBatchEditItemDialogOpen}
+          onClose={() => { uiStore.closeBatchEditItemDialog(); batchEditItemForm.reset(); }}
+          form={batchEditItemForm}
+          onSubmit={handleBatchEditItemSubmit}
+          selectedItemCount={selectedItemIds.length}
+          inventoryLocations={locationsForDisplay}
+          categories={categories}
+          units={units}
+          suppliers={suppliers}
+        />
+
+        {/* Add Location Dialog */}
+        <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
           <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
+            <DialogHeader>
               <DialogTitle>Add New Location</DialogTitle>
-              <DialogDescription>
-                  Enter the details for the new storage location.
-              </DialogDescription>
-              </DialogHeader>
-              <RHFFormProvider {...addLocationForm}>
-                <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
+              <DialogDescription>Enter the details for the new storage location.</DialogDescription>
+            </DialogHeader>
+            <RHFFormProvider {...addLocationForm}>
+              <form onSubmit={addLocationForm.handleSubmit(handleAddLocationSubmit)} className="space-y-4 py-4">
+                <FormField
+                  control={addLocationForm.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                      <FormLabel className="sm:text-right">Name *</FormLabel>
+                      <FormControl className="sm:col-span-3">
+                        <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
+                      </FormControl>
+                      <FormMessage className="sm:col-span-3 sm:col-start-2" />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={addLocationForm.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
+                      <FormLabel className="sm:text-right">Description</FormLabel>
+                      <FormControl className="sm:col-span-3">
+                        <Input placeholder="Optional details" {...field} value={field.value ?? ''} />
+                      </FormControl>
+                      <FormMessage className="sm:col-span-3 sm:col-start-2" />
+                    </FormItem>
+                  )}
+                />
+                <DialogFooter>
+                  <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                  <Button 
+                    type="submit" 
+                    disabled={addLocationForm.formState.isSubmitting || isLoadingInventoryStore}
+                    aria-busy={addLocationForm.formState.isSubmitting || isLoadingInventoryStore}
+                  >
+                    {addLocationForm.formState.isSubmitting || isLoadingInventoryStore ? "Adding..." : "Add Location"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </RHFFormProvider>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Location Dialog */}
+        <Dialog open={uiStore.isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditLocationDialog(); editLocationForm.reset({name:"", description:""}); }}}>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Edit Location</DialogTitle>
+              <DialogDescription>Update the details for "{getDisplayValue(locationToEdit?.name) || 'Location'}".</DialogDescription>
+            </DialogHeader>
+            {locationToEdit ? (
+              <RHFFormProvider {...editLocationForm}>
+                <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
                   <FormField
-                    control={addLocationForm.control}
+                    control={editLocationForm.control}
                     name="name"
                     render={({ field }) => (
                       <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
                         <FormLabel className="sm:text-right">Name *</FormLabel>
                         <FormControl className="sm:col-span-3">
-                          <Input placeholder="e.g., Science Lab - Cabinet 1" {...field} />
+                          <Input {...field} />
                         </FormControl>
                         <FormMessage className="sm:col-span-3 sm:col-start-2" />
                       </FormItem>
                     )}
                   />
                   <FormField
-                    control={addLocationForm.control}
+                    control={editLocationForm.control}
                     name="description"
                     render={({ field }) => (
                       <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
                         <FormLabel className="sm:text-right">Description</FormLabel>
                         <FormControl className="sm:col-span-3">
-                          <Input placeholder="Optional details" {...field} value={field.value ?? ''} />
+                          <Input {...field} value={field.value ?? ''}/>
                         </FormControl>
-                         <FormMessage className="sm:col-span-3 sm:col-start-2" />
+                        <FormMessage className="sm:col-span-3 sm:col-start-2" />
                       </FormItem>
                     )}
                   />
                   <DialogFooter>
-                    <DialogClose asChild>
-                      <Button type="button" variant="outline">Cancel</Button>
-                    </DialogClose>
-                    <Button type="submit" disabled={addLocationForm.formState.isSubmitting || isLoadingInventoryStore}>
-                      {addLocationForm.formState.isSubmitting || isLoadingInventoryStore ? "Adding..." : "Add Location"}
+                    <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                    <Button 
+                      type="submit" 
+                      disabled={editLocationForm.formState.isSubmitting || isLoadingInventoryStore}
+                      aria-busy={editLocationForm.formState.isSubmitting || isLoadingInventoryStore}
+                    >
+                      {editLocationForm.formState.isSubmitting || isLoadingInventoryStore ? "Saving..." : "Save Changes"}
                     </Button>
                   </DialogFooter>
                 </form>
               </RHFFormProvider>
+            ) : (
+              <div className="py-10 text-center text-muted-foreground">Loading location details...</div>
+            )}
           </DialogContent>
-      </Dialog>
+        </Dialog>
 
-      <Dialog open={uiStore.isEditLocationDialogOpen} onOpenChange={(isOpen) => { if (!isOpen) { uiStore.closeEditLocationDialog(); editLocationForm.reset({name:"", description:""}); }}}>
-          <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-              <DialogTitle>Edit Location</DialogTitle>
-              <DialogDescription>
-                  Update the details for "{getDisplayValue(locationToEdit?.name) || 'Location'}".
-              </DialogDescription>
-              </DialogHeader>
-              {locationToEdit ? (
-                  <RHFFormProvider {...editLocationForm}>
-                  <form onSubmit={editLocationForm.handleSubmit(handleEditLocationSubmit)} className="space-y-4 py-4">
-                      <FormField
-                      control={editLocationForm.control}
-                      name="name"
-                      render={({ field }) => (
-                          <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                          <FormLabel className="sm:text-right">Name *</FormLabel>
-                          <FormControl className="sm:col-span-3">
-                              <Input {...field} />
-                          </FormControl>
-                           <FormMessage className="sm:col-span-3 sm:col-start-2" />
-                          </FormItem>
-                      )}
-                      />
-                      <FormField
-                      control={editLocationForm.control}
-                      name="description"
-                      render={({ field }) => (
-                          <FormItem className="grid grid-cols-1 sm:grid-cols-4 items-center gap-x-4 gap-y-2">
-                          <FormLabel className="sm:text-right">Description</FormLabel>
-                          <FormControl className="sm:col-span-3">
-                              <Input {...field} value={field.value ?? ''}/>
-                          </FormControl>
-                           <FormMessage className="sm:col-span-3 sm:col-start-2" />
-                          </FormItem>
-                      )}
-                      />
-                      <DialogFooter>
-                      <DialogClose asChild>
-                          <Button type="button" variant="outline">Cancel</Button>
-                      </DialogClose>
-                      <Button type="submit" disabled={editLocationForm.formState.isSubmitting || isLoadingInventoryStore}>
-                          {editLocationForm.formState.isSubmitting || isLoadingInventoryStore ? "Saving..." : "Save Changes"}
-                      </Button>
-                      </DialogFooter>
-                  </form>
-                  </RHFFormProvider>
-              ) : (
-                    <div className="py-10 text-center text-muted-foreground">Loading location details...</div>
-              )}
-          </DialogContent>
-      </Dialog>
-
-      {locationAboutToBeDeleted && (
+        {/* Delete Location Alert Dialog */}
+        {locationAboutToBeDeleted && (
           <AlertDialog open={isDeleteLocationAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteLocationAlertDialogOpen(isOpen); if(!isOpen) setLocationToDeleteId(null);}}>
-              <AlertDialogContent>
-                  <AlertDialogHeader>
-                  <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                      This action cannot be undone. Deleting "{getDisplayValue(locationAboutToBeDeleted.name)}" will remove it permanently.
-                  </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                  <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={executeDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventoryStore}>
-                      {isLoadingInventoryStore ? "Deleting..." : "Delete"}
-                  </AlertDialogAction>
-                  </AlertDialogFooter>
-              </AlertDialogContent>
-          </AlertDialog>
-      )}
-
-      <AlertDialog open={isBatchDeleteItemDialogOpen} onOpenChange={setIsBatchDeleteItemDialogOpen}>
-          <AlertDialogContent>
+            <AlertDialogContent>
               <AlertDialogHeader>
+                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This action cannot be undone. Deleting "{getDisplayValue(locationAboutToBeDeleted.name)}" will remove it permanently.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
+                <AlertDialogAction 
+                  onClick={executeDeleteLocation} 
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90" 
+                  disabled={isLoadingInventoryStore}
+                  aria-busy={isLoadingInventoryStore}
+                >
+                  {isLoadingInventoryStore ? "Deleting..." : "Delete"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+
+        {/* Batch Delete Items Alert Dialog */}
+        <AlertDialog open={isBatchDeleteItemDialogOpen} onOpenChange={setIsBatchDeleteItemDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
               <AlertDialogTitle>Delete Selected Items?</AlertDialogTitle>
               <AlertDialogDescription>
-                  Are you sure you want to delete {selectedItemIds.length} item(s)? This action cannot be undone.
+                Are you sure you want to delete {selectedItemIds.length} item(s)? This action cannot be undone.
               </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={executeBatchDeleteItem} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventoryStore}>
-                  {isLoadingInventoryStore ? "Deleting..." : "Delete Items"}
+              <AlertDialogAction 
+                onClick={executeBatchDeleteItem} 
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90" 
+                disabled={isLoadingInventoryStore}
+                aria-busy={isLoadingInventoryStore}
+              >
+                {isLoadingInventoryStore ? "Deleting..." : "Delete Items"}
               </AlertDialogAction>
-              </AlertDialogFooter>
+            </AlertDialogFooter>
           </AlertDialogContent>
-      </AlertDialog>
+        </AlertDialog>
 
-      <AlertDialog open={isBatchDeleteLocationDialogOpen} onOpenChange={setIsBatchDeleteLocationDialogOpen}>
+        {/* Batch Delete Locations Alert Dialog */}
+        <AlertDialog open={isBatchDeleteLocationDialogOpen} onOpenChange={setIsBatchDeleteLocationDialogOpen}>
           <AlertDialogContent>
-              <AlertDialogHeader>
+            <AlertDialogHeader>
               <AlertDialogTitle>Delete Selected Locations?</AlertDialogTitle>
               <AlertDialogDescription>
-                  Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
-                  Locations with items assigned cannot be deleted (this will be checked on the server).
+                Are you sure you want to delete {selectedLocationIds.length} location(s)? This action cannot be undone.
+                Locations with items assigned cannot be deleted (this will be checked on the server).
               </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleBatchDeleteLocation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={isLoadingInventoryStore}>
-                  {isLoadingInventoryStore ? "Deleting..." : "Delete Locations"}
+              <AlertDialogAction 
+                onClick={handleBatchDeleteLocation} 
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90" 
+                disabled={isLoadingInventoryStore}
+                aria-busy={isLoadingInventoryStore}
+              >
+                {isLoadingInventoryStore ? "Deleting..." : "Delete Locations"}
               </AlertDialogAction>
-              </AlertDialogFooter>
+            </AlertDialogFooter>
           </AlertDialogContent>
-      </AlertDialog>
+        </AlertDialog>
 
-      <InventoryImportDialog
+        {/* Inventory Import Dialog */}
+        <InventoryImportDialog
           isOpen={uiStore.isInventoryImportDialogOpen}
           onClose={() => { uiStore.closeInventoryImportDialog(); }}
-      />
+        />
 
-    </fm.div>
+      </fm.div>
+    </ErrorBoundaryWrapper>
   );
 }
-
