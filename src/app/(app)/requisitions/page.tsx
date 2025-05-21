@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload, Lock, Unlock, Search } from "lucide-react";
+import { MoreHorizontal, PlusCircle, FileEdit, Trash2, Eye, CheckCircle, XCircle, ChevronLeft, ChevronRight, Truck, Save, FilePenLine, FileDown, Upload, Unlock, Search } from "lucide-react"; // Removed Lock
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -59,7 +59,7 @@ import Link from 'next/link';
 import { useRouter as useNextRouter } from 'next/navigation';
 import { motion } from "framer-motion";
 import { RequisitionImportDialog } from '@/components/requisition-import-dialog';
-import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage } from '@/lib/utils'; // Removed mockEncrypt
 
 
 const ITEMS_PER_PAGE = 10;
@@ -137,7 +137,7 @@ export default function RequisitionsPage() {
         if (!isClient) return [];
         return requisitions.filter(req => {
             const searchNormalized = searchTerm.toLowerCase();
-            const requesterName = req.requestedByStaff?.name || req.requestedByGrade?.name || "";
+            const requesterName = getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name) || "";
             const matchesSearch = searchTerm === '' ||
                 getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchNormalized) ||
                 requesterName.toLowerCase().includes(searchNormalized) ||
@@ -342,36 +342,6 @@ export default function RequisitionsPage() {
       toast({ title: "Requisitions Exported", description: "Requisition data has been exported to CSV."});
     }, [toast]);
 
-    const handleExportEncryptedRequisitions = React.useCallback(() => {
-        const allRequisitions = useRequisitionStore.getState().requisitions;
-        if (allRequisitions.length === 0) {
-            toast({ title: "No Data", description: "There is no requisition data to encrypt and export.", variant: "destructive" });
-            return;
-        }
-        try {
-             const dataToExport = allRequisitions.map(req => ({
-                ...req,
-                dateRequested: req.dateRequested.toISOString(),
-                updatedAt: req.updatedAt.toISOString(),
-                dateApproved: req.dateApproved ? req.dateApproved.toISOString() : undefined,
-                dateIssued: req.dateIssued ? req.dateIssued.toISOString() : undefined,
-            }));
-            const jsonString = JSON.stringify(dataToExport, null, 2);
-            const encryptedString = mockEncrypt(jsonString);
-
-            const now = new Date();
-            const dateString = now.toISOString().split('T')[0];
-            const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-            const filename = `requisitions_encrypted_${dateString}_${timeString}.json.enc`;
-
-            downloadTextFile(encryptedString, filename, 'application/octet-stream');
-            toast({ title: "Encrypted Requisitions Exported", description: "Encrypted requisition data has been exported." });
-        } catch (error) {
-            console.error("Error during encrypted export:", error);
-            toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive" });
-        }
-    }, [toast]);
-
 
     return (
         <motion.div
@@ -391,23 +361,9 @@ export default function RequisitionsPage() {
                      <Button onClick={openRequisitionImportDialog} variant="outline" className="w-full sm:w-auto">
                         <Upload className="mr-2 h-4 w-4" /> Import Requisitions
                     </Button>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" className="w-full sm:w-auto">
-                                <FileDown className="mr-2 h-4 w-4" /> Export Options
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Export Requisitions As</DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={handleExportRequisitions}>
-                                <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={handleExportEncryptedRequisitions}>
-                                <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Button onClick={handleExportRequisitions} variant="outline" className="w-full sm:w-auto">
+                        <FileDown className="mr-2 h-4 w-4" /> Export Requisitions (CSV)
+                    </Button>
                     <Button onClick={handleOpenAddRequisitionDialog} className="w-full sm:w-auto">
                         <PlusCircle className="mr-2 h-4 w-4" /> New Requisition
                     </Button>
@@ -475,7 +431,7 @@ export default function RequisitionsPage() {
                                             {getDisplayValue(req.requisitionNumber)}
                                             {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
                                         </TableCell>
-                                        <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{getDisplayValue(req.requestedByStaff?.name || req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell><TableCell className="hidden md:table-cell">{(req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested}${getDisplayValue(item.itemUnit) ? ` ${getDisplayValue(item.itemUnit)}`: ''})`).join(', ').substring(0,50) + ((req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
+                                        <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell><TableCell>{getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell><TableCell className="hidden md:table-cell">{(req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested}${getDisplayValue(item.itemUnit) ? ` ${getDisplayValue(item.itemUnit)}`: ''})`).join(', ').substring(0,50) + ((req.items || []).map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ').length > 50 ? '...' : '')}</TableCell><TableCell><Badge variant={getStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
                                                         {(getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Rejected') && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FileEdit className="mr-2 h-4 w-4" /> Edit Requisition</DropdownMenuItem>)}
                                                         {getDisplayValue(req.status) === 'Approved' && (<DropdownMenuItem onClick={() => handleOpenEditOrAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> Amend Requisition</DropdownMenuItem>)}
                                                          {(getDisplayValue(req.status) === 'Approved' || getDisplayValue(req.status) === 'PartiallyIssued') && (<><DropdownMenuSeparator /><DropdownMenuItem onClick={() => { openAddFulfillmentDialog(req.id); router.push('/fulfillment'); }}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem></>)}
@@ -603,7 +559,7 @@ export default function RequisitionsPage() {
                     {viewingRequisition ? (
                         <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                              <div className="space-y-1">
-                                <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name || viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
+                                <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name) || getDisplayValue(viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
                                 <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getStatusBadgeVariant(viewingRequisition.status)}>{getDisplayValue(viewingRequisition.status)}</Badge></div>
                                 {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {getDisplayValue(viewingRequisition.reason)}</p>}
                                 {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById)}</p>}
@@ -710,3 +666,4 @@ export default function RequisitionsPage() {
         </motion.div>
     );
 }
+

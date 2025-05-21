@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Lock, Unlock, Settings2, FilePenLine, Save, AlertCircle, HelpCircle } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Unlock, Settings2, FilePenLine, Save, AlertCircle, HelpCircle } from "lucide-react"; // Removed Lock
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -61,7 +61,7 @@ import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog'
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 import { motion as fm } from "framer-motion";
-import { exportDataToCSV, downloadTextFile, mockEncrypt, mockDecrypt, safeFormatDate, cn } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, safeFormatDate, cn, getDisplayValue } from '@/lib/utils'; // Removed mockEncrypt, mockDecrypt
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 
@@ -138,12 +138,6 @@ export default function FulfillmentPage() {
     const requisitionAboutToBeDeleted = React.useMemo(() => requisitionToDeleteId ? getRequisitionById(requisitionToDeleteId) : null, [requisitionToDeleteId, getRequisitionById]);
 
 
-    const encryptedFulfillmentInputRef = React.useRef<HTMLInputElement>(null);
-    const [isPreviewEncryptedJsonDialogOpen, setIsPreviewEncryptedJsonDialogOpen] = React.useState(false);
-    const [previewEncryptedJsonData, setPreviewEncryptedJsonData] = React.useState<ParsedFulfillmentItemForPreview[]>([]);
-    const [isEncryptedImportLoading, setIsEncryptedImportLoading] = React.useState(false);
-
-
     const addFulfillmentForm = useForm<FulfillmentFormValues>({
         resolver: zodResolver(fulfillmentFormSchema),
         defaultValues: baseDefaultFulfillmentFormValues,
@@ -171,12 +165,12 @@ export default function FulfillmentPage() {
             editRequisitionForm.reset({
                 requesterType: requisitionToAmend.requestedByType,
                 requesterId: requisitionToAmend.requestedByStaffId || requisitionToAmend.requestedByGradeId || "",
-                reason: requisitionToAmend.reason || "",
+                reason: getDisplayValue(requisitionToAmend.reason),
                 items: requisitionToAmend.items.map(item => ({
                     itemId: item.inventoryItemId || undefined,
-                    itemName: item.itemName,
-                    itemDescription: item.itemDescription || "",
-                    itemUnit: item.itemUnit || "",
+                    itemName: getDisplayValue(item.itemName),
+                    itemDescription: getDisplayValue(item.itemDescription) || "",
+                    itemUnit: getDisplayValue(item.itemUnit) || "",
                     quantityRequested: item.quantityRequested,
                 })),
             });
@@ -193,16 +187,16 @@ export default function FulfillmentPage() {
     const filteredFulfillments = React.useMemo(() => {
         if (!isClient) return [];
         return fulfillments.filter(fulfillment => {
-            const fulfillmentItemName = fulfillment.items.length > 0 ? fulfillment.items[0].itemName : 'N/A';
-            const issuedToName = fulfillment.issuedToStaff?.name || fulfillment.issuedToGrade?.name || 'N/A';
+            const fulfillmentItemName = fulfillment.items.length > 0 ? getDisplayValue(fulfillment.items[0].itemName) : 'N/A';
+            const issuedToName = getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name) || 'N/A';
             const req = fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId) : null;
-            const reqNumber = req ? req.requisitionNumber : 'N/A';
+            const reqNumber = req ? getDisplayValue(req.requisitionNumber) : 'N/A';
 
             const matchesSearch = searchTermFulfillments === '' ||
                 fulfillmentItemName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
                 issuedToName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
                 (reqNumber && reqNumber.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
-                (fulfillment.notes && fulfillment.notes.toLowerCase().includes(searchTermFulfillments.toLowerCase()));
+                (fulfillment.notes && getDisplayValue(fulfillment.notes).toLowerCase().includes(searchTermFulfillments.toLowerCase()));
             const matchesType = typeFilterFulfillments === 'all' || fulfillment.type === typeFilterFulfillments;
             return matchesSearch && matchesType;
         }).sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime());
@@ -212,11 +206,11 @@ export default function FulfillmentPage() {
         if (!isClient) return [];
         return requisitions.filter(req => {
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'PartiallyIssued';
-            const requesterName = req.requestedByStaff?.name || req.requestedByGrade?.name || 'N/A';
+            const requesterName = getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name) || 'N/A';
             const matchesSearch = searchTermRequisitions === '' ||
-                req.requisitionNumber.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
+                getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
                 requesterName.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
-                req.items.some(item => item.itemName.toLowerCase().includes(searchTermRequisitions.toLowerCase()));
+                req.items.some(item => getDisplayValue(item.itemName).toLowerCase().includes(searchTermRequisitions.toLowerCase()));
             const matchesStatus = statusFilterRequisitions === 'all' || req.status === statusFilterRequisitions;
             return isActionableStatus && matchesSearch && matchesStatus;
         }).sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime());
@@ -264,16 +258,24 @@ export default function FulfillmentPage() {
         openAddFulfillmentDialog(requisitionId);
     }, [addFulfillmentForm, openAddFulfillmentDialog]);
 
-    const handleApproveRequisition = React.useCallback((reqId: string) => {
-        updateRequisitionStatus(reqId, 'Approved', 'system-placeholder-user');
-        const req = getRequisitionById(reqId);
-        toast({ title: "Requisition Approved", description: `Requisition ${req?.requisitionNumber} approved.`});
+    const handleApproveRequisition = React.useCallback(async (reqId: string) => {
+        const success = await updateRequisitionStatus(reqId, 'Approved', 'system-placeholder-user');
+        if (success) {
+            const req = getRequisitionById(reqId);
+            toast({ title: "Requisition Approved", description: `Requisition ${getDisplayValue(req?.requisitionNumber)} approved.`});
+        } else {
+             toast({ title: "Approval Failed", description: useRequisitionStore.getState().error || "Could not approve requisition.", variant: "destructive" });
+        }
     }, [updateRequisitionStatus, getRequisitionById, toast]);
 
-    const handleRejectRequisition = React.useCallback((reqId: string) => {
-        updateRequisitionStatus(reqId, 'Rejected');
-        const req = getRequisitionById(reqId);
-        toast({ title: "Requisition Rejected", description: `Requisition ${req?.requisitionNumber} rejected.`, variant: "destructive"});
+    const handleRejectRequisition = React.useCallback(async (reqId: string) => {
+        const success = await updateRequisitionStatus(reqId, 'Rejected');
+         if (success) {
+            const req = getRequisitionById(reqId);
+            toast({ title: "Requisition Rejected", description: `Requisition ${getDisplayValue(req?.requisitionNumber)} rejected.`, variant: "destructive"});
+        } else {
+            toast({ title: "Rejection Failed", description: useRequisitionStore.getState().error || "Could not reject requisition.", variant: "destructive" });
+        }
     }, [updateRequisitionStatus, getRequisitionById, toast]);
 
     const handleDeleteRequisitionConfirmation = React.useCallback((currentRequisitionId: string) => {
@@ -281,18 +283,22 @@ export default function FulfillmentPage() {
         setIsDeleteRequisitionAlertDialogOpen(true);
     }, []);
 
-    const executeDeleteRequisition = React.useCallback(() => {
+    const executeDeleteRequisition = React.useCallback(async () => {
         if (requisitionAboutToBeDeleted) {
             const oldReqValue = { ...requisitionAboutToBeDeleted };
-            deleteRequisition(requisitionAboutToBeDeleted.id);
-            toast({ title: "Requisition Deleted", description: `Requisition ${oldReqValue.requisitionNumber} has been deleted.` });
+            const success = await deleteRequisition(requisitionAboutToBeDeleted.id);
+            if (success) {
+                toast({ title: "Requisition Deleted", description: `Requisition ${getDisplayValue(oldReqValue.requisitionNumber)} has been deleted.` });
+            } else {
+                toast({ title: "Deletion Failed", description: useRequisitionStore.getState().error || "Could not delete requisition.", variant: "destructive" });
+            }
             setIsDeleteRequisitionAlertDialogOpen(false);
             setRequisitionToDeleteId(null);
         }
     }, [requisitionAboutToBeDeleted, deleteRequisition, toast]);
 
-    const getRequisitionStatusBadgeVariant = React.useCallback((status: RequisitionStatus) => {
-        switch (status) {
+    const getRequisitionStatusBadgeVariant = React.useCallback((status?: RequisitionStatus | null) => {
+        switch (getDisplayValue(status)) {
             case 'Pending': return 'secondary';
             case 'Approved': return 'outline';
             case 'Issued': return 'success';
@@ -339,17 +345,16 @@ export default function FulfillmentPage() {
             if(stockItem) {
                 fulfillmentItemsForRecord.push({
                     inventoryItemId: stockItem.id,
-                    itemName: stockItem.name,
+                    itemName: getDisplayValue(stockItem.name),
                     quantityIssued: fulfilledItem.quantityIssued,
                 });
             }
         }
-
+        
         const newFulfillment = await addFulfillmentToStore({
             items: fulfillmentItemsForRecord,
-            issuedToType: values.recipientType,
             recipientId: issuedToUserOrGrade.id,
-            issuedById: "system-placeholder-user",
+            issuedToType: values.recipientType,
             type: values.requisitionId ? 'Requisition' : 'Impromptu',
             notes: values.notes,
             ...(values.requisitionId && { requisitionId: values.requisitionId }),
@@ -364,9 +369,13 @@ export default function FulfillmentPage() {
     }, [staffMembers, grades, getInventoryItemById, addFulfillmentToStore, toast, closeAddFulfillmentDialog]);
 
 
-    const executeBatchDeleteFulfillment = React.useCallback(() => {
-        deleteMultipleFulfillments(selectedFulfillmentIds);
-        toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
+    const executeBatchDeleteFulfillment = React.useCallback(async () => {
+        const success = await deleteMultipleFulfillments(selectedFulfillmentIds);
+        if(success) {
+            toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
+        } else {
+            toast({ title: "Batch Delete Failed", description: useFulfillmentStore.getState().error || "Failed to delete fulfillment records.", variant: "destructive" });
+        }
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
     }, [deleteMultipleFulfillments, selectedFulfillmentIds, toast]);
 
@@ -401,14 +410,14 @@ export default function FulfillmentPage() {
             return f.items.map(item => ({
                 'Fulfillment ID': f.id || '',
                 'Date Issued': safeFormatDate(f.dateIssued),
-                'Item Name': item.itemName || '',
+                'Item Name': getDisplayValue(item.itemName) || '',
                 'Quantity Issued': item.quantityIssued,
-                'Issued To Name': f.issuedToStaff?.name || f.issuedToGrade?.name || '',
+                'Issued To Name': getDisplayValue(f.issuedToStaff?.name) || getDisplayValue(f.issuedToGrade?.name) || '',
                 'Issued To Type': f.issuedToType || '',
-                'Issued By': f.issuedBy?.name || f.issuedById || '',
+                'Issued By': getDisplayValue(f.issuedBy?.name) || getDisplayValue(f.issuedById) || '',
                 'Fulfillment Type': f.type || '',
-                'Requisition No.': req?.requisitionNumber || 'N/A',
-                'Notes': f.notes || '',
+                'Requisition No.': getDisplayValue(req?.requisitionNumber) || 'N/A',
+                'Notes': getDisplayValue(f.notes) || '',
                 'Last Updated': safeFormatDate(f.updatedAt),
             }))
         });
@@ -421,161 +430,6 @@ export default function FulfillmentPage() {
         exportDataToCSV(dataToExport, filename);
         toast({ title: "Fulfillments Exported", description: "Fulfillment data has been exported to CSV."});
       }, [toast, getRequisitionById]);
-
-    const handleExportEncryptedFulfillments = React.useCallback(() => {
-        const allFulfillments = useFulfillmentStore.getState().fulfillments;
-        if (allFulfillments.length === 0) {
-            toast({ title: "No Data", description: "There is no fulfillment data to encrypt and export.", variant: "destructive" });
-            return;
-        }
-        try {
-            const jsonString = JSON.stringify(allFulfillments, null, 2);
-            const encryptedString = mockEncrypt(jsonString);
-
-            const now = new Date();
-            const dateString = now.toISOString().split('T')[0];
-            const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-            const filename = `fulfillments_encrypted_${dateString}_${timeString}.json.enc`;
-
-            downloadTextFile(encryptedString, filename, 'application/octet-stream');
-            toast({ title: "Encrypted Fulfillments Exported", description: "Encrypted fulfillment data has been exported." });
-        } catch (error) {
-            console.error("Error during encrypted export:", error);
-            toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive" });
-        }
-    }, [toast]);
-
-    const handleImportEncryptedFulfillmentsTrigger = React.useCallback(() => {
-        if (encryptedFulfillmentInputRef.current) {
-            encryptedFulfillmentInputRef.current.click();
-        }
-    }, []);
-
-    const handleEncryptedFulfillmentFileSelected = React.useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (!file) {
-            toast({ title: "No File Selected", description: "Please select an encrypted fulfillment file (.json.enc).", variant: "destructive" });
-            return;
-        }
-        if (!file.name.endsWith('.json.enc')) {
-            toast({ title: "Invalid File Type", description: "Please upload a .json.enc file for encrypted fulfillments.", variant: "destructive" });
-            if (event.target) event.target.value = '';
-            return;
-        }
-        setIsEncryptedImportLoading(true);
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            try {
-                const encryptedContent = e.target?.result as string;
-                if (!encryptedContent) throw new Error("Could not read encrypted file content.");
-
-                const decryptedJson = mockDecrypt(encryptedContent);
-                const importedRawFulfillments = JSON.parse(decryptedJson) as any[];
-
-                if (!Array.isArray(importedRawFulfillments)) {
-                    throw new Error("Decrypted data is not in the expected array format.");
-                }
-
-                const dataForPreview: ParsedFulfillmentItemForPreview[] = importedRawFulfillments.map((rawFulfill, index) => {
-                    const validationResult = fullFulfillmentSchema.safeParse(rawFulfill);
-                    let importErrors: string[] = [];
-                    let validatedFulfillment: Partial<Fulfillment> = {};
-
-                    if (!validationResult.success) {
-                        validationResult.error.errors.forEach(err => importErrors.push(`${err.path.join('.') || 'Fulfillment'}: ${err.message}`));
-                        validatedFulfillment = rawFulfill;
-                    } else {
-                        validatedFulfillment = validationResult.data;
-                    }
-
-                    let resolvedItemName = 'N/A';
-                    if (validatedFulfillment.items && validatedFulfillment.items.length > 0) {
-                         const firstItem = validatedFulfillment.items[0];
-                         const invItem = getItemById(firstItem.inventoryItemId);
-                         resolvedItemName = invItem?.name || firstItem.itemName || 'Unknown Item';
-                    }
-
-                    let resolvedRecipientName = 'N/A';
-                     if (validatedFulfillment.issuedToType) {
-                        const recipient = validatedFulfillment.issuedToType === 'Staff'
-                            ? staffMembers.find(s => s.id === validatedFulfillment.issuedToStaffId)
-                            : grades.find(g => g.id === validatedFulfillment.issuedToGradeId);
-                        resolvedRecipientName = recipient?.name || 'Unknown Recipient';
-                    }
-
-                    let resolvedRequisitionNumber = 'N/A';
-                    if (validatedFulfillment.requisitionId) {
-                        const req = getRequisitionById(validatedFulfillment.requisitionId);
-                        resolvedRequisitionNumber = req?.requisitionNumber || validatedFulfillment.requisitionId;
-                    }
-
-
-                    return {
-                        ...validatedFulfillment,
-                        _originalRow: rawFulfill,
-                        _importErrors: importErrors,
-                        _rowIndex: index,
-                        _resolvedItemName: resolvedItemName,
-                        _resolvedRecipientName: resolvedRecipientName,
-                        _resolvedRequisitionNumber: resolvedRequisitionNumber,
-                    };
-                });
-                setPreviewEncryptedJsonData(dataForPreview);
-                setIsPreviewEncryptedJsonDialogOpen(true);
-
-            } catch (error: any) {
-                console.error("Error importing encrypted fulfillments:", error);
-                toast({ title: "Import Error", description: `Failed to import encrypted fulfillments: ${error.message || "Unknown error"}`, variant: "destructive" });
-            } finally {
-                setIsEncryptedImportLoading(false);
-                if (event.target) event.target.value = '';
-            }
-        };
-        reader.readAsText(file);
-    }, [toast, getItemById, staffMembers, grades, getRequisitionById]);
-
-    const handleConfirmEncryptedJsonImport = React.useCallback(() => {
-        if (previewEncryptedJsonData.length === 0) {
-            toast({ title: "No Data to Import", variant: "destructive" });
-            return;
-        }
-        setIsEncryptedImportLoading(true);
-        const validFulfillmentsToImport: Fulfillment[] = [];
-        let errorCount = 0;
-
-        previewEncryptedJsonData.forEach(previewItem => {
-            if (previewItem._importErrors && previewItem._importErrors.length > 0) {
-                errorCount++;
-                return;
-            }
-            const finalValidation = fullFulfillmentSchema.safeParse(previewItem);
-            if (finalValidation.success) {
-                const fulfillment = finalValidation.data;
-                 const robustFulfillment: Fulfillment = {
-                    ...fulfillment,
-                    dateIssued: new Date(fulfillment.dateIssued),
-                    updatedAt: fulfillment.updatedAt ? new Date(fulfillment.updatedAt) : new Date(),
-                 };
-                validFulfillmentsToImport.push(robustFulfillment);
-            } else {
-                errorCount++;
-            }
-        });
-
-        if (validFulfillmentsToImport.length > 0) {
-            setFulfillmentsInStore(validFulfillmentsToImport);
-            toast({ title: "Encrypted Fulfillments Imported", description: `${validFulfillmentsToImport.length} fulfillment record(s) imported successfully.` });
-        }
-
-        if (errorCount > 0) {
-            toast({ title: "Import Errors", description: `${errorCount} record(s) had errors during final validation and were not imported.`, variant: "destructive" });
-        }
-
-        setIsEncryptedImportLoading(false);
-        setIsPreviewEncryptedJsonDialogOpen(false);
-        setPreviewEncryptedJsonData([]);
-    }, [previewEncryptedJsonData, toast, setFulfillmentsInStore]);
-
 
     const handleSelectAllActionableRequisitions = React.useCallback((checked: boolean | 'indeterminate') => {
         setSelectedActionableReqIds(checked === true ? currentActionableRequisitions.map(req => req.id) : []);
@@ -616,7 +470,7 @@ export default function FulfillmentPage() {
         if (successCount > 0) {
             toast({title: `Batch ${batchReqActionType} Successful`, description: `${successCount} requisition(s) processed.`});
         } else {
-             toast({title: `Batch ${batchReqActionType} No Action`, description: "No requisitions were updated. They might already be in the target status or the action is not allowed.", variant: "default"});
+             toast({title: `Batch ${batchReqActionType} No Action`, description: useRequisitionStore.getState().error || "No requisitions were updated. They might already be in the target status or the action is not allowed.", variant: "default"});
         }
         setSelectedActionableReqIds([]);
         setIsBatchActionReqDialogOpen(false);
@@ -625,10 +479,10 @@ export default function FulfillmentPage() {
 
     const handleOpenAmendDialog = React.useCallback((reqId: string) => {
         const reqToAmend = getRequisitionById(reqId);
-        if (reqToAmend && (reqToAmend.status === 'Approved' || reqToAmend.status === 'Pending' || reqToAmend.status === 'Rejected')) {
+        if (reqToAmend && (getDisplayValue(reqToAmend.status) === 'Approved' || getDisplayValue(reqToAmend.status) === 'Pending' || getDisplayValue(reqToAmend.status) === 'Rejected')) {
             openEditRequisitionDialog(reqId);
         } else {
-            toast({title: "Cannot Amend", description: `Requisition ${reqToAmend?.requisitionNumber} is ${reqToAmend?.status} and cannot be amended.`, variant: "destructive"});
+            toast({title: "Cannot Amend", description: `Requisition ${getDisplayValue(reqToAmend?.requisitionNumber)} is ${getDisplayValue(reqToAmend?.status)} and cannot be amended.`, variant: "destructive"});
         }
     }, [getRequisitionById, openEditRequisitionDialog, toast]);
 
@@ -638,13 +492,12 @@ export default function FulfillmentPage() {
 
         const success = await updateRequisitionInStore(editingRequisitionId, values);
         if (success) {
-            toast({ title: "Requisition Amended", description: `Requisition ${oldValues.requisitionNumber} has been amended and reset to Pending.` });
+            toast({ title: "Requisition Amended", description: `Requisition ${getDisplayValue(oldValues.requisitionNumber)} has been amended and reset to Pending.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
             toast({ title: "Error Amending Requisition", description: useRequisitionStore.getState().error || "Failed to amend requisition.", variant: "destructive" });
         }
     }, [editingRequisitionId, requisitionToAmend, updateRequisitionInStore, toast, closeEditRequisitionDialog]);
-
 
 
     return (
@@ -668,40 +521,16 @@ export default function FulfillmentPage() {
                                 <DropdownMenuLabel>Import Fulfillments Via</DropdownMenuLabel>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={openFulfillmentImportDialog}>
-                                    <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={handleImportEncryptedFulfillmentsTrigger}>
-                                    <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
+                                    <Unlock className="mr-2 h-4 w-4" /> Import (CSV)
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="outline" className="w-full sm:w-auto">
-                                    <FileDown className="mr-2 h-4 w-4" /> Export Options
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Export Fulfillments As</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem onSelect={handleExportFulfillments}>
-                                    <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={handleExportEncryptedFulfillments}>
-                                    <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto">
+                            <FileDown className="mr-2 h-4 w-4" /> Export Fulfillments (CSV)
+                        </Button>
                         <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
                     </div>
                 </div>
-                <input
-                    type="file"
-                    ref={encryptedFulfillmentInputRef}
-                    onChange={handleEncryptedFulfillmentFileSelected}
-                    style={{ display: 'none' }}
-                    accept=".json.enc"
-                />
 
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
                     <Card>
@@ -829,29 +658,29 @@ export default function FulfillmentPage() {
                                     ) : currentActionableRequisitions.length > 0 ? (
                                         currentActionableRequisitions.map((req, index) => (
                                             <TableRow key={req.id} data-state={selectedActionableReqIds.includes(req.id) ? "selected" : ""}>
-                                                <TableCell padding="checkbox"><Checkbox checked={selectedActionableReqIds.includes(req.id)} onCheckedChange={(checked) => handleSelectActionableRequisition(req.id, Boolean(checked))} aria-label={`Select requisition ${req.requisitionNumber}`}/></TableCell>
+                                                <TableCell padding="checkbox"><Checkbox checked={selectedActionableReqIds.includes(req.id)} onCheckedChange={(checked) => handleSelectActionableRequisition(req.id, Boolean(checked))} aria-label={`Select requisition ${getDisplayValue(req.requisitionNumber)}`}/></TableCell>
                                                 <TableCell>{requisitionStartIndex + index + 1}</TableCell>
                                                 <TableCell className="font-medium">
-                                                    {req.requisitionNumber}
+                                                    {getDisplayValue(req.requisitionNumber)}
                                                     {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
                                                 </TableCell>
                                                 <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
-                                                <TableCell>{req.requestedByStaff?.name || req.requestedByGrade?.name} ({req.requestedByType})</TableCell>
-                                                <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${item.itemName} (${item.quantityRequested})`).join(', ')}</TableCell>
-                                                <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{req.status}</Badge></TableCell>
+                                                <TableCell>{getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell>
+                                                <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ')}</TableCell>
+                                                <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell>
                                                 <TableCell className="text-right">
                                                     <DropdownMenu>
                                                         <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Requisition actions</span></Button></DropdownMenuTrigger>
                                                         <DropdownMenuContent align="end">
-                                                            <DropdownMenuLabel>Actions for {req.requisitionNumber}</DropdownMenuLabel>
+                                                            <DropdownMenuLabel>Actions for {getDisplayValue(req.requisitionNumber)}</DropdownMenuLabel>
                                                             <DropdownMenuItem onClick={() => handleOpenRequisitionViewDialog(req.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem>
-                                                            {req.status === 'Pending' && (
+                                                            {getDisplayValue(req.status) === 'Pending' && (
                                                                 <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => handleApproveRequisition(req.id)} className="text-green-600 focus:text-green-700 focus:bg-green-100"><CheckCircle className="mr-2 h-4 w-4" /> Approve</DropdownMenuItem><DropdownMenuItem onClick={() => handleRejectRequisition(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><XCircle className="mr-2 h-4 w-4" /> Reject</DropdownMenuItem></>
                                                             )}
-                                                             {(req.status === 'Approved' || req.status === 'Pending' || req.status === 'Rejected') && (
-                                                                <DropdownMenuItem onClick={() => handleOpenAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> {req.status === 'Approved' ? 'Amend' : 'Edit'} Requisition</DropdownMenuItem>
+                                                             {(getDisplayValue(req.status) === 'Approved' || getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Rejected') && (
+                                                                <DropdownMenuItem onClick={() => handleOpenAmendDialog(req.id)}><FilePenLine className="mr-2 h-4 w-4" /> {getDisplayValue(req.status) === 'Approved' ? 'Amend' : 'Edit'} Requisition</DropdownMenuItem>
                                                             )}
-                                                            {(req.status === 'Approved' || req.status === 'PartiallyIssued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
+                                                            {(getDisplayValue(req.status) === 'Approved' || getDisplayValue(req.status) === 'PartiallyIssued') && (<DropdownMenuItem onClick={() => handleOpenDialogAndSetReqId(req.id)}><Truck className="mr-2 h-4 w-4" /> Fulfill Items</DropdownMenuItem>)}
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuItem onSelect={() => handleDeleteRequisitionConfirmation(req.id)} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Requisition</DropdownMenuItem>
                                                         </DropdownMenuContent>
@@ -895,7 +724,7 @@ export default function FulfillmentPage() {
                                 <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Items Fulfilled</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                                 <TableBody>
                                     {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
-                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map(i => i.itemName).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map(i => `${i.itemName} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{fulfillment.issuedToStaff?.name || fulfillment.issuedToGrade?.name} ({fulfillment.issuedToType})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{fulfillment.type}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId)?.requisitionNumber || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{fulfillment.notes ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
+                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map(i => getDisplayValue(i.itemName)).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map(i => `${getDisplayValue(i.itemName)} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name)} ({getDisplayValue(fulfillment.issuedToType)})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{getDisplayValue(fulfillment.type)}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getDisplayValue(getRequisitionById(fulfillment.requisitionId)?.requisitionNumber) || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{getDisplayValue(fulfillment.notes) ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
                                     ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
                                 </TableBody>
                             </Table>
@@ -917,7 +746,7 @@ export default function FulfillmentPage() {
                 }}>
                     <DialogContent className="sm:max-w-2xl">
                         <DialogHeader>
-                            <DialogTitle>{linkedRequisitionForDialog ? `Fulfill Requisition ${linkedRequisitionForDialog.requisitionNumber}` : "New Impromptu Fulfillment"}</DialogTitle>
+                            <DialogTitle>{linkedRequisitionForDialog ? `Fulfill Requisition ${getDisplayValue(linkedRequisitionForDialog.requisitionNumber)}` : "New Impromptu Fulfillment"}</DialogTitle>
                             <DialogDescription>{linkedRequisitionForDialog ? "Adjust quantities as needed before fulfilling." : "Record items fulfilled directly."}</DialogDescription>
                         </DialogHeader>
                         <RHFFormProvider {...addFulfillmentForm}>
@@ -942,10 +771,10 @@ export default function FulfillmentPage() {
                     <DialogContent className="sm:max-w-3xl">
                         <DialogHeader>
                             <DialogTitle>
-                                {requisitionToAmend?.status === 'Approved' ? `Amend Requisition ${requisitionToAmend?.requisitionNumber}` : `Edit Requisition ${requisitionToAmend?.requisitionNumber}`}
+                                {getDisplayValue(requisitionToAmend?.status) === 'Approved' ? `Amend Requisition ${getDisplayValue(requisitionToAmend?.requisitionNumber)}` : `Edit Requisition ${getDisplayValue(requisitionToAmend?.requisitionNumber)}`}
                             </DialogTitle>
                             <DialogDescription>
-                                {requisitionToAmend?.status === 'Approved' ? 'Update details for this approved requisition. It will be reset to "Pending" for re-approval.' : 'Modify the details for this requisition.'}
+                                {getDisplayValue(requisitionToAmend?.status) === 'Approved' ? 'Update details for this approved requisition. It will be reset to "Pending" for re-approval.' : 'Modify the details for this requisition.'}
                             </DialogDescription>
                         </DialogHeader>
                         {requisitionToAmend ? (
@@ -965,7 +794,7 @@ export default function FulfillmentPage() {
                                         </DialogClose>
                                         <Button type="submit" disabled={editRequisitionForm.formState.isSubmitting}>
                                             {editRequisitionForm.formState.isSubmitting ? "Saving..." : <><Save className="mr-2 h-4 w-4" />
-                                                {requisitionToAmend?.status === 'Approved' ? 'Amend & Re-submit' : 'Save Changes'}
+                                                {getDisplayValue(requisitionToAmend?.status) === 'Approved' ? 'Amend & Re-submit' : 'Save Changes'}
                                             </>}
                                         </Button>
                                     </DialogFooter>
@@ -989,16 +818,16 @@ export default function FulfillmentPage() {
                         </DialogHeader>
                         {viewingFulfillment ? (
                             <div className="grid gap-3 py-4 text-sm max-h-[60vh] overflow-y-auto">
-                                <p><span className="font-semibold">Fulfilled To:</span> {viewingFulfillment.issuedToStaff?.name || viewingFulfillment.issuedToGrade?.name} ({viewingFulfillment.issuedToType})</p>
-                                <p><span className="font-semibold">Fulfilled By:</span> {viewingFulfillment.issuedBy?.name || viewingFulfillment.issuedById}</p>
-                                <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{viewingFulfillment.type}</Badge></div>
-                                {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber || viewingFulfillment.requisitionId}</p>}
-                                {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {viewingFulfillment.notes}</p>}
+                                <p><span className="font-semibold">Fulfilled To:</span> {getDisplayValue(viewingFulfillment.issuedToStaff?.name) || getDisplayValue(viewingFulfillment.issuedToGrade?.name)} ({getDisplayValue(viewingFulfillment.issuedToType)})</p>
+                                <p><span className="font-semibold">Fulfilled By:</span> {getDisplayValue(viewingFulfillment.issuedBy?.name) || getDisplayValue(viewingFulfillment.issuedById)}</p>
+                                <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{getDisplayValue(viewingFulfillment.type)}</Badge></div>
+                                {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getDisplayValue(getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber) || viewingFulfillment.requisitionId}</p>}
+                                {viewingFulfillment.notes && <p><span className="font-semibold">Notes:</span> {getDisplayValue(viewingFulfillment.notes)}</p>}
                                 <h4 className="font-semibold text-md mt-2">Items Fulfilled:</h4>
                                 {viewingFulfillment.items.length > 0 ? (
                                     <ul className="list-disc list-inside space-y-1 pl-4">
                                         {viewingFulfillment.items.map((item, idx) => (
-                                            <li key={item.inventoryItemId || `view-fulfill-item-${idx}`}>{item.itemName} - Quantity: {item.quantityIssued}</li>
+                                            <li key={item.inventoryItemId || `view-fulfill-item-${idx}`}>{getDisplayValue(item.itemName)} - Quantity: {item.quantityIssued}</li>
                                         ))}
                                     </ul>
                                 ) : <p className="text-muted-foreground">No items in this fulfillment record.</p>}
@@ -1014,7 +843,7 @@ export default function FulfillmentPage() {
                 <Dialog open={isViewRequisitionDialogOpen} onOpenChange={setIsViewRequisitionDialogOpen}>
                     <DialogContent className="sm:max-w-xl">
                         <DialogHeader>
-                            <DialogTitle>Requisition Details: {viewingRequisition?.requisitionNumber} {viewingRequisition?.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}</DialogTitle>
+                            <DialogTitle>Requisition Details: {getDisplayValue(viewingRequisition?.requisitionNumber)} {viewingRequisition?.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}</DialogTitle>
                             <DialogDescription>
                                 Details for requisition submitted on <ClientOnlyDate date={viewingRequisition?.dateRequested || new Date()} />.
                             </DialogDescription>
@@ -1022,10 +851,10 @@ export default function FulfillmentPage() {
                         {viewingRequisition ? (
                             <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                                 <div className="space-y-1">
-                                    <p><span className="font-semibold">Requested By:</span> {viewingRequisition.requestedByStaff?.name || viewingRequisition.requestedByGrade?.name} ({viewingRequisition.requestedByType})</p>
-                                    <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{viewingRequisition.status}</Badge></div>
-                                    {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {viewingRequisition.reason}</p>}
-                                    {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById}</p>}
+                                    <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name) || getDisplayValue(viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
+                                    <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{getDisplayValue(viewingRequisition.status)}</Badge></div>
+                                    {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {getDisplayValue(viewingRequisition.reason)}</p>}
+                                    {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById)}</p>}
                                     {viewingRequisition.dateApproved && <p><span className="font-semibold">Date Approved:</span> <ClientOnlyDate date={viewingRequisition.dateApproved} /></p>}
                                     {viewingRequisition.dateIssued && <p><span className="font-semibold">Date Fulfilled:</span> <ClientOnlyDate date={viewingRequisition.dateIssued} /></p>}
                                 </div>
@@ -1045,21 +874,21 @@ export default function FulfillmentPage() {
                                             </TableHeader>
                                             <TableBody>
                                                 {viewingRequisition.items.map((item, idx) => {
-                                                    const relevantFulfillments = fulfillments.filter(ful => ful.requisitionId === viewingRequisition?.id);
+                                                    const relevantFulfillments = fulfillments.filter(ful => getDisplayValue(ful.requisitionId) === viewingRequisition?.id);
                                                     const totalIssuedForItem = relevantFulfillments
                                                         .flatMap(ful => Array.isArray(ful.items) ? ful.items : [])
                                                         .filter(fi => {
-                                                            if (item.inventoryItemId) return fi.inventoryItemId === item.inventoryItemId;
-                                                            return fi.itemName === item.itemName;
+                                                            if (item.inventoryItemId) return getDisplayValue(fi.inventoryItemId) === getDisplayValue(item.inventoryItemId);
+                                                            return getDisplayValue(fi.itemName) === getDisplayValue(item.itemName);
                                                         })
                                                         .reduce((sum, fi) => sum + fi.quantityIssued, 0);
                                                     const quantityRemaining = item.quantityRequested - totalIssuedForItem;
 
                                                     return (
                                                         <TableRow key={item.inventoryItemId || `new-${idx}`}>
-                                                            <TableCell>{item.itemName} {item.inventoryItemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
-                                                            <TableCell className="text-muted-foreground">{item.itemDescription || '-'}</TableCell>
-                                                            <TableCell>{item.itemUnit || '-'}</TableCell>
+                                                            <TableCell>{getDisplayValue(item.itemName)} {item.inventoryItemId ? '' : <Badge variant="outline">New</Badge>}</TableCell>
+                                                            <TableCell className="text-muted-foreground">{getDisplayValue(item.itemDescription) || '-'}</TableCell>
+                                                            <TableCell>{getDisplayValue(item.itemUnit) || '-'}</TableCell>
                                                             <TableCell className="text-right">{item.quantityRequested}</TableCell>
                                                             <TableCell className="text-right">{totalIssuedForItem}</TableCell>
                                                             <TableCell className="text-right">{quantityRemaining < 0 ? 0 : quantityRemaining}</TableCell>
@@ -1072,7 +901,7 @@ export default function FulfillmentPage() {
                                 ) : <p className="text-muted-foreground">No items requested.</p>}
                             </div>
                         ) : <p className="text-muted-foreground">Loading details...</p>}
-                        <DialogFooter>
+                        <DialogFooter className="pt-4">
                             <DialogClose asChild><Button type="button" variant="outline">Close</Button></DialogClose>
                         </DialogFooter>
                     </DialogContent>
@@ -1086,7 +915,7 @@ export default function FulfillmentPage() {
                 {requisitionAboutToBeDeleted && (
                     <AlertDialog open={isDeleteRequisitionAlertDialogOpen} onOpenChange={(isOpen) => {setIsDeleteRequisitionAlertDialogOpen(isOpen); if (!isOpen) setRequisitionToDeleteId(null);}}>
                         <AlertDialogContent>
-                            <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete requisition "{requisitionAboutToBeDeleted.requisitionNumber}".</AlertDialogDescription></AlertDialogHeader>
+                            <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete requisition "{getDisplayValue(requisitionAboutToBeDeleted.requisitionNumber)}".</AlertDialogDescription></AlertDialogHeader>
                             <AlertDialogFooter><AlertDialogCancel onClick={() => {setIsDeleteRequisitionAlertDialogOpen(false); setRequisitionToDeleteId(null);}}>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeDeleteRequisition} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
                 </AlertDialog>
                 )}
@@ -1121,79 +950,8 @@ export default function FulfillmentPage() {
                     isOpen={isFulfillmentImportDialogOpen}
                     onClose={closeFulfillmentImportDialog}
                 />
-
-                <Dialog open={isPreviewEncryptedJsonDialogOpen} onOpenChange={setIsPreviewEncryptedJsonDialogOpen}>
-                    <DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col">
-                        <DialogHeader>
-                            <DialogTitle>Preview Encrypted Fulfillment Import</DialogTitle>
-                            <DialogDescription>
-                                Review the decrypted fulfillment data. Rows with errors will be skipped.
-                            </DialogDescription>
-                        </DialogHeader>
-                        {isEncryptedImportLoading && <div className="flex justify-center items-center py-10 flex-grow"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing...</p></div>}
-                        {!isEncryptedImportLoading && previewEncryptedJsonData.length > 0 && (
-                            <ScrollArea className="flex-grow border rounded-md my-4">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Item</TableHead>
-                                            <TableHead className="text-center">Qty Issued</TableHead>
-                                            <TableHead>Issued To</TableHead>
-                                            <TableHead>Type</TableHead>
-                                            <TableHead>Req. No.</TableHead>
-                                            <TableHead>Date</TableHead>
-                                            <TableHead>Status</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {previewEncryptedJsonData.map((item, index) => (
-                                            <TableRow key={item.id || `preview-enc-${index}`} className={cn(item._importErrors && item._importErrors.length > 0 && 'bg-destructive/10')}>
-                                                <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedItemName || item.items?.[0]?.itemName || 'N/A'}</TableCell>
-                                                <TableCell className="text-center text-xs">{item.items?.[0]?.quantityIssued || 'N/A'}</TableCell>
-                                                <TableCell className="truncate max-w-[150px] text-xs">{item._resolvedRecipientName || (item.issuedToStaff?.name || item.issuedToGrade?.name) || 'N/A'} ({item.issuedToType || 'N/A'})</TableCell>
-                                                <TableCell className="text-xs">{item.type || 'N/A'}</TableCell>
-                                                <TableCell className="text-xs">{item._resolvedRequisitionNumber || 'N/A'}</TableCell>
-                                                <TableCell className="text-xs">{item.dateIssued ? new Date(item.dateIssued).toLocaleDateString() : 'N/A'}</TableCell>
-                                                <TableCell>
-                                                    {item._importErrors && item._importErrors.length > 0 ? (
-                                                        <Badge variant="destructive" className="text-xs"><AlertCircle className="inline h-3 w-3 mr-1"/>Error</Badge>
-                                                    ) : (
-                                                        <Badge variant="default" className="text-xs bg-green-600 hover:bg-green-700 text-white"><CheckCircle className="inline h-3 w-3 mr-1"/>Ready</Badge>
-                                                    )}
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </ScrollArea>
-                        )}
-                         {!isEncryptedImportLoading && previewEncryptedJsonData.some(item => item._importErrors && item._importErrors.length > 0) && (
-                            <ScrollArea className="mt-2 p-2 border rounded-md max-h-24 bg-muted/30 dark:bg-muted/10">
-                                <p className="text-sm font-semibold text-destructive mb-1">Error Details:</p>
-                                {previewEncryptedJsonData.filter(item => item._importErrors && item._importErrors.length > 0).slice(0, 5).map((item) => (
-                                    item._importErrors && <div key={`err-enc-${item.id || item._rowIndex}`} className="text-xs mb-0.5 text-destructive">
-                                        <span className="font-medium">Row { (item._rowIndex ?? 0) + 1 }</span> ({item.items?.[0]?.itemName || 'Unknown Item'}): {item._importErrors?.join(', ')}
-                                    </div>
-                                ))}
-                                {previewEncryptedJsonData.filter(item => item._importErrors && item._importErrors.length > 0).length > 5 && (
-                                    <p className="text-xs text-muted-foreground mt-1">...and more errors not shown.</p>
-                                )}
-                            </ScrollArea>
-                        )}
-                        {!isEncryptedImportLoading && previewEncryptedJsonData.length === 0 && (
-                            <p className="py-10 text-center text-muted-foreground">No valid data to preview from the encrypted file.</p>
-                        )}
-                        <DialogFooter className="pt-4">
-                            <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                            <Button onClick={handleConfirmEncryptedJsonImport} disabled={isEncryptedImportLoading || previewEncryptedJsonData.length === 0 || previewEncryptedJsonData.every(item => item._importErrors && item._importErrors.length > 0)}>
-                                {isEncryptedImportLoading ? 'Importing...' : `Confirm Import (${previewEncryptedJsonData.filter(item => !item._importErrors || item._importErrors.length === 0).length} valid)`}
-                            </Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-
             </fm.div>
         </RHFFormProvider>
     );
 }
+

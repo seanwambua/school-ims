@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Lock, Unlock, MoreHorizontal, FileEdit } from "lucide-react";
+import { PlusCircle, Trash2, ChevronLeft, ChevronRight, Save, Upload, FileDown, Edit, Search, Unlock, MoreHorizontal, FileEdit } from "lucide-react"; // Removed Lock
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -62,7 +62,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
 import { InventoryBatchEditDialog } from '@/components/inventory-batch-edit-dialog';
-import { exportDataToCSV, downloadTextFile, mockEncrypt, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage, cn } from '@/lib/utils';
+import { exportDataToCSV, downloadTextFile, safeFormatDate, getDisplayValue, prepareValueForStorage, prepareOptionalValueForStorage, cn } from '@/lib/utils';
 import { motion as fm } from "framer-motion";
 
 
@@ -72,8 +72,8 @@ const defaultItemFormValues: ItemFormValues = {
     reorderPoint: 0,
     categoryId: "",
     unitId: "",
-    locationId: null, // Changed to null
-    supplierId: null, // Changed to null
+    locationId: null, 
+    supplierId: null, 
 };
 
 const pageVariants = {
@@ -345,16 +345,25 @@ export default function InventoryPage() {
 
   const itemsForDisplay = React.useMemo(() => {
     if (!isClient) return [];
-    return storeItems.map(item => ({
-      ...item,
-      name: getDisplayValue(item.name),
-      description: getDisplayValue(item.description),
-      category: item.category ? getDisplayValue(item.category.name) : 'N/A',
-      unit: item.unit ? getDisplayValue(item.unit.name) : 'N/A',
-      location: item.location ? getDisplayValue(item.location.name) : 'N/A',
-      supplier: item.supplier ? getDisplayValue(item.supplier.name) : 'N/A',
-    }));
-  }, [isClient, storeItems]);
+    // Ensure category, unit, location, supplier are string names by looking them up
+    // This assumes your store/types.ts Item now stores IDs for relations
+    return storeItems.map(item => {
+      const category = categories.find(c => c.id === item.categoryId);
+      const unit = units.find(u => u.id === item.unitId);
+      const location = storeLocationsFromInventoryStore.find(l => l.id === item.locationId);
+      const supplier = suppliers.find(s => s.id === item.supplierId);
+      return {
+        ...item,
+        name: getDisplayValue(item.name),
+        description: getDisplayValue(item.description),
+        category: category ? getDisplayValue(category.name) : 'N/A',
+        unit: unit ? getDisplayValue(unit.name) : 'N/A',
+        location: location ? getDisplayValue(location.name) : 'N/A',
+        supplier: supplier ? getDisplayValue(supplier.name) : 'N/A',
+      };
+    });
+  }, [isClient, storeItems, categories, units, storeLocationsFromInventoryStore, suppliers]);
+
 
   const locationsForDisplay = React.useMemo(() => {
     if(!isClient) return [];
@@ -446,59 +455,35 @@ export default function InventoryPage() {
         toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
         return;
       }
-      const dataToExport = storeItems.map(item => ({
-        Name: getDisplayValue(item.name),
-        Category: item.category ? getDisplayValue(item.category.name) : '',
-        Quantity: item.quantity,
-        Unit: item.unit ? getDisplayValue(item.unit.name) : '',
-        'Reorder Point': item.reorderPoint,
-        Location: item.location ? getDisplayValue(item.location.name) : '',
-        Supplier: item.supplier ? getDisplayValue(item.supplier.name) : '',
-        Description: getDisplayValue(item.description) || '',
-        'Last Updated': safeFormatDate(item.updatedAt),
-      }));
+      const dataToExport = storeItems.map(item => {
+        // Resolve names from IDs for export
+        const categoryName = categories.find(c => c.id === item.categoryId)?.name || 'N/A';
+        const unitName = units.find(u => u.id === item.unitId)?.name || 'N/A';
+        const locationName = storeLocationsFromInventoryStore.find(l => l.id === item.locationId)?.name || 'N/A';
+        const supplierName = suppliers.find(s => s.id === item.supplierId)?.name || 'N/A';
+        return {
+            Name: getDisplayValue(item.name),
+            Category: getDisplayValue(categoryName),
+            Quantity: item.quantity,
+            Unit: getDisplayValue(unitName),
+            'Reorder Point': item.reorderPoint,
+            Location: getDisplayValue(locationName),
+            Supplier: getDisplayValue(supplierName),
+            Description: getDisplayValue(item.description) || '',
+            'Last Updated': safeFormatDate(item.updatedAt),
+        };
+      });
 
       const now = new Date();
       const dateString = now.toISOString().split('T')[0];
       const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-      const filename = `inventory_decrypted_${dateString}_${timeString}.csv`;
+      const filename = `inventory_export_${dateString}_${timeString}.csv`; // Simplified name
 
       exportDataToCSV(dataToExport, filename);
-      toast({ title: "Decrypted Inventory Exported", description: "Inventory data has been exported to CSV."});
+      toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."}); // Simplified message
       setExportMenuOpen(false);
     }, 0);
-  }, [storeItems, toast]);
-
-  const handleExportEncryptedInventoryJSON = React.useCallback(() => {
-   setTimeout(() => {
-      if (storeItems.length === 0) {
-        toast({ title: "No Data", description: "There is no inventory data to encrypt and export.", variant: "destructive" });
-        return;
-      }
-      try {
-        const dataToExport = storeItems.map(item => ({
-          ...item,
-          createdAt: item.createdAt.toISOString(),
-          updatedAt: item.updatedAt.toISOString(),
-        }));
-        const jsonString = JSON.stringify(dataToExport, null, 2);
-
-        const stringToExport = mockEncrypt(jsonString);
-
-        const now = new Date();
-        const dateString = now.toISOString().split('T')[0];
-        const timeString = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-        const filename = `inventory_encrypted_${dateString}_${timeString}.json.enc`;
-
-        downloadTextFile(stringToExport, filename, 'application/octet-stream');
-        toast({ title: "Encrypted Inventory Exported", description: "Encrypted inventory data has been exported as a JSON file."});
-      } catch (error) {
-        console.error("Error during encrypted export:", error);
-        toast({ title: "Encryption Error", description: "Could not encrypt and export data.", variant: "destructive"});
-      }
-      setExportMenuOpen(false);
-    }, 0);
-  }, [storeItems, toast]);
+  }, [storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
 
 
   const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locationsForDisplay.length;
@@ -603,10 +588,11 @@ export default function InventoryPage() {
                       setIsExportMenuContextLoading(pageIsLoading);
                     }
                   }}>
-                    <DropdownMenuTrigger asChild>
-                       <Button variant="outline" className="w-full xs:w-auto" disabled={pageIsLoading}>
+                    <DropdownMenuTrigger
+                       disabled={pageIsLoading}
+                       className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
+                    >
                          <FileDown className="mr-2 h-4 w-4" /> Export Options
-                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
@@ -615,13 +601,7 @@ export default function InventoryPage() {
                         onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportDecryptedInventoryCSV, 0);}} 
                         disabled={isExportMenuContextLoading}
                       >
-                        <Unlock className="mr-2 h-4 w-4" /> Decrypted (CSV)
-                      </DropdownMenuItem>
-                      <DropdownMenuItem 
-                        onSelect={() => { setExportMenuOpen(false); setTimeout(handleExportEncryptedInventoryJSON, 0);}} 
-                        disabled={isExportMenuContextLoading}
-                      >
-                         <Lock className="mr-2 h-4 w-4" /> Encrypted (JSON)
+                        <Unlock className="mr-2 h-4 w-4" /> Export (CSV)
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -839,9 +819,9 @@ export default function InventoryPage() {
         onSubmit={handleBatchEditItemSubmit}
         selectedItemCount={selectedItemIds.length}
         inventoryLocations={locationsForDisplay}
-        categories={categories.map(c => ({id: c.id, name: c.name}))}
-        units={units.map(u => ({id: u.id, name: u.name}))}
-        suppliers={suppliers.map(s => ({id: s.id, name: s.name}))}
+        categories={categories} 
+        units={units}
+        suppliers={suppliers}
       />
 
       <Dialog open={uiStore.isAddLocationDialogOpen} onOpenChange={(isOpen) => {if (!isOpen) { uiStore.closeAddLocationDialog(); addLocationForm.reset({name: "", description:""}); }}}>
