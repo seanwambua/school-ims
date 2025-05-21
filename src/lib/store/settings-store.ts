@@ -4,7 +4,8 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { StaffMember, Grade, Category, Unit, Supplier } from '@/lib/types';
 import type { StaffFormValues, GradeFormValues, SimpleNameFormValues, SupplierFormValues } from '@/lib/schemas';
 import { generateId, getDisplayValue } from '../utils';
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+// Removed encryptedLocalStorage
+// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const settingsDateFields = ['createdAt', 'updatedAt'];
 
@@ -125,7 +126,7 @@ export const useSettingsStore = create(
          try {
           const newSupplier: Supplier = {
             id: generateId('sup'),
-            ...supplierData,
+            ...supplierData, // Spreads name, contactName, contactEmail, contactPhone
             createdAt: new Date(),
             updatedAt: new Date(),
           };
@@ -153,7 +154,7 @@ export const useSettingsStore = create(
           const newStaff: StaffMember = {
             id: generateId('staff'),
             ...staffData,
-            userId: staffData.email || generateId('user'), // Simple placeholder if email not provided
+            userId: staffData.email || generateId('user'),
             createdAt: new Date(),
             updatedAt: new Date(),
           };
@@ -222,7 +223,7 @@ export const useSettingsStore = create(
     }),
     {
       name: 'settings-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
+      storage: createJSONStorage(() => localStorage, { // Changed to localStorage directly
         replacer: (key, value) => {
           if (settingsDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
@@ -267,9 +268,9 @@ export const useSettingsStore = create(
           return value;
         },
       }),
-      version: 3, // Incremented
+      version: 4, // Incremented version
        migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating settings-storage from version ${version}`);
+        console.log(`Migrating settings-storage from version ${version} to 4 (encryption removed).`);
         return persistedState as SettingsState;
       },
     }

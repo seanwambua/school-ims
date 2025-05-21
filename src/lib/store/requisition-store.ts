@@ -4,9 +4,10 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Requisition, RequisitionItem, RequisitionStatus } from '@/lib/types';
 import { generateId, getDisplayValue } from '@/lib/utils';
 import type { RequisitionFormValues } from '@/lib/schemas';
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+// Removed encryptedLocalStorage
+// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
-const requisitionDateFields = ['updatedAt', 'dateRequested', 'dateApproved', 'dateIssued'];
+const requisitionDateFields = ['createdAt', 'updatedAt', 'dateRequested', 'dateApproved', 'dateIssued'];
 
 interface RequisitionState {
   requisitions: Requisition[];
@@ -15,7 +16,7 @@ interface RequisitionState {
   lastUpdated: Date | null;
 
   fetchRequisitions: () => Promise<void>;
-  addRequisition: (requisitionData: Omit<RequisitionFormValues, 'id'> & { items: Array<Omit<RequisitionItem, 'id' | 'requisitionId' | 'createdAt' | 'updatedAt'>> }) => Requisition | null;
+  addRequisition: (requisitionData: Omit<RequisitionFormValues, 'id'> & { items: Array<Omit<RequisitionItem, 'id' | 'requisitionId' | 'createdAt' | 'updatedAt' | 'quantityIssued'>> }) => Requisition | null;
   updateRequisitionStatus: (requisitionId: string, status: RequisitionStatus, adminUserId?: string) => boolean;
   batchUpdateRequisitionStatus: (requisitionIds: string[], status: RequisitionStatus, adminUserId?: string) => number;
   updateRequisition: (requisitionId: string, updatedData: RequisitionFormValues) => boolean;
@@ -52,12 +53,12 @@ export const useRequisitionStore = create(
             items: requisitionData.items.map(item => ({
                 ...item,
                 id: generateId('reqitem'),
-                requisitionId: '', // Will be set once main req is created, or handle differently
+                requisitionId: '', 
                 createdAt: now,
                 updatedAt: now,
-                quantityIssued: 0, // New requisitions have 0 issued
+                quantityIssued: 0, 
             })),
-            userId: 'local-user', // Placeholder
+            userId: 'local-user', 
             createdAt: now,
             updatedAt: now,
             dateRequested: now,
@@ -65,20 +66,11 @@ export const useRequisitionStore = create(
             dateIssued: null,
             approvedById: null,
             isAmended: false,
-            // Ensure these are null or undefined if not set
             requestedByStaff: undefined, 
             requestedByGrade: undefined,
             approvedBy: undefined,
           };
-           // Placeholder: In a real scenario, you'd fetch the staff/grade object
-          if (newRequisition.requestedByType === 'Staff' && newRequisition.requestedByStaffId) {
-            newRequisition.requestedByStaff = { id: newRequisition.requestedByStaffId, name: `Staff ${newRequisition.requestedByStaffId}`, role: 'Role', createdAt: now, updatedAt: now, userId: null };
-          } else if (newRequisition.requestedByType === 'Grade' && newRequisition.requestedByGradeId) {
-            newRequisition.requestedByGrade = { id: newRequisition.requestedByGradeId, name: `Grade ${newRequisition.requestedByGradeId}`, createdAt: now, updatedAt: now, studentEnrollment: null, teacherInCharge: null };
-          }
-
           newRequisition.items.forEach(item => item.requisitionId = newRequisition.id);
-
 
           set((state) => ({
             requisitions: [...state.requisitions, newRequisition].sort((a,b) => new Date(b.dateRequested).getTime() - new Date(a.dateRequested).getTime()),
@@ -105,7 +97,7 @@ export const useRequisitionStore = create(
                     requestedByGradeId: updatedData.requesterType === 'Grade' ? updatedData.requesterId : null,
                     reason: updatedData.reason || null,
                     items: updatedData.items.map(item => ({
-                        id: item.itemId || generateId('reqitem-upd'), // Use existing itemId if present, else generate
+                        id: item.itemId || generateId('reqitem-upd'), 
                         requisitionId: requisitionId,
                         inventoryItemId: item.itemId,
                         itemName: item.itemName,
@@ -116,8 +108,8 @@ export const useRequisitionStore = create(
                         createdAt: req.items.find(ri => ri.itemName === item.itemName)?.createdAt || new Date(),
                         updatedAt: new Date(),
                     })),
-                    status: 'Pending', // Reset to pending on amendment/edit
-                    isAmended: req.status === 'Approved' ? true : req.isAmended, // Mark as amended if it was approved
+                    status: 'Pending', 
+                    isAmended: req.status === 'Approved' ? true : req.isAmended, 
                     dateApproved: null,
                     approvedById: null,
                     updatedAt: new Date(),
@@ -143,7 +135,7 @@ export const useRequisitionStore = create(
                         const updatedReq: Requisition = { ...req, status, updatedAt: new Date() };
                         if (status === 'Approved') {
                             updatedReq.dateApproved = new Date();
-                            updatedReq.approvedById = adminUserId || 'system-approved'; // Placeholder
+                            updatedReq.approvedById = adminUserId || 'system-approved'; 
                         } else if (status === 'Issued' || status === 'PartiallyIssued') {
                             if(!updatedReq.dateApproved) updatedReq.dateApproved = new Date();
                             if(!updatedReq.approvedById && adminUserId) updatedReq.approvedById = adminUserId;
@@ -250,7 +242,7 @@ export const useRequisitionStore = create(
     }),
     {
       name: 'requisition-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
+      storage: createJSONStorage(() => localStorage, { // Changed to localStorage
         replacer: (key, value) => {
           if (requisitionDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
@@ -263,7 +255,6 @@ export const useRequisitionStore = create(
                   serializedReq[dateKey] = req[dateKey].toISOString();
                 }
               });
-              // Ensure items are serialized correctly
               if (Array.isArray(req.items)) {
                 serializedReq.items = req.items.map((item: any) => ({
                   ...item,
@@ -290,14 +281,13 @@ export const useRequisitionStore = create(
                     const d = new Date(req[dateKey]);
                     if (!isNaN(d.getTime())) revivedReq[dateKey] = d;
                     else if (req[dateKey] === null || req[dateKey] === undefined) revivedReq[dateKey] = undefined;
-                    else revivedReq[dateKey] = new Date(0); // Default for critical dates like dateRequested
+                    else revivedReq[dateKey] = new Date(0); 
                 } else if (!req[dateKey] && (dateKey === 'dateApproved' || dateKey === 'dateIssued')) {
-                     revivedReq[dateKey] = undefined; // Optional dates can be undefined
-                } else if (!req[dateKey]) { // Default for required dates
+                     revivedReq[dateKey] = undefined;
+                } else if (!req[dateKey]) {
                     revivedReq[dateKey] = new Date(0);
                 }
               });
-               // Ensure items are revived correctly
               if (Array.isArray(req.items)) {
                 revivedReq.items = req.items.map((item: any) => ({
                   ...item,
@@ -311,9 +301,9 @@ export const useRequisitionStore = create(
           return value;
         },
       }),
-      version: 3, // Incremented
+      version: 4, // Incremented
       migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating requisition-storage from version ${version}`);
+        console.log(`Migrating requisition-storage from version ${version} to 4 (encryption removed).`);
         return persistedState as RequisitionState;
       },
     }

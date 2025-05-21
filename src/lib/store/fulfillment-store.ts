@@ -1,12 +1,13 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { Fulfillment, FulfillmentType, FulfillmentItem as FulfillmentItemTypePrisma } from '@prisma/client'; // Using Prisma types as base
+import type { Fulfillment, FulfillmentType, FulfillmentItem as FulfillmentItemTypePrisma } from '@prisma/client';
 import type { FulfillmentItem as FulfillmentItemAppType, Requisition } from '@/lib/types';
 import { generateId } from '@/lib/utils';
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+// Removed encryptedLocalStorage
+// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
-const fulfillmentDateFields = ['updatedAt', 'dateIssued', 'createdAt']; // Added createdAt
+const fulfillmentDateFields = ['updatedAt', 'dateIssued', 'createdAt'];
 
 interface FulfillmentState {
   fulfillments: Fulfillment[];
@@ -42,7 +43,7 @@ export const useFulfillmentStore = create(
       addFulfillment: (fulfillmentData, dateIssued) => {
         try {
           const now = new Date();
-          const currentUserId = "local-user"; // Placeholder
+          const currentUserId = "local-user"; 
 
           const newFulfillment: Fulfillment = {
             id: generateId('ful'),
@@ -59,7 +60,7 @@ export const useFulfillmentStore = create(
             updatedAt: now,
             items: fulfillmentData.items.map(item => ({
               id: generateId('fulitem'),
-              fulfillmentId: '', // Will be set once main fulfillment is created
+              fulfillmentId: '', 
               inventoryItemId: item.inventoryItemId,
               itemName: item.itemName,
               quantityIssued: item.quantityIssued,
@@ -141,7 +142,7 @@ export const useFulfillmentStore = create(
     }),
     {
       name: 'fulfillment-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
+      storage: createJSONStorage(() => localStorage, { // Changed to localStorage
         replacer: (key, value) => {
           if (fulfillmentDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
@@ -196,9 +197,9 @@ export const useFulfillmentStore = create(
           return value;
         },
       }),
-      version: 3, 
+      version: 4, // Incremented version
       migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating fulfillment-storage from version ${version}`);
+        console.log(`Migrating fulfillment-storage from version ${version} to 4 (encryption removed).`);
         return persistedState as FulfillmentState;
       },
     }

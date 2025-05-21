@@ -1,10 +1,11 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { AuditLogEntry as PrismaAuditLogEntry } from '@prisma/client'; // Assuming Prisma types are available
-import type { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types'; // Your application-specific types
+import type { AuditLogEntry as PrismaAuditLogEntry } from '@prisma/client';
+import type { AuditLogEntry, AuditLogActionType, AuditLogStatus } from '@/lib/types';
 import { generateId } from '@/lib/utils';
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+// Removed encryptedLocalStorage
+// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 interface AuditLogFilters {
   userId?: string;
@@ -21,12 +22,12 @@ const auditLogDateFields = ['timestamp', 'createdAt', 'updatedAt'];
 
 interface AuditLogState {
   logs: AuditLogEntry[];
-  totalLogCount: number; // Kept for consistency, though might be less relevant with local storage
+  totalLogCount: number;
   isLoading: boolean;
   error: string | null;
   lastUpdated: Date | null;
 
-  fetchLogs: (filters?: AuditLogFilters) => Promise<void>; // Loads from localStorage via persist
+  fetchLogs: (filters?: AuditLogFilters) => Promise<void>;
   addLogEntry: (entryData: Omit<AuditLogEntry, 'id' | 'timestamp' | 'createdAt' | 'updatedAt' | 'userIdClerk'> & { userIdClerk?: string | null }) => AuditLogEntry | null;
   clearLogs: () => boolean;
   setLogs: (logs: AuditLogEntry[]) => void;
@@ -42,9 +43,7 @@ export const useAuditLogStore = create(
       lastUpdated: null,
 
       fetchLogs: async (filters = {}) => {
-        // Data is loaded by persist middleware. This can be used to apply client-side filtering if needed.
         set({ isLoading: false, lastUpdated: new Date() });
-        // If you wanted client-side filtering, you'd do it here on get().logs
       },
 
       addLogEntry: (entryData) => {
@@ -66,7 +65,7 @@ export const useAuditLogStore = create(
           };
           
           set((state) => ({
-            logs: [newEntry, ...state.logs].slice(0, 500), // Keep a reasonable limit
+            logs: [newEntry, ...state.logs].slice(0, 500),
             totalLogCount: (state.totalLogCount || 0) + 1,
             lastUpdated: new Date(),
             error: null,
@@ -100,12 +99,11 @@ export const useAuditLogStore = create(
     }),
     {
       name: 'audit-log-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
+      storage: createJSONStorage(() => localStorage, { // Changed to localStorage
          replacer: (key, value) => {
           if (auditLogDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
           }
-          // No specific array handling needed for `logs` if each log entry is individually processed
           return value;
         },
         reviver: (key, value) => {
@@ -122,7 +120,7 @@ export const useAuditLogStore = create(
                   if (!isNaN(d.getTime())) revivedLog[dateKey] = d;
                   else revivedLog[dateKey] = new Date(0);
                 } else {
-                  revivedLog[dateKey] = new Date(0); // Default for missing/invalid dates
+                  revivedLog[dateKey] = new Date(0);
                 }
               });
               return revivedLog;
@@ -131,10 +129,9 @@ export const useAuditLogStore = create(
           return value;
         },
       }),
-      version: 2,
+      version: 3, // Incremented version
       migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating audit-log-storage from version ${version}`);
-        // Add any specific migration logic here if needed in the future
+        console.log(`Migrating audit-log-storage from version ${version} to 3 (encryption removed).`);
         return persistedState as AuditLogState;
       },
     }

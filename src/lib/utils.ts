@@ -65,13 +65,13 @@ export function downloadTextFile(content: string, filename: string, contentType:
   }
 }
 
-export function mockEncrypt(text: string): string {
-  return text;
-}
-
-export function mockDecrypt(cipherText: string): string | null {
-  return cipherText;
-}
+// mockEncrypt and mockDecrypt are no longer needed as encryption is removed.
+// export function mockEncrypt(text: string): string {
+//   return text;
+// }
+// export function mockDecrypt(cipherText: string): string | null {
+//   return cipherText;
+// }
 
 export const safeFormatDate = (dateInput: Date | string | undefined | null, dateFormat: string = 'yyyy-MM-dd'): string => {
   if (!dateInput) return '';
@@ -88,28 +88,22 @@ export const safeFormatDate = (dateInput: Date | string | undefined | null, date
   return isValid(dateObj) ? format(dateObj, dateFormat) : '';
 };
 
-export const ENCRYPTION_PREFIX = 'enc::';
+// ENCRYPTION_PREFIX is no longer used.
+// export const ENCRYPTION_PREFIX = 'enc::';
 
 export function getDisplayValue(value: string | undefined | null): string {
     if (value === undefined || value === null) {
         return '';
     }
-    const stringValue = String(value);
-    if (stringValue.startsWith(ENCRYPTION_PREFIX)) {
-        const encryptedPart = stringValue.substring(ENCRYPTION_PREFIX.length);
-        const decrypted = mockDecrypt(encryptedPart); 
-        if (decrypted === null) {
-            console.warn(`Simulated decryption failed for value: ${stringValue}. Displaying as is.`);
-            return stringValue; 
-        }
-        return decrypted;
-    }
-    return stringValue;
+    // No longer checks for ENCRYPTION_PREFIX as encryption is removed.
+    // Any old data with "enc::" prefix will now be displayed as is.
+    return String(value);
 }
 
 export function prepareValueForStorage(plainValue: string | undefined | null): string | undefined {
     if (plainValue === undefined || plainValue === null) return undefined;
     const valueStr = String(plainValue).trim();
+    // No encryption step.
     return valueStr === '' ? undefined : valueStr;
 }
 
@@ -117,6 +111,7 @@ export function prepareOptionalValueForStorage(plainValue: string | undefined | 
     if (plainValue === undefined || plainValue === null || String(plainValue).trim() === '') {
         return null; 
     }
+    // No encryption step.
     return String(plainValue).trim();
 }
 
@@ -128,7 +123,7 @@ export function backupAllStoreData(): void {
   try {
     const backupData: Record<string, string | null> = {};
     ZUSTAND_STORE_KEYS.forEach(key => {
-      backupData[key] = localStorage.getItem(key);
+      backupData[key] = localStorage.getItem(key); // Data is now plain JSON string
     });
 
     const jsonString = JSON.stringify(backupData, null, 2);

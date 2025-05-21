@@ -4,24 +4,25 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Item, StorageLocation } from '@/lib/types';
 import type { ItemFormValues, LocationFormValues } from '@/lib/schemas';
 import { generateId, getDisplayValue } from '../utils';
-import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
+// Removed encryptedLocalStorage, using localStorage directly
+// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 export interface BatchItemUpdates extends Partial<Pick<Item, 'categoryId' | 'unitId' | 'locationId' | 'supplierId' | 'reorderPoint'>> {}
 
 const initialMockItems: Item[] = [];
 const initialMockLocations: StorageLocation[] = [];
 
-const inventoryDateFields = ['lastUpdated', 'createdAt', 'updatedAt'];
+const inventoryDateFields = ['createdAt', 'updatedAt']; // Removed lastUpdated
 
 interface InventoryState {
   items: Item[];
   locations: StorageLocation[];
-  isLoading: boolean; // Kept for potential async local ops or future API integration
+  isLoading: boolean;
   error: string | null;
   lastUpdated: Date | null;
 
-  fetchItems: () => Promise<void>; // Will load from localStorage via persist
-  fetchLocations: () => Promise<void>; // Will load from localStorage via persist
+  fetchItems: () => Promise<void>;
+  fetchLocations: () => Promise<void>;
 
   addItem: (itemData: ItemFormValues) => Item | null;
   updateItem: (itemId: string, itemData: Partial<Omit<ItemFormValues, 'id'>>) => boolean;
@@ -38,7 +39,7 @@ interface InventoryState {
   getLocationById: (locationId: string) => StorageLocation | undefined;
   getLowStockItems: () => Item[];
 
-  setItems: (items: Item[]) => void; // For direct manipulation, e.g., after import
+  setItems: (items: Item[]) => void;
   setLocations: (locations: StorageLocation[]) => void;
 }
 
@@ -52,11 +53,9 @@ export const useInventoryStore = create(
       lastUpdated: null,
 
       fetchItems: async () => {
-        // Data is loaded by persist middleware from localStorage
         set({ isLoading: false, lastUpdated: new Date() });
       },
       fetchLocations: async () => {
-        // Data is loaded by persist middleware from localStorage
         set({ isLoading: false, lastUpdated: new Date() });
       },
 
@@ -67,8 +66,7 @@ export const useInventoryStore = create(
             id: generateId('item'),
             createdAt: new Date(),
             updatedAt: new Date(),
-            userId: 'local-user', // Placeholder
-            // Prisma relations are now direct string IDs or null
+            userId: 'local-user',
             categoryId: itemData.categoryId || null,
             unitId: itemData.unitId || null,
             supplierId: itemData.supplierId || null,
@@ -224,7 +222,7 @@ export const useInventoryStore = create(
     }),
     {
       name: 'inventory-storage',
-      storage: createJSONStorage(() => encryptedLocalStorage, {
+      storage: createJSONStorage(() => localStorage, { // Changed to localStorage directly
         replacer: (key, value) => {
           if (inventoryDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
@@ -268,8 +266,8 @@ export const useInventoryStore = create(
                     if (!isNaN(d.getTime())) revivedItem[dateKey] = d;
                     else if (item[dateKey] === null || item[dateKey] === undefined) revivedItem[dateKey] = undefined;
                     else revivedItem[dateKey] = new Date(0);
-                } else if (!item[dateKey] && (dateKey === 'createdAt' || dateKey === 'updatedAt' || dateKey === 'lastUpdated')) {
-                     revivedItem[dateKey] = new Date(0); // Default to epoch if critical date is missing
+                } else if (!item[dateKey] && (dateKey === 'createdAt' || dateKey === 'updatedAt')) { // Added lastUpdated back if it exists in old data
+                     revivedItem[dateKey] = new Date(0);
                 }
               });
               return revivedItem;
@@ -284,7 +282,7 @@ export const useInventoryStore = create(
                     if (!isNaN(d.getTime())) revivedLoc[dateKey] = d;
                      else if (loc[dateKey] === null || loc[dateKey] === undefined) revivedLoc[dateKey] = undefined;
                     else revivedLoc[dateKey] = new Date(0);
-                }  else if (!loc[dateKey] && (dateKey === 'createdAt' || dateKey === 'updatedAt' || dateKey === 'lastUpdated')) {
+                }  else if (!loc[dateKey] && (dateKey === 'createdAt' || dateKey === 'updatedAt')) { // Added lastUpdated
                      revivedLoc[dateKey] = new Date(0);
                 }
               });
@@ -294,17 +292,20 @@ export const useInventoryStore = create(
           return value;
         },
       }),
-      version: 3, // Incremented version due to removal of API persistence
+      version: 4, // Incremented version
       migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating inventory-storage from version ${version}`);
-        // Add any specific migration logic here if needed in the future
+        console.log(`Migrating inventory-storage from version ${version} to 4 (encryption removed).`);
+        // If previous versions had encrypted data, this basic migration won't decrypt it.
+        // Data will be loaded as is. The getDisplayValue utility might still attempt to
+        // show old 'enc::' prefixed strings as-is or indicate an issue.
+        // For a true migration from encrypted to plain, more complex logic in reviver
+        // or a one-time utility would be needed before this version bump.
         return persistedState as InventoryState;
       },
     }
   )
 );
 
-// Initialize store on client side
 if (typeof window !== 'undefined') {
   useInventoryStore.getState().fetchItems();
   useInventoryStore.getState().fetchLocations();
