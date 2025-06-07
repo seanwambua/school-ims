@@ -56,7 +56,7 @@ import { ItemForm } from '@/components/item-form';
 import { itemFormSchema, type ItemFormValues, locationFormSchema, type LocationFormValues, itemBatchEditFormSchema, type ItemBatchEditFormValues } from '@/lib/schemas';
 import { useInventoryStore, useSettingsStore, useUIDialogStore } from '@/lib/store';
 import { useToast } from "@/hooks/use-toast";
-import type { Item, StorageLocation, Category, Unit, Supplier } from "@/lib/types"; // Assuming these types are correctly defined
+import type { Item, StorageLocation, Category, Unit, Supplier } from "@/lib/types";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from "@/components/ui/checkbox";
 import { InventoryImportDialog } from '@/components/inventory-import-dialog';
@@ -68,11 +68,10 @@ const ITEMS_PER_PAGE = 10;
 const defaultItemFormValues: ItemFormValues = {
     name: "", description: "", quantity: 0,
     reorderPoint: 0,
-    categoryId: "", // Ensure this aligns with how you handle IDs vs names
-    unitId: "",     // Ensure this aligns
-    locationId: null, // Changed to null for optional Prisma relation
-    supplierId: null, // Changed to null for optional Prisma relation
-    // removed 'location' and 'categoryName' etc. as the form should deal with IDs
+    categoryId: "",
+    unitId: "",
+    locationId: null,
+    supplierId: null,
 };
 
 const pageVariants = {
@@ -86,14 +85,6 @@ const pageVariants = {
     },
   },
 };
-
-interface BatchItemUpdatesType {
-  categoryId?: string;
-  unitId?: string;
-  locationId?: string | null;
-  supplierId?: string | null;
-  reorderPoint?: number;
-}
 
 const ErrorBoundaryWrapper = ({ children }: { children: React.ReactNode }) => {
   // This is a simplified error boundary for demonstration.
@@ -120,7 +111,6 @@ const ErrorBoundaryWrapper = ({ children }: { children: React.ReactNode }) => {
   }
   return <>{children}</>;
 };
-
 
 export default function InventoryPage() {
   const { toast } = useToast();
@@ -202,13 +192,13 @@ export default function InventoryPage() {
 
   React.useEffect(() => {
     if (!uiStore.editingItemId || !uiStore.isEditItemDialogOpen) {
-      if (!uiStore.isEditItemDialogOpen) { 
+      if (!uiStore.isEditItemDialogOpen) {
         editItemForm.reset(defaultItemFormValues);
       }
       return;
     }
     const currentItem = getItemById(uiStore.editingItemId);
-    if (currentItem) { 
+    if (currentItem) {
       editItemForm.reset({
         name: getDisplayValue(currentItem.name),
         description: getDisplayValue(currentItem.description),
@@ -224,12 +214,11 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Item to edit was not found.", variant: "destructive"});
       editItemForm.reset(defaultItemFormValues);
     }
-  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen]);
-
+  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen, getItemById, toast, uiStore.closeEditItemDialog]);
 
   React.useEffect(() => {
     if (!locationToEdit || !uiStore.isEditLocationDialogOpen) {
-        if(!uiStore.isEditLocationDialogOpen) { 
+        if(!uiStore.isEditLocationDialogOpen) {
              editLocationForm.reset({ name: "", description: "" });
         }
         return;
@@ -238,8 +227,7 @@ export default function InventoryPage() {
         name: getDisplayValue(locationToEdit.name),
         description: getDisplayValue(locationToEdit.description),
     });
-  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit]); 
-
+  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit]);
 
   const handleOpenAddItemDialogInternal = React.useCallback(() => {
     addItemForm.reset(defaultItemFormValues);
@@ -258,7 +246,7 @@ export default function InventoryPage() {
         } else {
              throw new Error(inventoryError || "Failed to add item.");
         }
-    } catch (error: any) { 
+    } catch (error: any) {
          toast({ title: "Error Adding Item", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [addItemToStore, toast, uiStore, inventoryError]);
@@ -289,10 +277,10 @@ export default function InventoryPage() {
       } else {
         throw new Error(inventoryError || "Failed to update item");
       }
-    } catch (error: any) { 
+    } catch (error: any) {
       toast({
         title: "Error Updating Item",
-        description: error.message || "An unknown error occurred",
+        description: error instanceof Error ? error.message : "An unknown error occurred",
         variant: "destructive",
       });
     }
@@ -305,7 +293,7 @@ export default function InventoryPage() {
       return;
     }
 
-    const updatesToApply: Partial<ItemFormValues> = {}; // Using ItemFormValues as the base for updates
+    const updatesToApply: Partial<ItemFormValues> = {};
     if (values.updateCategory && values.categoryId) updatesToApply.categoryId = values.categoryId;
     if (values.updateUnit && values.unitId) updatesToApply.unitId = values.unitId;
     if (values.updateLocation && values.locationId) updatesToApply.locationId = values.locationId;
@@ -328,7 +316,7 @@ export default function InventoryPage() {
       } else {
         throw new Error(inventoryError || "An error occurred during batch update.");
       }
-    } catch (error: any) { 
+    } catch (error: any) {
       toast({ title: "Batch Update Error", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [selectedItemIds, toast, batchUpdateItems, uiStore, batchEditItemForm, inventoryError]);
@@ -347,7 +335,7 @@ export default function InventoryPage() {
         } else {
           throw new Error(inventoryError || "Location name might already exist or is invalid.");
         }
-    } catch (error: any) { 
+    } catch (error: any) {
       toast({ title: "Error Adding Location", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [addLocationToInventoryStore, toast, uiStore, inventoryError]);
@@ -378,7 +366,7 @@ export default function InventoryPage() {
         } else {
           throw new Error(inventoryError || "Failed to delete location.");
         }
-      } catch (error: any) { 
+      } catch (error: any) {
          toast({ title: "Error Deleting Location", description: error.message || "An unexpected error occurred.", variant: "destructive" });
       }
       setIsDeleteLocationAlertDialogOpen(false);
@@ -408,7 +396,7 @@ export default function InventoryPage() {
       } else {
           throw new Error(inventoryError || "Failed to update location.");
       }
-    } catch (error: any) { 
+    } catch (error: any) {
         toast({ title: "Error Updating Location", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [locationToEdit, uiStore, updateLocationInInventoryStore, getLocationById, toast, inventoryError]);
@@ -420,7 +408,7 @@ export default function InventoryPage() {
       const unit = units.find(u => u.id === item.unitId);
       const location = storeLocationsFromInventoryStore.find(l => l.id === item.locationId);
       const supplier = suppliers.find(s => s.id === item.supplierId);
-      
+
       return {
         ...item,
         name: getDisplayValue(item.name),
@@ -487,7 +475,7 @@ export default function InventoryPage() {
         } else {
            throw new Error(inventoryError || "An error occurred during batch delete.");
         }
-    } catch (error: any) { 
+    } catch (error: any) {
        toast({ title: "Batch Delete Error", description: error.message || "An unexpected error occurred.", variant: "destructive" });
     }
   }, [deleteMultipleItems, selectedItemIds, toast, inventoryError]);
@@ -505,7 +493,7 @@ export default function InventoryPage() {
         } else {
              throw new Error(inventoryError || "An error occurred. Some locations might not be deletable if they contain items.");
         }
-    } catch (error: any) { 
+    } catch (error: any) {
         toast({ title: "Batch Delete Location Error", description: error.message || "An unknown error occurred.", variant: "destructive" });
     }
   }, [deleteMultipleLocations, selectedLocationIds, toast, inventoryError]);
@@ -534,14 +522,14 @@ export default function InventoryPage() {
   const handleExportMenuOpenChange = React.useCallback((open: boolean) => {
     setExportMenuOpen(open);
     if (open) {
-      setIsExportMenuContextLoading(pageIsLoading); // Set context loading based on current pageIsLoading when menu opens
+      setIsExportMenuContextLoading(pageIsLoading);
     }
-  }, [pageIsLoading]); // Dependency ensures this callback is recreated if pageIsLoading changes
-  
+  }, [pageIsLoading]);
+
   const handleExportDecryptedInventoryCSV = React.useCallback(() => {
-    if (isExportMenuContextLoading) return; // Guard against re-triggering if already processing (using the captured context)
-    
-    setIsExportMenuContextLoading(true); // Use the context-specific loading state
+    if (isExportMenuContextLoading) return;
+
+    setIsExportMenuContextLoading(true);
     try {
       const itemsToExport = storeItems.map(item => {
         const categoryObj = categories.find(c => c.id === item.categoryId);
@@ -563,7 +551,7 @@ export default function InventoryPage() {
 
       if (itemsToExport.length === 0) {
         toast({ title: "No Data", description: "There is no inventory data to export.", variant: "destructive" });
-        return; 
+        return;
       }
 
       const now = new Date();
@@ -574,8 +562,8 @@ export default function InventoryPage() {
       exportDataToCSV(itemsToExport, filename);
       toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
     } finally {
-      setIsExportMenuContextLoading(false); // Reset the context-specific loading state
-      setExportMenuOpen(false); // Close the menu
+      setIsExportMenuContextLoading(false);
+      setExportMenuOpen(false);
     }
   }, [isExportMenuContextLoading, storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
 
@@ -591,7 +579,7 @@ export default function InventoryPage() {
       selectAllLocationsCheckedState = true;
     }
   }
-  
+
 
   if (isLoadingInventoryStore && !isClient) {
     return (
@@ -633,9 +621,9 @@ export default function InventoryPage() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <h1 className="text-2xl sm:text-3xl font-bold">Inventory Management</h1>
           <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-            <Button 
-              onClick={handleOpenAddItemDialogInternal} 
-              className="w-full sm:w-auto" 
+            <Button
+              onClick={handleOpenAddItemDialogInternal}
+              className="w-full sm:w-auto"
               disabled={pageIsLoading}
               aria-busy={pageIsLoading}
             >
@@ -658,32 +646,32 @@ export default function InventoryPage() {
                 <Input
                   placeholder="Search items (name, desc, category, location, supplier)..."
                   value={searchTerm}
-                  onChange={(e) => { 
-                    setSearchTerm(e.target.value); 
-                    setCurrentPage(1); 
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setCurrentPage(1);
                   }}
                   className="pl-10 w-full"
                   disabled={pageIsLoading && isClient}
                 />
               </div>
-              
+
               {/* Action Buttons */}
               <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
                 {selectedItemIds.length > 0 && isClient && (
                   <>
-                    <Button 
-                      variant="outline" 
-                      onClick={uiStore.openBatchEditItemDialog} 
-                      className="w-full xs:w-auto" 
+                    <Button
+                      variant="outline"
+                      onClick={uiStore.openBatchEditItemDialog}
+                      className="w-full xs:w-auto"
                       disabled={pageIsLoading}
                       aria-busy={pageIsLoading}
                     >
                       <Edit className="mr-2 h-4 w-4" /> Batch Edit ({selectedItemIds.length})
                     </Button>
-                    <Button 
-                      variant="destructive" 
-                      onClick={() => setIsBatchDeleteItemDialogOpen(true)} 
-                      className="w-full xs:w-auto" 
+                    <Button
+                      variant="destructive"
+                      onClick={() => setIsBatchDeleteItemDialogOpen(true)}
+                      className="w-full xs:w-auto"
                       disabled={pageIsLoading}
                       aria-busy={pageIsLoading}
                     >
@@ -691,35 +679,35 @@ export default function InventoryPage() {
                     </Button>
                   </>
                 )}
-                
-                <Button 
-                  onClick={uiStore.openInventoryImportDialog} 
-                  variant="outline" 
-                  className="w-full xs:w-auto" 
+
+                <Button
+                  onClick={uiStore.openInventoryImportDialog}
+                  variant="outline"
+                  className="w-full xs:w-auto"
                   disabled={pageIsLoading}
                   aria-busy={pageIsLoading}
                 >
                   <Upload className="mr-2 h-4 w-4" /> Import Items
                 </Button>
-                
+
                  {/* Export Dropdown */}
                 <DropdownMenu open={exportMenuOpen} onOpenChange={handleExportMenuOpenChange}>
                   <DropdownMenuTrigger
                     className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
-                    disabled={pageIsLoading} // Trigger disabled by general page loading
+                    // disabled={pageIsLoading} // Removed to prevent loops
                   >
                     <FileDown className="mr-2 h-4 w-4" /> Export Options
-                    {isExportMenuContextLoading && <span className="ml-2">...</span>} 
+                    {isExportMenuContextLoading && <span className="ml-2">...</span>}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem 
+                    <DropdownMenuItem
                       onSelect={() => {
-                        // No need to setExportMenuOpen(false) here if onOpenChange handles it
+                        // setExportMenuOpen(false); // Already handled by onOpenChange on parent and in handleExport function
                         setTimeout(handleExportDecryptedInventoryCSV, 0);
                       }}
-                      disabled={isExportMenuContextLoading} // Item disabled by its context loading state
+                      disabled={isExportMenuContextLoading}
                     >
                       CSV File
                     </DropdownMenuItem>
@@ -794,21 +782,21 @@ export default function InventoryPage() {
             </div>
             <div className="flex gap-2 w-full sm:w-auto pt-2 sm:pt-0">
               {selectedLocationIds.length > 0 && isClient && (
-                <Button 
-                  variant="destructive" 
-                  size="sm" 
-                  onClick={() => setIsBatchDeleteLocationDialogOpen(true)} 
-                  className="w-full sm:w-auto" 
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setIsBatchDeleteLocationDialogOpen(true)}
+                  className="w-full sm:w-auto"
                   disabled={pageIsLoading}
                   aria-busy={pageIsLoading}
                 >
                   <Trash2 className="mr-2 h-4 w-4" /> Delete ({selectedLocationIds.length}) Location(s)
                 </Button>
               )}
-              <Button 
-                size="sm" 
-                className="w-full sm:w-auto" 
-                onClick={handleOpenAddLocationDialogInternal} 
+              <Button
+                size="sm"
+                className="w-full sm:w-auto"
+                onClick={handleOpenAddLocationDialogInternal}
                 disabled={pageIsLoading}
                 aria-busy={pageIsLoading}
               >
@@ -850,8 +838,8 @@ export default function InventoryPage() {
                   ))
                 ) : isClient && locationsForDisplay.length > 0 ? (
                   locationsForDisplay.map((location, index) => (
-                    <TableRow 
-                      key={location.id} 
+                    <TableRow
+                      key={location.id}
                       data-state={selectedLocationIds.includes(location.id) ? "selected" : undefined}
                     >
                       <TableCell padding="checkbox">
@@ -871,10 +859,10 @@ export default function InventoryPage() {
                       <TableCell className="text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button 
-                              aria-haspopup="true" 
-                              size="icon" 
-                              variant="ghost" 
+                            <Button
+                              aria-haspopup="true"
+                              size="icon"
+                              variant="ghost"
                               disabled={pageIsLoading}
                               aria-busy={pageIsLoading}
                             >
@@ -886,8 +874,8 @@ export default function InventoryPage() {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuItem 
-                              onClick={() => handleOpenEditLocationDialogInternal(location.id)} 
+                            <DropdownMenuItem
+                              onClick={() => handleOpenEditLocationDialogInternal(location.id)}
                               disabled={pageIsLoading}
                             >
                               <FileEdit className="mr-2 h-4 w-4" />
@@ -937,8 +925,8 @@ export default function InventoryPage() {
                 />
                 <DialogFooter className="pt-6">
                   <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                  <Button 
-                    type="submit" 
+                  <Button
+                    type="submit"
                     disabled={addItemForm.formState.isSubmitting || pageIsLoading}
                     aria-busy={addItemForm.formState.isSubmitting || pageIsLoading}
                   >
@@ -970,8 +958,8 @@ export default function InventoryPage() {
                   />
                   <DialogFooter className="pt-6">
                     <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                    <Button 
-                      type="submit" 
+                    <Button
+                      type="submit"
                       disabled={editItemForm.formState.isSubmitting || pageIsLoading}
                       aria-busy={editItemForm.formState.isSubmitting || pageIsLoading}
                     >
@@ -1036,8 +1024,8 @@ export default function InventoryPage() {
                 />
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                  <Button 
-                    type="submit" 
+                  <Button
+                    type="submit"
                     disabled={addLocationForm.formState.isSubmitting || isLoadingInventoryStore}
                     aria-busy={addLocationForm.formState.isSubmitting || isLoadingInventoryStore}
                   >
@@ -1087,8 +1075,8 @@ export default function InventoryPage() {
                   />
                   <DialogFooter>
                     <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
-                    <Button 
-                      type="submit" 
+                    <Button
+                      type="submit"
                       disabled={editLocationForm.formState.isSubmitting || isLoadingInventoryStore}
                       aria-busy={editLocationForm.formState.isSubmitting || isLoadingInventoryStore}
                     >
@@ -1115,9 +1103,9 @@ export default function InventoryPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel onClick={() => {setIsDeleteLocationAlertDialogOpen(false); setLocationToDeleteId(null);}}>Cancel</AlertDialogCancel>
-                <AlertDialogAction 
-                  onClick={executeDeleteLocation} 
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90" 
+                <AlertDialogAction
+                  onClick={executeDeleteLocation}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                   disabled={isLoadingInventoryStore}
                   aria-busy={isLoadingInventoryStore}
                 >
@@ -1139,9 +1127,9 @@ export default function InventoryPage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction 
-                onClick={executeBatchDeleteItem} 
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90" 
+              <AlertDialogAction
+                onClick={executeBatchDeleteItem}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 disabled={isLoadingInventoryStore}
                 aria-busy={isLoadingInventoryStore}
               >
@@ -1163,9 +1151,9 @@ export default function InventoryPage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction 
-                onClick={handleBatchDeleteLocation} 
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90" 
+              <AlertDialogAction
+                onClick={handleBatchDeleteLocation}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 disabled={isLoadingInventoryStore}
                 aria-busy={isLoadingInventoryStore}
               >
@@ -1185,5 +1173,3 @@ export default function InventoryPage() {
     </ErrorBoundaryWrapper>
   );
 }
-
-    
