@@ -38,7 +38,7 @@ interface SettingsState {
   getSupplierById: (supplierId: string) => Supplier | undefined;
 
   fetchStaffMembers: () => Promise<void>;
-  addStaffMember: (staffData: StaffFormValues) => StaffMember | null;
+  addStaffMember: (staffData: StaffFormValues) => { success: boolean, data?: StaffMember | null, message?: string };
   updateStaffMember: (staffId: string, staffData: Partial<StaffFormValues>) => boolean;
   deleteStaffMember: (staffId: string) => boolean;
   deleteMultipleStaffMembers: (staffIds: string[]) => boolean;
@@ -159,8 +159,13 @@ export const useSettingsStore = create(
             updatedAt: new Date(),
           };
           set(state => ({ staffMembers: [...state.staffMembers, newStaff].sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
-          return newStaff;
-        } catch (e) { console.error("Error adding staff member:", e); set({ error: "Failed to add staff member"}); return null; }
+          return { success: true, data: newStaff };
+        } catch (e) { 
+            const errorMessage = e instanceof Error ? e.message : "Failed to add staff member";
+            console.error("Error adding staff member:", e); 
+            set({ error: errorMessage }); 
+            return { success: false, message: errorMessage }; 
+        }
       },
       updateStaffMember: (staffId, staffData) => {
          try {

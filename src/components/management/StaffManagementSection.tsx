@@ -124,10 +124,10 @@ export function StaffManagementSection() {
         const handleError = (message: string) => {
             const lowerCaseMessage = message.toLowerCase();
             let field: 'name' | 'email' | 'role' = 'role'; // default to role
-            if (lowerCaseMessage.includes('name')) {
-                field = 'name';
-            } else if (lowerCaseMessage.includes('email')) {
+            if (lowerCaseMessage.includes('email')) {
                 field = 'email';
+            } else if (lowerCaseMessage.includes('name')) {
+                field = 'name';
             }
             form.setError(field, { type: "manual", message });
             toast({ title: "Error", description: message, variant: "destructive" });
@@ -144,12 +144,12 @@ export function StaffManagementSection() {
             }
 
         } else {
-            const result = await addStaffMemberToStore(staffPayload);
-            if(result){
-                toast({ title: "Staff Added", description: `"${getDisplayValue(result.name)}" added.` });
+            const result = addStaffMemberToStore(staffPayload);
+            if (result.success && result.data) {
+                toast({ title: "Staff Added", description: `"${getDisplayValue(result.data.name)}" added.` });
                 handleCloseStaffFormDialogInternal();
             } else {
-                 handleError(useSettingsStore.getState().error || "Failed to add staff member.");
+                 handleError(result.message || "Failed to add staff member.");
             }
         }
     };
