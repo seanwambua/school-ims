@@ -96,7 +96,23 @@ export default function DashboardPage() {
   const summaryData = React.useMemo(() => {
     if (!isClient) return { lowStockItems: 0, pendingRequisitions: 0, pendingPOs: 0, impromptuFulfillmentsToday: 0, itemsAwaitingDelivery: 0 };
     try {
-      const lowStockItems = inventoryItems.filter(item => item && typeof item.quantity === 'number' && typeof item.reorderPoint === 'number' && item.quantity <= item.reorderPoint).length;
+      const lowStockItemIds = new Set(
+        inventoryItems
+          .filter(item => item && typeof item.quantity === 'number' && typeof item.reorderPoint === 'number' && item.quantity <= item.reorderPoint)
+          .map(item => item.id)
+      );
+
+      const approvedRequisitions = requisitions.filter(req => req && getDisplayValue(req.status) === 'Approved');
+      const outOfStockApprovedItemIds = approvedRequisitions
+        .flatMap(req => req.items)
+        .map(reqItem => inventoryItems.find(invItem => invItem.id === reqItem.inventoryItemId))
+        .filter((invItem): invItem is Item => !!invItem && invItem.quantity <= 0)
+        .map(invItem => invItem.id);
+
+      outOfStockApprovedItemIds.forEach(id => lowStockItemIds.add(id));
+      
+      const lowStockItems = lowStockItemIds.size;
+
       const pendingRequisitions = requisitions.filter(req => req && (getDisplayValue(req.status) === 'Pending' || getDisplayValue(req.status) === 'Approved')).length;
       const pendingPOs = purchaseOrders.filter(po => po && (getDisplayValue(po.status) === 'Pending Approval' || getDisplayValue(po.status) === 'Approved' || getDisplayValue(po.status) === 'Ordered')).length;
 
