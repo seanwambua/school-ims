@@ -13,7 +13,6 @@ import {
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
-    DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import {
   Table,
@@ -213,7 +212,7 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Item to edit was not found.", variant: "destructive"});
       editItemForm.reset(defaultItemFormValues);
     }
-  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen]);
+  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen, getItemById, toast, uiStore.closeEditItemDialog, editItemForm]);
 
   React.useEffect(() => {
     if (!locationToEdit || !uiStore.isEditLocationDialogOpen) {
@@ -226,7 +225,7 @@ export default function InventoryPage() {
         name: getDisplayValue(locationToEdit.name),
         description: getDisplayValue(locationToEdit.description),
     });
-  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit]);
+  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit, editLocationForm]);
 
   const handleOpenAddItemDialogInternal = React.useCallback(() => {
     addItemForm.reset(defaultItemFormValues);
