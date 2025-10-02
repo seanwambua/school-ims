@@ -324,31 +324,34 @@ export default function FulfillmentPage() {
             return;
         }
 
+        const fulfillmentItemsForRecord: Array<Omit<FulfillmentItem, 'id'|'fulfillmentId'|'createdAt'|'updatedAt'>> = [];
+
         for (const fulfilledItem of itemsToProcess) {
             const stockItem = getInventoryItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
                 toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemName}". Available: ${stockItem?.quantity || 0}. Requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
                 return;
             }
+            if(stockItem) {
+                fulfillmentItemsForRecord.push({
+                    inventoryItemId: stockItem.id,
+                    itemName: getDisplayValue(stockItem.name),
+                    quantityIssued: fulfilledItem.quantityIssued,
+                });
+            }
         }
         
-        const fulfillmentPayload = {
-            items: itemsToProcess.map(item => ({
-                inventoryItemId: item.itemId,
-                itemName: item.itemName,
-                quantityIssued: item.quantityIssued,
-            })),
+        const newFulfillment = addFulfillmentToStore({
+            items: fulfillmentItemsForRecord,
             recipientId: issuedToUserOrGrade.id,
             issuedToType: values.recipientType,
             type: values.requisitionId ? 'Requisition' : 'Impromptu',
             notes: values.notes,
             ...(values.requisitionId && { requisitionId: values.requisitionId }),
-        };
-
-        const newFulfillment = addFulfillmentToStore(fulfillmentPayload as any);
+        });
 
         if (newFulfillment) {
-            // Update inventory for each item
+             // Update inventory for each item
             for (const item of newFulfillment.items) {
                  if(item.inventoryItemId) {
                     const stockItem = getInventoryItemById(item.inventoryItemId);
@@ -359,15 +362,12 @@ export default function FulfillmentPage() {
                     }
                  }
             }
-
+            
             // If linked to a requisition, update its status
             if (newFulfillment.requisitionId) {
                 const req = getRequisitionById(newFulfillment.requisitionId);
                 if (req) {
-                    const allFulfillmentsForReq = [
-                        ...getFulfillmentsByRequisitionId(newFulfillment.requisitionId),
-                        newFulfillment,
-                    ];
+                    const allFulfillmentsForReq = getFulfillmentsByRequisitionId(newFulfillment.requisitionId);
                     
                     let allItemsFullyFulfilled = true;
                     let atLeastOneItemPartiallyFulfilled = false;
@@ -398,7 +398,7 @@ export default function FulfillmentPage() {
                     }
                 }
             }
-            
+
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
         } else {
@@ -747,10 +747,10 @@ export default function FulfillmentPage() {
                     <CardContent>
                         <div className="overflow-x-auto">
                             <Table>
-                                <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Items Fulfilled</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                                <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date & Time</TableHead><TableHead>Items Fulfilled</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                                 <TableBody>
                                     {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
-                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map((i: { itemName: string | null | undefined; }) => getDisplayValue(i.itemName)).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map((i: { itemName: string | null | undefined; quantityIssued: any; }) => `${getDisplayValue(i.itemName)} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name)} ({getDisplayValue(fulfillment.issuedToType)})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{getDisplayValue(fulfillment.type)}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getDisplayValue(getRequisitionById(fulfillment.requisitionId)?.requisitionNumber) || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{getDisplayValue(fulfillment.notes) ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
+                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map((i: { itemName: string | null | undefined; }) => getDisplayValue(i.itemName)).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} options={{ year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map((i: { itemName: string | null | undefined; quantityIssued: any; }) => `${getDisplayValue(i.itemName)} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name)} ({getDisplayValue(fulfillment.issuedToType)})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{getDisplayValue(fulfillment.type)}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getDisplayValue(getRequisitionById(fulfillment.requisitionId)?.requisitionNumber) || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{getDisplayValue(fulfillment.notes) ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
                                     ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
                                 </TableBody>
                             </Table>
@@ -838,7 +838,7 @@ export default function FulfillmentPage() {
                             <DialogTitle>Fulfillment Details</DialogTitle>
                             {viewingFulfillment && (
                                 <DialogDescription>
-                                    Record for fulfillment ID {viewingFulfillment.id} on <ClientOnlyDate date={viewingFulfillment.dateIssued} />.
+                                    Record for fulfillment ID {viewingFulfillment.id} on <ClientOnlyDate date={viewingFulfillment.dateIssued} options={{ dateStyle: 'medium', timeStyle: 'short' }} />.
                                 </DialogDescription>
                             )}
                         </DialogHeader>
