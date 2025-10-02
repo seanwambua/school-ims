@@ -1,11 +1,10 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { Fulfillment, FulfillmentType, FulfillmentItem as FulfillmentItemTypePrisma } from '@prisma/client';
-import type { FulfillmentItem as FulfillmentItemAppType, Requisition } from '@/lib/types';
+import type { Fulfillment, FulfillmentType, FulfillmentItem as FulfillmentItemTypePrisma, StaffMember, Grade } from '@prisma/client';
+import type { Requisition } from '@/lib/types';
 import { generateId } from '@/lib/utils';
 // Removed encryptedLocalStorage
-// import { encryptedLocalStorage } from '@/lib/encryptedStateStorage';
 
 const fulfillmentDateFields = ['updatedAt', 'dateIssued', 'createdAt'];
 
@@ -17,7 +16,14 @@ interface FulfillmentState {
 
   fetchFulfillments: () => Promise<void>;
   addFulfillment: (
-    fulfillmentData: Omit<Fulfillment, 'id' | 'dateIssued' | 'updatedAt' | 'createdAt' | 'userId' | 'issuedToStaffId' | 'issuedToGradeId' | 'issuedById' | 'requisitionId'> & { items: Array<Omit<FulfillmentItemTypePrisma, 'id'|'fulfillmentId'|'createdAt'|'updatedAt'>> },
+    fulfillmentData: {
+      items: Array<Omit<FulfillmentItemTypePrisma, 'id'|'fulfillmentId'|'createdAt'|'updatedAt'>>;
+      recipientId: string;
+      issuedToType: 'Staff' | 'Grade';
+      type: FulfillmentType;
+      requisitionId?: string;
+      notes?: string;
+    },
     dateIssued?: Date
   ) => Fulfillment | null;
   deleteFulfillment: (fulfillmentId: string) => boolean;
@@ -60,7 +66,7 @@ export const useFulfillmentStore = create(
             updatedAt: now,
             items: fulfillmentData.items.map(item => ({
               id: generateId('fulitem'),
-              fulfillmentId: '', 
+              fulfillmentId: '', // Will be set below
               inventoryItemId: item.inventoryItemId,
               itemName: item.itemName,
               quantityIssued: item.quantityIssued,
@@ -143,7 +149,7 @@ export const useFulfillmentStore = create(
     {
       name: 'fulfillment-storage',
       storage: createJSONStorage(() => localStorage, { // Changed to localStorage
-        replacer: (key, value) => {
+         replacer: (key, value) => {
           if (fulfillmentDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
           }
