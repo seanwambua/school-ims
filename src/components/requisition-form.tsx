@@ -112,11 +112,11 @@ export function RequisitionForm({
   React.useEffect(() => {
     if (isEditing && editingRequisition) {
         form.reset({
-            requesterType: editingRequisition.requestedBy.type,
-            requesterId: editingRequisition.requestedBy.id,
+            requesterType: editingRequisition.requestedByType,
+            requesterId: editingRequisition.requestedByStaffId || editingRequisition.requestedByGradeId || "",
             reason: editingRequisition.reason || "",
             items: editingRequisition.items.map(item => ({
-                itemId: item.itemId,
+                itemId: item.inventoryItemId || undefined,
                 itemName: item.itemName,
                 itemDescription: item.itemDescription || "",
                 itemUnit: item.itemUnit || "",
