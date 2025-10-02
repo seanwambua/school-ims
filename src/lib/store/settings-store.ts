@@ -20,35 +20,35 @@ interface SettingsState {
   lastUpdated: Date | null;
 
   fetchCategories: () => Promise<void>;
-  addCategory: (categoryData: SimpleNameFormValues) => Category | null;
-  updateCategory: (categoryId: string, categoryData: SimpleNameFormValues) => boolean;
-  deleteCategory: (categoryId: string) => boolean;
+  addCategory: (categoryData: SimpleNameFormValues) => Promise<Category | null>;
+  updateCategory: (categoryId: string, categoryData: SimpleNameFormValues) => Promise<boolean>;
+  deleteCategory: (categoryId: string) => Promise<boolean>;
   getCategoryById: (categoryId: string) => Category | undefined;
 
   fetchUnits: () => Promise<void>;
-  addUnit: (unitData: SimpleNameFormValues) => Unit | null;
-  updateUnit: (unitId: string, unitData: SimpleNameFormValues) => boolean;
-  deleteUnit: (unitId: string) => boolean;
+  addUnit: (unitData: SimpleNameFormValues) => Promise<{ success: boolean, data?: Unit | null, message?: string }>;
+  updateUnit: (unitId: string, unitData: SimpleNameFormValues) => Promise<boolean>;
+  deleteUnit: (unitId: string) => Promise<boolean>;
   getUnitById: (unitId: string) => Unit | undefined;
 
   fetchSuppliers: () => Promise<void>;
-  addSupplier: (supplierData: SupplierFormValues) => Supplier | null;
-  updateSupplier: (supplierId: string, supplierData: SupplierFormValues) => boolean;
-  deleteSupplier: (supplierId: string) => boolean;
+  addSupplier: (supplierData: SupplierFormValues) => Promise<Supplier | null>;
+  updateSupplier: (supplierId: string, supplierData: SupplierFormValues) => Promise<boolean>;
+  deleteSupplier: (supplierId: string) => Promise<boolean>;
   getSupplierById: (supplierId: string) => Supplier | undefined;
 
   fetchStaffMembers: () => Promise<void>;
   addStaffMember: (staffData: StaffFormValues) => { success: boolean, data?: StaffMember | null, message?: string };
-  updateStaffMember: (staffId: string, staffData: Partial<StaffFormValues>) => boolean;
-  deleteStaffMember: (staffId: string) => boolean;
-  deleteMultipleStaffMembers: (staffIds: string[]) => boolean;
+  updateStaffMember: (staffId: string, staffData: Partial<StaffFormValues>) => Promise<boolean>;
+  deleteStaffMember: (staffId: string) => Promise<boolean>;
+  deleteMultipleStaffMembers: (staffIds: string[]) => Promise<boolean>;
   getStaffMemberById: (staffId: string) => StaffMember | undefined;
 
   fetchGrades: () => Promise<void>;
-  addGrade: (gradeData: GradeFormValues) => Grade | null;
-  updateGrade: (gradeId: string, gradeData: Partial<GradeFormValues>) => boolean;
-  deleteGrade: (gradeId: string) => boolean;
-  deleteMultipleGrades: (gradeIds: string[]) => boolean;
+  addGrade: (gradeData: GradeFormValues) => Promise<Grade | null>;
+  updateGrade: (gradeId: string, gradeData: Partial<GradeFormValues>) => Promise<boolean>;
+  deleteGrade: (gradeId: string) => Promise<boolean>;
+  deleteMultipleGrades: (gradeIds: string[]) => Promise<boolean>;
   getGradeById: (gradeId: string) => Grade | undefined;
 
   setSettings: (settings: Partial<Omit<SettingsState, 'isLoading' | 'error' | 'lastUpdated' | 'fetchCategories' | 'addCategory' | 'updateCategory' | 'deleteCategory' | 'getCategoryById' | 'fetchUnits' | 'addUnit' | 'updateUnit' | 'deleteUnit' | 'getUnitById' | 'fetchSuppliers' | 'addSupplier' | 'updateSupplier' | 'deleteSupplier' | 'getSupplierById' | 'fetchStaffMembers' | 'addStaffMember' | 'updateStaffMember' | 'deleteStaffMember' | 'deleteMultipleStaffMembers' | 'getStaffMemberById' | 'fetchGrades' | 'addGrade' | 'updateGrade' | 'deleteGrade' | 'deleteMultipleGrades' | 'getGradeById' | 'setSettings' >>) => void;
@@ -68,7 +68,7 @@ export const useSettingsStore = create(
       lastUpdated: null,
 
       fetchCategories: async () => set({ isLoading: false, lastUpdated: new Date() }),
-      addCategory: (categoryData) => {
+      addCategory: async (categoryData) => {
         try {
           const newCategory: Category = {
             id: generateId('cat'),
@@ -80,13 +80,13 @@ export const useSettingsStore = create(
           return newCategory;
         } catch (e) { console.error("Error adding category:", e); set({ error: "Failed to add category"}); return null; }
       },
-      updateCategory: (categoryId, categoryData) => {
+      updateCategory: async (categoryId, categoryData) => {
         try {
           set(state => ({ categories: state.categories.map(c => c.id === categoryId ? { ...c, ...categoryData, updatedAt: new Date() } : c).sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error updating category:", e); set({ error: "Failed to update category"}); return false; }
       },
-      deleteCategory: (categoryId) => {
+      deleteCategory: async (categoryId) => {
          try {
           set(state => ({ categories: state.categories.filter(c => c.id !== categoryId), lastUpdated: new Date(), error: null }));
           return true;
@@ -95,7 +95,7 @@ export const useSettingsStore = create(
       getCategoryById: (categoryId: string) => get().categories.find(c => c.id === categoryId),
 
       fetchUnits: async () => set({ isLoading: false, lastUpdated: new Date() }),
-      addUnit: (unitData) => {
+      addUnit: async (unitData) => {
         try {
           const newUnit: Unit = {
             id: generateId('unit'),
@@ -104,16 +104,21 @@ export const useSettingsStore = create(
             updatedAt: new Date(),
           };
           set(state => ({ units: [...state.units, newUnit].sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
-          return newUnit;
-        } catch (e) { console.error("Error adding unit:", e); set({ error: "Failed to add unit"}); return null; }
+          return { success: true, data: newUnit };
+        } catch (e) { 
+          const message = e instanceof Error ? e.message : "Failed to add unit";
+          console.error("Error adding unit:", e); 
+          set({ error: message }); 
+          return { success: false, message };
+        }
       },
-      updateUnit: (unitId, unitData) => {
+      updateUnit: async (unitId, unitData) => {
         try {
           set(state => ({ units: state.units.map(u => u.id === unitId ? { ...u, ...unitData, updatedAt: new Date() } : u).sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error updating unit:", e); set({ error: "Failed to update unit"}); return false; }
       },
-      deleteUnit: (unitId) => {
+      deleteUnit: async (unitId) => {
         try {
           set(state => ({ units: state.units.filter(u => u.id !== unitId), lastUpdated: new Date(), error: null }));
           return true;
@@ -122,7 +127,7 @@ export const useSettingsStore = create(
       getUnitById: (unitId: string) => get().units.find(u => u.id === unitId),
 
       fetchSuppliers: async () => set({ isLoading: false, lastUpdated: new Date() }),
-      addSupplier: (supplierData) => {
+      addSupplier: async (supplierData) => {
          try {
           const newSupplier: Supplier = {
             id: generateId('sup'),
@@ -134,13 +139,13 @@ export const useSettingsStore = create(
           return newSupplier;
         } catch (e) { console.error("Error adding supplier:", e); set({ error: "Failed to add supplier"}); return null; }
       },
-      updateSupplier: (supplierId, supplierData) => {
+      updateSupplier: async (supplierId, supplierData) => {
         try {
           set(state => ({ suppliers: state.suppliers.map(s => s.id === supplierId ? { ...s, ...supplierData, updatedAt: new Date() } : s).sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error updating supplier:", e); set({ error: "Failed to update supplier"}); return false; }
       },
-      deleteSupplier: (supplierId) => {
+      deleteSupplier: async (supplierId) => {
          try {
           set(state => ({ suppliers: state.suppliers.filter(s => s.id !== supplierId), lastUpdated: new Date(), error: null }));
           return true;
@@ -167,19 +172,19 @@ export const useSettingsStore = create(
             return { success: false, message: errorMessage }; 
         }
       },
-      updateStaffMember: (staffId, staffData) => {
+      updateStaffMember: async (staffId, staffData) => {
          try {
           set(state => ({ staffMembers: state.staffMembers.map(s => s.id === staffId ? { ...s, ...staffData, updatedAt: new Date() } : s).sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error updating staff member:", e); set({ error: "Failed to update staff member"}); return false; }
       },
-      deleteStaffMember: (staffId) => {
+      deleteStaffMember: async (staffId) => {
         try {
           set(state => ({ staffMembers: state.staffMembers.filter(s => s.id !== staffId), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error deleting staff member:", e); set({ error: "Failed to delete staff member"}); return false; }
       },
-      deleteMultipleStaffMembers: (staffIds) => {
+      deleteMultipleStaffMembers: async (staffIds) => {
         try {
           set(state => ({ staffMembers: state.staffMembers.filter(s => !staffIds.includes(s.id)), lastUpdated: new Date(), error: null }));
           return true;
@@ -188,7 +193,7 @@ export const useSettingsStore = create(
       getStaffMemberById: (staffId: string) => get().staffMembers.find(s => s.id === staffId),
 
       fetchGrades: async () => set({ isLoading: false, lastUpdated: new Date() }),
-      addGrade: (gradeData) => {
+      addGrade: async (gradeData) => {
         try {
           const newGrade: Grade = {
             id: generateId('grade'),
@@ -200,19 +205,19 @@ export const useSettingsStore = create(
           return newGrade;
         } catch (e) { console.error("Error adding grade:", e); set({ error: "Failed to add grade"}); return null; }
       },
-      updateGrade: (gradeId, gradeData) => {
+      updateGrade: async (gradeId, gradeData) => {
         try {
           set(state => ({ grades: state.grades.map(g => g.id === gradeId ? { ...g, ...gradeData, updatedAt: new Date() } : g).sort((a,b)=> getDisplayValue(a.name).localeCompare(getDisplayValue(b.name))), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error updating grade:", e); set({ error: "Failed to update grade"}); return false; }
       },
-      deleteGrade: (gradeId) => {
+      deleteGrade: async (gradeId) => {
         try {
           set(state => ({ grades: state.grades.filter(g => g.id !== gradeId), lastUpdated: new Date(), error: null }));
           return true;
         } catch (e) { console.error("Error deleting grade:", e); set({ error: "Failed to delete grade"}); return false; }
       },
-      deleteMultipleGrades: (gradeIds) => {
+      deleteMultipleGrades: async (gradeIds) => {
         try {
           set(state => ({ grades: state.grades.filter(g => !gradeIds.includes(g.id)), lastUpdated: new Date(), error: null }));
           return true;

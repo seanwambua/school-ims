@@ -15,7 +15,11 @@ export const itemFormSchema = z.object({
   locationId: z.string().optional().nullable(), 
   supplierId: z.string().optional().nullable(),
   
-  location: z.string().optional(), 
+  // These fields are deprecated for submission but might be used in form logic
+  category: z.string().optional(),
+  unit: z.string().optional(),
+  location: z.string().optional(),
+  supplier: z.string().optional(),
 });
 export type ItemFormValues = z.infer<typeof itemFormSchema>;
 
@@ -98,6 +102,10 @@ export const purchaseOrderFormSchema = z.object({
   items: z.array(purchaseOrderItemSchema).min(1, { message: "Please add at least one item to the order." }),
 });
 export type PurchaseOrderFormValues = z.infer<typeof purchaseOrderFormSchema>;
+export const newSupplierFormSchema = z.object({
+    name: z.string().min(1, { message: "Supplier name is required." }),
+});
+export type NewSupplierFormValues = z.infer<typeof newSupplierFormSchema>;
 
 
 export const requisitionItemSchema = z.object({
@@ -126,7 +134,13 @@ export const categoryFormSchema = simpleNameSchema("Category");
 export type CategoryFormValues = z.infer<typeof categoryFormSchema>;
 export const unitFormSchema = simpleNameSchema("Unit");
 export type UnitFormValues = z.infer<typeof unitFormSchema>;
-export const supplierFormSchema = simpleNameSchema("Supplier");
+
+export const supplierFormSchema = z.object({
+  name: z.string().min(1, { message: "Supplier name is required." }),
+  contactName: z.string().optional().default(""),
+  contactEmail: z.string().email({ message: "Invalid email address." }).optional().or(z.literal('')),
+  contactPhone: z.string().optional().default(""),
+});
 export type SupplierFormValues = z.infer<typeof supplierFormSchema>;
 
 
@@ -204,3 +218,23 @@ export const fullFulfillmentSchema = z.object({
   userId: z.string().optional().nullable(),
 });
 export type FullFulfillmentValues = z.infer<typeof fullFulfillmentSchema>;
+
+// Enum for status types, used in multiple places
+export const PurchaseOrderStatus = {
+  Draft: 'Draft',
+  'Pending Approval': 'Pending Approval',
+  Approved: 'Approved',
+  Ordered: 'Ordered',
+  Received: 'Received',
+  Cancelled: 'Cancelled',
+} as const;
+export type PurchaseOrderStatus = keyof typeof PurchaseOrderStatus;
+
+export const RequisitionStatus = {
+    Pending: 'Pending',
+    Approved: 'Approved',
+    PartiallyIssued: 'PartiallyIssued',
+    Issued: 'Issued',
+    Rejected: 'Rejected',
+} as const;
+export type RequisitionStatus = keyof typeof RequisitionStatus;

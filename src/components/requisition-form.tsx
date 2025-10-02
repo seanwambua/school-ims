@@ -41,8 +41,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Item, StaffMember, Grade, Requisition } from '@/lib/types';
-import type { RequisitionFormValues, StaffFormValues } from '@/lib/schemas'; // Added StaffFormValues
-import { staffFormSchema } from '@/lib/schemas'; // Added staffFormSchema
+import type { RequisitionFormValues, StaffFormValues, UnitFormValues } from '@/lib/schemas'; // Added UnitFormValues
+import { staffFormSchema, unitFormSchema } from '@/lib/schemas'; // Added unitFormSchema
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { useSettingsStore, useInventoryStore } from '@/lib/store';
@@ -102,6 +102,12 @@ export function RequisitionForm({
     resolver: zodResolver(staffFormSchema),
     defaultValues: { name: "", role: "", department: "", email: "", phone: "" },
   });
+  
+  const newUnitForm = useReactHookForm<UnitFormValues>({
+    resolver: zodResolver(unitFormSchema),
+    defaultValues: { name: "" },
+  });
+
 
   React.useEffect(() => {
     if (isEditing && editingRequisition) {
@@ -133,21 +139,15 @@ export function RequisitionForm({
   }, [inventoryItems]);
 
 
-  const handleAddNewUnit = (index: number) => {
-    if (!newUnitName.trim()) {
-      setUnitErrorMessage("Unit name cannot be empty.");
-      return;
-    }
-    const result = addUnit(newUnitName.trim());
-    if (result.success) {
-      form.setValue(`items.${index}.itemUnit`, newUnitName.trim(), { shouldValidate: true });
-      toast({ title: "Unit Added", description: result.message || `Successfully added unit "${newUnitName.trim()}".` });
+  const handleAddNewUnit = async (index: number, values: UnitFormValues) => {
+    const result = await addUnit(values);
+    if (result.success && result.data) {
+      form.setValue(`items.${index}.itemUnit`, result.data.name, { shouldValidate: true });
+      toast({ title: "Unit Added", description: `Successfully added unit "${result.data.name}".` });
       setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: false }));
-      setNewUnitName('');
-      setUnitErrorMessage('');
+      newUnitForm.reset();
     } else {
-      setUnitErrorMessage(result.message || 'Failed to add unit.');
-      toast({ title: "Error Adding Unit", description: result.message || 'Failed to add unit.', variant: "destructive" });
+      newUnitForm.setError("name", {type: "manual", message: result.message || "Failed to add unit."});
     }
   };
 
@@ -375,8 +375,7 @@ export function RequisitionForm({
                   <Select
                     onValueChange={(value) => {
                       if (value === "__ADD_NEW_UNIT_REQ_FORM__") {
-                        setNewUnitName('');
-                        setUnitErrorMessage('');
+                        newUnitForm.reset({name: ""});
                         setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: true }));
                       } else {
                         unitField.onChange(value);
@@ -386,9 +385,9 @@ export function RequisitionForm({
                   >
                     <FormControl><SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger></FormControl>
                     <SelectContent position="popper">
-                      <SelectGroup>{units.filter(u => typeof u === 'string' && u.trim() !== "").map((unit) => (<SelectItem key={unit} value={unit}>{unit}</SelectItem>))}</SelectGroup>
+                      <SelectGroup>{units.map((unit) => (<SelectItem key={unit.id} value={unit.name}>{unit.name}</SelectItem>))}</SelectGroup>
                       <SelectGroup><SelectItem value="__ADD_NEW_UNIT_REQ_FORM__" className="font-semibold text-primary">+ Add New Unit</SelectItem></SelectGroup>
-                      {units.filter(u => typeof u === 'string' && u.trim() !== "").length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_REQ_FORM_ITEM" disabled>No units - add one</SelectItem>)}
+                      {units.length === 0 && (<SelectItem value="NO_UNITS_PLACEHOLDER_REQ_FORM_ITEM" disabled>No units - add one</SelectItem>)}
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -442,8 +441,23 @@ export function RequisitionForm({
           <Dialog key={`add-unit-dialog-req-form-${index}`} open={isAddUnitDialogOpen[index]} onOpenChange={(isOpen) => setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: isOpen }))}>
             <DialogContent className="sm:max-w-[425px]">
               <DialogHeader><DialogTitle>Add New Unit</DialogTitle><DialogDescription>Enter the name for the new unit of measurement.</DialogDescription></DialogHeader>
-              <div className="grid gap-4 py-4"><Input id={`new-unit-name-req-form-${index}`} value={newUnitName} onChange={(e) => { setNewUnitName(e.target.value); setUnitErrorMessage(''); }} placeholder="e.g., Pieces, Box" />{unitErrorMessage && <p className="text-sm text-destructive">{unitErrorMessage}</p>}</div>
-              <DialogFooter><DialogClose asChild><Button type="button" variant="outline" onClick={() => { setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: false })); setNewUnitName(''); setUnitErrorMessage(''); }}>Cancel</Button></DialogClose><Button type="button" onClick={() => handleAddNewUnit(index)}>Add Unit</Button></DialogFooter>
+              <RHFFormProvider {...newUnitForm}>
+                <form onSubmit={newUnitForm.handleSubmit((values) => handleAddNewUnit(index, values))} className="grid gap-4 py-4">
+                   <FormField control={newUnitForm.control} name="name" render={({ field }) => (
+                     <FormItem>
+                       <FormLabel htmlFor={`new-unit-name-req-form-${index}`}>Unit Name</FormLabel>
+                       <FormControl>
+                          <Input id={`new-unit-name-req-form-${index}`} placeholder="e.g., Pieces, Box" {...field} />
+                       </FormControl>
+                       <FormMessage />
+                     </FormItem>
+                   )} />
+                  <DialogFooter>
+                    <DialogClose asChild><Button type="button" variant="outline" onClick={() => { setIsAddUnitDialogOpen(prev => ({ ...prev, [index]: false })); newUnitForm.reset();}}>Cancel</Button></DialogClose>
+                    <Button type="submit" disabled={newUnitForm.formState.isSubmitting}>Add Unit</Button>
+                  </DialogFooter>
+                </form>
+              </RHFFormProvider>
             </DialogContent>
           </Dialog>
         )
