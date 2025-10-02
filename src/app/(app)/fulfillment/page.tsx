@@ -56,7 +56,6 @@ import { fulfillmentFormSchema, type FulfillmentFormValues, requisitionFormSchem
 import { FulfillmentForm, baseDefaultFulfillmentFormValues } from '@/components/fulfillment-form';
 import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form';
 import Link from 'next/link';
-// import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog'; // Removed
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 import { motion as fm } from "framer-motion";
@@ -139,12 +138,16 @@ export default function FulfillmentPage() {
 
     React.useEffect(() => {
         setIsClient(true);
-        fetchFulfillments();
-        fetchItems();
-        fetchStaffMembers();
-        fetchGrades();
-        fetchRequisitions();
-        setIsSummaryLoading(false);
+        setIsSummaryLoading(true);
+        Promise.all([
+            fetchFulfillments(),
+            fetchItems(),
+            fetchStaffMembers(),
+            fetchGrades(),
+            fetchRequisitions(),
+        ]).finally(() => {
+            setIsSummaryLoading(false);
+        });
     }, [fetchFulfillments, fetchItems, fetchStaffMembers, fetchGrades, fetchRequisitions]);
 
     React.useEffect(() => {
@@ -162,7 +165,7 @@ export default function FulfillmentPage() {
                 })),
             });
         }
-    }, [requisitionToAmend, isEditRequisitionDialogOpen]);
+    }, [requisitionToAmend, isEditRequisitionDialogOpen, editRequisitionForm]);
 
 
     const linkedRequisitionForDialog = React.useMemo(() => {
@@ -174,14 +177,14 @@ export default function FulfillmentPage() {
     const filteredFulfillments = React.useMemo(() => {
         if (!isClient) return [];
         return fulfillments.filter(fulfillment => {
-            const fulfillmentItemName = fulfillment.items.length > 0 ? getDisplayValue(fulfillment.items[0].itemName) : 'N/A';
-            const issuedToName = getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name) || 'N/A';
+            const fulfillmentItemName = (fulfillment.items && fulfillment.items.length > 0) ? getDisplayValue(fulfillment.items[0].itemName) : '';
+            const issuedToName = getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name) || '';
             const req = fulfillment.requisitionId ? getRequisitionById(fulfillment.requisitionId) : null;
-            const reqNumber = req ? getDisplayValue(req.requisitionNumber) : 'N/A';
+            const reqNumber = req ? getDisplayValue(req.requisitionNumber) : '';
 
             const matchesSearch = searchTermFulfillments === '' ||
-                fulfillmentItemName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
-                issuedToName.toLowerCase().includes(searchTermFulfillments.toLowerCase()) ||
+                (fulfillmentItemName && fulfillmentItemName.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
+                (issuedToName && issuedToName.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
                 (reqNumber && reqNumber.toLowerCase().includes(searchTermFulfillments.toLowerCase())) ||
                 (fulfillment.notes && getDisplayValue(fulfillment.notes).toLowerCase().includes(searchTermFulfillments.toLowerCase()));
             const matchesType = typeFilterFulfillments === 'all' || fulfillment.type === typeFilterFulfillments;
@@ -193,7 +196,7 @@ export default function FulfillmentPage() {
         if (!isClient) return [];
         return requisitions.filter(req => {
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'PartiallyIssued';
-            const requesterName = getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name) || 'N/A';
+            const requesterName = getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name) || '';
             const matchesSearch = searchTermRequisitions === '' ||
                 getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
                 requesterName.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
@@ -207,7 +210,7 @@ export default function FulfillmentPage() {
         if (!isClient) return { totalFulfillments: 0, requisitionFulfillments: 0, impromptuFulfillments: 0, totalQuantityIssued: 0, pendingApprovals: 0 };
         const reqCount = filteredFulfillments.filter(f => f.type === 'Requisition').length;
         const impCount = filteredFulfillments.filter(f => f.type === 'Impromptu').length;
-        const totalQty = filteredFulfillments.reduce((sum, f) => sum + f.items.reduce((itemSum, item) => itemSum + item.quantityIssued, 0), 0);
+        const totalQty = filteredFulfillments.reduce((sum, f) => sum + (f.items || []).reduce((itemSum, item) => itemSum + item.quantityIssued, 0), 0);
         const pendingApprovalCount = actionableRequisitions.filter(r => r.status === 'Pending').length;
         return {
             totalFulfillments: filteredFulfillments.length,
@@ -466,10 +469,11 @@ export default function FulfillmentPage() {
 
     const handleOpenAmendDialog = React.useCallback((reqId: string) => {
         const reqToAmend = getRequisitionById(reqId);
-        if (reqToAmend && (getDisplayValue(reqToAmend.status) === 'Approved' || getDisplayValue(reqToAmend.status) === 'Pending' || getDisplayValue(reqToAmend.status) === 'Rejected')) {
+        const status = getDisplayValue(reqToAmend?.status);
+        if (reqToAmend && (status === 'Approved' || status === 'Pending' || status === 'Rejected')) {
             openEditRequisitionDialog(reqId);
         } else {
-            toast({title: "Cannot Amend", description: `Requisition ${getDisplayValue(reqToAmend?.requisitionNumber)} is ${getDisplayValue(reqToAmend?.status)} and cannot be amended.`, variant: "destructive"});
+            toast({title: "Cannot Amend", description: `Requisition ${getDisplayValue(reqToAmend?.requisitionNumber)} is ${status} and cannot be amended.`, variant: "destructive"});
         }
     }, [getRequisitionById, openEditRequisitionDialog, toast]);
 
