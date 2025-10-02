@@ -23,6 +23,7 @@ import {
   AlertCircle as WarningCircle,
   Printer,
   FileText as SummaryIcon,
+  PackageSearch, // New icon for new item requests
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -87,29 +88,30 @@ export function RequisitionSummaryCard({
         totalRequested: number;
         currentStock: number;
         reorderPoint: number;
-        inventoryItemId: string;
+        inventoryItemId: string | null; // Can be null for new items
       }
     > = new Map();
 
     actionableRequisitions.forEach((req) => {
       req.items.forEach((reqItem) => {
         const inventoryItem = inventoryItems.find(
-          (inv) => inv.id === reqItem.itemId || inv.name === reqItem.itemName
+          (inv) => inv.id === reqItem.inventoryItemId || inv.name === reqItem.itemName
         );
-        if (!inventoryItem) return;
 
-        const itemId = inventoryItem.id;
-        if (aggregatedDemands.has(itemId)) {
-          const existing = aggregatedDemands.get(itemId)!;
+        // Use the inventory item's ID if it exists, otherwise a key based on the new item name
+        const itemKey = inventoryItem ? inventoryItem.id : `new_${reqItem.itemName}`;
+        
+        if (aggregatedDemands.has(itemKey)) {
+          const existing = aggregatedDemands.get(itemKey)!;
           existing.totalRequested += reqItem.quantityRequested;
         } else {
-          aggregatedDemands.set(itemId, {
-            inventoryItemId: itemId,
-            itemName: inventoryItem.name,
-            itemUnit: inventoryItem.unit,
+          aggregatedDemands.set(itemKey, {
+            inventoryItemId: inventoryItem?.id || null,
+            itemName: reqItem.itemName, // Always use name from requisition for consistency
+            itemUnit: inventoryItem?.unit || reqItem.itemUnit,
             totalRequested: reqItem.quantityRequested,
-            currentStock: inventoryItem.quantity,
-            reorderPoint: inventoryItem.reorderPoint || 0, 
+            currentStock: inventoryItem?.quantity ?? 0, // Default to 0 if not in inventory
+            reorderPoint: inventoryItem?.reorderPoint || 0,
           });
         }
       });
@@ -126,9 +128,9 @@ export function RequisitionSummaryCard({
     sortedRequisitions.forEach((req) => {
       req.items.forEach((reqItem) => {
         const inventoryItem = inventoryItems.find(
-          (inv) => inv.id === reqItem.itemId || inv.name === reqItem.itemName
+          (inv) => inv.id === reqItem.inventoryItemId || inv.name === reqItem.itemName
         );
-        if (!inventoryItem) return;
+        if (!inventoryItem) return; // Only existing inventory can be fulfilled
 
         const itemId = inventoryItem.id;
         let fulfillableForThisItem = fulfillableMap.get(itemId) || 0;
@@ -148,19 +150,28 @@ export function RequisitionSummaryCard({
 
     return Array.from(aggregatedDemands.values())
       .map((aggItem) => ({
-        itemId: aggItem.inventoryItemId,
+        itemId: aggItem.inventoryItemId, // This will be null for new items
         itemName: aggItem.itemName,
         itemUnit: aggItem.itemUnit,
         totalRequested: aggItem.totalRequested,
         currentStock: aggItem.currentStock,
         reorderPoint: aggItem.reorderPoint,
-        fulfillableBySystemFCFS:
-          fulfillableMap.get(aggItem.inventoryItemId) || 0,
+        // For new items, fulfillable is 0 as they have no stock
+        fulfillableBySystemFCFS: aggItem.inventoryItemId ? (fulfillableMap.get(aggItem.inventoryItemId) || 0) : 0,
       }))
       .sort((a, b) => a.itemName.localeCompare(b.itemName));
   }, [isClient, actionableRequisitions, inventoryItems]);
 
   const getStockStatusBadge = (item: RequisitionSummaryItem) => {
+    // If itemId is null, it's a new item request, not an inventory item.
+    if (item.itemId === null) {
+      return (
+        <Badge variant="outline" className="text-xs border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-300 print-badge-outline">
+          <PackageSearch className="h-3 w-3 mr-1 print-hide-icon" />
+          New Item Request
+        </Badge>
+      );
+    }
     if (item.currentStock <= 0)
       return (
         <Badge variant="destructive" className="text-xs print-badge-outline">
@@ -187,6 +198,14 @@ export function RequisitionSummaryCard({
   };
 
   const getFulfillableStatusBadge = (item: RequisitionSummaryItem) => {
+    // If it's a new item, it cannot be fulfilled from stock.
+    if (item.itemId === null) {
+         return (
+             <Badge variant="secondary" className="text-xs whitespace-nowrap print-badge-outline">
+                 Procurement Needed
+             </Badge>
+         );
+    }
     if (item.fulfillableBySystemFCFS >= item.totalRequested)
       return (
         <Badge variant="success" className="text-xs whitespace-nowrap print-badge-solid">
@@ -299,7 +318,7 @@ export function RequisitionSummaryCard({
                     </TableHeader>
                     <TableBody>
                       {summaryItems.map((item) => (
-                        <TableRow key={item.itemId} className="break-inside-avoid print-item-card">
+                        <TableRow key={item.itemId || item.itemName} className="break-inside-avoid print-item-card">
                           <TableCell className="font-medium">{item.itemName}</TableCell>
                           <TableCell className="text-center">{item.itemUnit || '-'}</TableCell>
                           <TableCell className="text-center">{item.totalRequested}</TableCell>
@@ -338,4 +357,3 @@ export function RequisitionSummaryCard({
     </Card>
   );
 }
-
