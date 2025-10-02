@@ -1,3 +1,4 @@
+
 'use client';
 
 import * as React from 'react';
@@ -160,7 +161,7 @@ export default function InventoryItemsTable({
                     <TableCell className="hidden lg:table-cell">{item.supplier ?? 'N/A'}</TableCell>
                     <TableCell className="hidden lg:table-cell">{item.location ?? 'N/A'}</TableCell>
                     <TableCell className="hidden xl:table-cell">{item.reorderPoint}</TableCell>
-                    <TableCell className="hidden lg:table-cell"><ClientOnlyDate date={item.lastUpdated} /></TableCell>
+                    <TableCell className="hidden lg:table-cell"><ClientOnlyDate date={item.updatedAt} /></TableCell>
                     <TableCell><div className="flex items-center">{item.quantity <= item.reorderPoint ? (<Badge variant="destructive" className="whitespace-nowrap">Low Stock</Badge>) : (<Badge variant="success" className="whitespace-nowrap">In Stock</Badge>)}</div></TableCell>
                     <TableCell className="text-right">
                         <DropdownMenu>

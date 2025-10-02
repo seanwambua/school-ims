@@ -103,14 +103,14 @@ export function ItemForm({
   };
 
   const handleAddNewUnitSubmit = async (values: UnitFormValues) => {
-    const newUnit = await addUnitToStore(values);
-    if (newUnit) {
-      form.setValue('unitId', newUnit.id);
-      toast({ title: "Unit Added", description: `"${getDisplayValue(newUnit.name)}" has been added.` });
+    const {success, data, message} = await addUnitToStore(values);
+    if (success && data) {
+      form.setValue('unitId', data.id);
+      toast({ title: "Unit Added", description: `"${getDisplayValue(data.name)}" has been added.` });
       setIsAddUnitDialogOpen(false);
       newUnitForm.reset();
     } else {
-      newUnitForm.setError("name", {type: "manual", message: useSettingsStore.getState().error || 'Failed to add unit.'});
+      newUnitForm.setError("name", {type: "manual", message: message || 'Failed to add unit.'});
     }
   };
   
@@ -206,7 +206,7 @@ export function ItemForm({
           <FormItem>
             <FormLabel>{isEditing ? 'Current Quantity' : 'Initial Quantity'} *</FormLabel>
             <FormControl>
-              <Input type="number" min="0" placeholder="0" {...field} onChange={e => field.onChange(parseInt(e.target.value, 10) || 0)} />
+              <Input type="number" min="0" placeholder="0" {...field} />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -263,7 +263,7 @@ export function ItemForm({
           <FormItem>
             <FormLabel>Reorder Point</FormLabel>
             <FormControl>
-              <Input type="number" min="0" placeholder="0" {...field} onChange={e => field.onChange(parseInt(e.target.value, 10) || 0)} />
+              <Input type="number" min="0" placeholder="0" {...field} />
             </FormControl>
             <FormDescription>
               Optional. Minimum quantity before reordering. Defaults to 0.
@@ -422,5 +422,3 @@ export function ItemForm({
     </div>
   );
 }
-
-    
