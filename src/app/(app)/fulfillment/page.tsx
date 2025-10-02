@@ -196,7 +196,7 @@ export default function FulfillmentPage() {
         if (!isClient) return [];
         return requisitions.filter(req => {
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'PartiallyIssued';
-            const requesterName = getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name) || '';
+            const requesterName = getDisplayValue(req.requestedByStaffId) || getDisplayValue(req.requestedByGradeId)|| '';
             const matchesSearch = searchTermRequisitions === '' ||
                 getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
                 requesterName.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
@@ -210,7 +210,7 @@ export default function FulfillmentPage() {
         if (!isClient) return { totalFulfillments: 0, requisitionFulfillments: 0, impromptuFulfillments: 0, totalQuantityIssued: 0, pendingApprovals: 0 };
         const reqCount = filteredFulfillments.filter(f => f.type === 'Requisition').length;
         const impCount = filteredFulfillments.filter(f => f.type === 'Impromptu').length;
-        const totalQty = filteredFulfillments.reduce((sum, f) => sum + (f.items || []).reduce((itemSum, item) => itemSum + item.quantityIssued, 0), 0);
+        const totalQty = filteredFulfillments.reduce((sum, f) => sum + (f.items || []).reduce((itemSum: any, item: { quantityIssued: any; }) => itemSum + item.quantityIssued, 0), 0);
         const pendingApprovalCount = actionableRequisitions.filter(r => r.status === 'Pending').length;
         return {
             totalFulfillments: filteredFulfillments.length,
@@ -397,7 +397,7 @@ export default function FulfillmentPage() {
                 return [];
             }
             const req = f.requisitionId ? getRequisitionById(f.requisitionId) : null;
-            return f.items.map(item => ({
+            return f.items.map((item: { itemName: string | null | undefined; quantityIssued: any; }) => ({
                 'Fulfillment ID': f.id || '',
                 'Date Issued': safeFormatDate(f.dateIssued),
                 'Item Name': getDisplayValue(item.itemName) || '',
@@ -483,11 +483,12 @@ export default function FulfillmentPage() {
 
         const success = await updateRequisitionInStore(editingRequisitionId, values);
         if (success) {
+            try {
             toast({ title: "Requisition Amended", description: `Requisition ${getDisplayValue(oldValues.requisitionNumber)} has been amended and reset to Pending.` });
             closeEditRequisitionDialog();
         } catch (error: any) {
             toast({ title: "Error Amending Requisition", description: useRequisitionStore.getState().error || "Failed to amend requisition.", variant: "destructive" });
-        }
+        }}
     }, [editingRequisitionId, requisitionToAmend, updateRequisitionInStore, toast, closeEditRequisitionDialog]);
 
 
@@ -621,7 +622,7 @@ export default function FulfillmentPage() {
                             <Table>
                                 <TableHeader>
                                   <TableRow>
-                                    <TableHead padding="checkbox" className="w-[40px] sm:w-auto">
+                                    <TableHead className="w-[40px] sm:w-auto">
                                       <Checkbox checked={selectAllActionableReqsCheckedState} onCheckedChange={handleSelectAllActionableRequisitions} aria-label="Select all actionable requisitions on this page" disabled={!isClient || currentActionableRequisitions.length === 0}/>
                                     </TableHead>
                                     <TableHead className="w-[50px]">No.</TableHead><TableHead>Req No</TableHead><TableHead>Date</TableHead><TableHead>Requested By</TableHead><TableHead className="hidden md:table-cell">Items</TableHead><TableHead>Status</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
@@ -635,14 +636,14 @@ export default function FulfillmentPage() {
                                     ) : currentActionableRequisitions.length > 0 ? (
                                         currentActionableRequisitions.map((req, index) => (
                                             <TableRow key={req.id} data-state={selectedActionableReqIds.includes(req.id) ? "selected" : ""}>
-                                                <TableCell padding="checkbox"><Checkbox checked={selectedActionableReqIds.includes(req.id)} onCheckedChange={(checked) => handleSelectActionableRequisition(req.id, Boolean(checked))} aria-label={`Select requisition ${getDisplayValue(req.requisitionNumber)}`}/></TableCell>
+                                                <TableCell><Checkbox checked={selectedActionableReqIds.includes(req.id)} onCheckedChange={(checked) => handleSelectActionableRequisition(req.id, Boolean(checked))} aria-label={`Select requisition ${getDisplayValue(req.requisitionNumber)}`}/></TableCell>
                                                 <TableCell>{requisitionStartIndex + index + 1}</TableCell>
                                                 <TableCell className="font-medium">
                                                     {getDisplayValue(req.requisitionNumber)}
                                                     {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
                                                 </TableCell>
                                                 <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
-                                                <TableCell>{getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell>
+                                                <TableCell>{getDisplayValue(req.requestedByStaffId) || getDisplayValue(req.requestedByGradeId)} ({getDisplayValue(req.requestedByType)})</TableCell>
                                                 <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ')}</TableCell>
                                                 <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell>
                                                 <TableCell className="text-right">
@@ -701,7 +702,7 @@ export default function FulfillmentPage() {
                                 <TableHeader><TableRow><TableHead className="w-[40px] sm:w-auto"><Checkbox checked={selectAllFulfillmentsCheckedState} onCheckedChange={handleSelectAllFulfillments} aria-label="Select all fulfillment records on this page" disabled={!isClient || currentFulfillmentRecords.length === 0}/></TableHead><TableHead className="w-[50px]">No.</TableHead><TableHead>Date</TableHead><TableHead>Items Fulfilled</TableHead><TableHead>Fulfilled To</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Req No.</TableHead><TableHead className="hidden lg:table-cell">Notes</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                                 <TableBody>
                                     {!isClient ? ( Array(FULFILLMENTS_PER_PAGE).fill(null).map((_, index) => ( <TableRow key={`skeleton-fulfillment-${index}`}><TableCell><Skeleton className="h-5 w-5 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-10 rounded" ></Skeleton></TableCell><TableCell><Skeleton className="h-5 w-24 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-32 rounded" /></TableCell><TableCell><Skeleton className="h-5 w-28 rounded" /></TableCell><TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell><TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-16 rounded" /></TableCell><TableCell className="hidden lg:table-cell"><Skeleton className="h-5 w-36 rounded" /></TableCell><TableCell className="text-right"><Skeleton className="h-8 w-8 rounded" /></TableCell></TableRow> ))
-                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map(i => getDisplayValue(i.itemName)).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map(i => `${getDisplayValue(i.itemName)} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name)} ({getDisplayValue(fulfillment.issuedToType)})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{getDisplayValue(fulfillment.type)}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getDisplayValue(getRequisitionById(fulfillment.requisitionId)?.requisitionNumber) || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{getDisplayValue(fulfillment.notes) ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
+                                    ) : currentFulfillmentRecords.length > 0 ? ( currentFulfillmentRecords.map((fulfillment, index) => ( <TableRow key={fulfillment.id} data-state={isClient && selectedFulfillmentIds.includes(fulfillment.id) ? "selected" : ""}><TableCell><Checkbox checked={selectedFulfillmentIds.includes(fulfillment.id)} onCheckedChange={(checked) => handleSelectFulfillment(fulfillment.id, Boolean(checked))} aria-label={`Select fulfillment record for ${fulfillment.items.map((i: { itemName: string | null | undefined; }) => getDisplayValue(i.itemName)).join(', ')}`}/></TableCell><TableCell>{fulfillmentStartIndex + index + 1}</TableCell><TableCell><ClientOnlyDate date={fulfillment.dateIssued} /></TableCell><TableCell className="font-medium truncate max-w-sm">{fulfillment.items.map((i: { itemName: string | null | undefined; quantityIssued: any; }) => `${getDisplayValue(i.itemName)} (${i.quantityIssued})`).join(', ')}</TableCell><TableCell>{getDisplayValue(fulfillment.issuedToStaff?.name) || getDisplayValue(fulfillment.issuedToGrade?.name)} ({getDisplayValue(fulfillment.issuedToType)})</TableCell><TableCell><Badge variant={fulfillment.type === 'Requisition' ? 'secondary' : 'outline'} className="whitespace-nowrap">{getDisplayValue(fulfillment.type)}</Badge></TableCell><TableCell className="hidden md:table-cell">{fulfillment.requisitionId ? getDisplayValue(getRequisitionById(fulfillment.requisitionId)?.requisitionNumber) || 'N/A' : 'N/A'}</TableCell><TableCell className="hidden lg:table-cell truncate max-w-xs">{getDisplayValue(fulfillment.notes) ?? '-'}</TableCell><TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Actions</DropdownMenuLabel><DropdownMenuItem onClick={() => handleOpenViewFulfillmentDialog(fulfillment.id)}><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem><DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Slip</DropdownMenuItem><DropdownMenuItem onSelect={() => { setSelectedFulfillmentIds([fulfillment.id]); setIsBatchDeleteFulfillmentDialogOpen(true); }} className="text-destructive focus:text-destructive focus:bg-destructive/10"><Trash2 className="mr-2 h-4 w-4" /> Delete Record</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell></TableRow> ))
                                     ) : ( <TableRow><TableCell colSpan={9} className="h-24 text-center">No fulfillment records found matching your criteria.</TableCell></TableRow> )}
                                 </TableBody>
                             </Table>
@@ -795,7 +796,7 @@ export default function FulfillmentPage() {
                         </DialogHeader>
                         {viewingFulfillment ? (
                             <div className="grid gap-3 py-4 text-sm max-h-[60vh] overflow-y-auto">
-                                <p><span className="font-semibold">Fulfilled To:</span> {getDisplayValue(viewingFulfillment.issuedToStaff?.name) || getDisplayValue(viewingFulfillment.issuedToGrade?.name)} ({getDisplayValue(viewingFulfillment.issuedToType)})</p>
+                                <p><span className="font-semibold">Fulfilled To:</span> {getDisplayValue(viewingFulfillment.issuedToStaffId) || getDisplayValue(viewingFulfillment.issuedToGradeId)} ({getDisplayValue(viewingFulfillment.issuedToType)})</p>
                                 <p><span className="font-semibold">Fulfilled By:</span> {getDisplayValue(viewingFulfillment.issuedBy?.name) || getDisplayValue(viewingFulfillment.issuedById)}</p>
                                 <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{getDisplayValue(viewingFulfillment.type)}</Badge></div>
                                 {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getDisplayValue(getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber) || viewingFulfillment.requisitionId}</p>}
@@ -828,7 +829,7 @@ export default function FulfillmentPage() {
                         {viewingRequisition ? (
                             <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                                 <div className="space-y-1">
-                                    <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name) || getDisplayValue(viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
+                                    <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaffId) || getDisplayValue(viewingRequisition.requestedByGradeId)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
                                     <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{getDisplayValue(viewingRequisition.status)}</Badge></div>
                                     {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {getDisplayValue(viewingRequisition.reason)}</p>}
                                     {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById)}</p>}

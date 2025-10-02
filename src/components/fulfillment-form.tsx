@@ -26,7 +26,8 @@ import {
 } from "@/components/ui/select";
 import type { Item, StaffMember, Grade, Requisition, FulfillmentItem as FulfillmentItemType } from '@/lib/types';
 import type { FulfillmentFormValues } from '@/lib/schemas';
-import { useInventoryStore, useFulfillmentStore } from '@/lib/store';
+import { useInventoryStore, useFulfillmentStore, useSettingsStore } from '@/lib/store';
+import { getDisplayValue } from '@/lib/utils';
 // import { Badge } from '@/components/ui/badge'; // Not used in this component directly
 
 const recipientTypes = [
@@ -53,6 +54,8 @@ export function FulfillmentForm({
   linkedRequisition,
 }: FulfillmentFormProps) {
   const { items: inventoryItems, getItemById } = useInventoryStore();
+  const { staffMembers: allStaff } = useSettingsStore(); // Use for name lookup
+  const { grades: allGrades } = useSettingsStore(); // Use for name lookup
   const { fulfillments: allFulfillments } = useFulfillmentStore();
 
   const { fields, append, remove } = useFieldArray({
@@ -66,14 +69,14 @@ export function FulfillmentForm({
     const existingFulfillmentsForReq = allFulfillments.filter(f => f.requisitionId === linkedRequisition.id);
 
     return linkedRequisition.items.map(reqItem => {
-        const stockItem = getItemById(reqItem.itemId || '') || inventoryItems.find(inv => inv.name === reqItem.itemName && !reqItem.itemId);
+        const stockItem = getItemById(reqItem.inventoryItemId || '') || inventoryItems.find(inv => inv.name === reqItem.itemName && !reqItem.inventoryItemId);
         const availableStock = stockItem ? stockItem.quantity : 0;
         
         const alreadyIssuedForThisItem = existingFulfillmentsForReq // This is Fulfillment[]
             .flatMap(ful => ful.items) // This gives FulfillmentItemType[]
             .filter(fi => { // fi is FulfillmentItemType
-                if (reqItem.itemId) { // reqItem is RequisitionItem from the linkedRequisition
-                    return fi.itemId === reqItem.itemId;
+                if (reqItem.inventoryItemId) { // reqItem is RequisitionItem from the linkedRequisition
+                    return fi.inventoryItemId === reqItem.inventoryItemId;
                 }
                 // Otherwise, if the requisition item was a new item (no ID), match by name
                 return fi.itemName === reqItem.itemName;
@@ -87,7 +90,7 @@ export function FulfillmentForm({
         }
 
         return {
-            itemId: stockItem?.id || reqItem.itemId || '', // Prioritize stockItem ID if resolved
+            itemId: stockItem?.id || reqItem.inventoryItemId || '', // Prioritize stockItem ID if resolved
             itemName: stockItem?.name || reqItem.itemName,
             quantityIssued: quantityToIssueDefault,
             _maxIssuable: Math.min(availableStock, remainingRequested), // Max that *can* be issued now
@@ -101,8 +104,8 @@ export function FulfillmentForm({
 
   React.useEffect(() => {
     if (linkedRequisition && reqItemsForForm) {
-        form.setValue('recipientType', linkedRequisition.requestedBy.type, { shouldValidate: true });
-        form.setValue('recipientId', linkedRequisition.requestedBy.id, { shouldValidate: true });
+        form.setValue('recipientType', linkedRequisition.requestedByType, { shouldValidate: true });
+        form.setValue('recipientId', linkedRequisition.requestedByStaffId || linkedRequisition.requestedByGradeId || "", { shouldValidate: true });
         form.setValue('notes', linkedRequisition.reason || '', { shouldValidate: true }); 
         form.setValue('requisitionId', linkedRequisition.id, { shouldValidate: true });
         
@@ -114,6 +117,19 @@ export function FulfillmentForm({
         }
     }
   }, [linkedRequisition, reqItemsForForm, form]);
+
+  const getLinkedRequisitionerName = () => {
+    if (!linkedRequisition) return 'N/A';
+    if (linkedRequisition.requestedByType === 'Staff') {
+      const staff = allStaff.find(s => s.id === linkedRequisition.requestedByStaffId);
+      return getDisplayValue(staff?.name);
+    }
+    if (linkedRequisition.requestedByType === 'Grade') {
+      const grade = allGrades.find(g => g.id === linkedRequisition.requestedByGradeId);
+      return getDisplayValue(grade?.name);
+    }
+    return 'Unknown';
+  };
 
 
   const selectedRecipientType = form.watch("recipientType");
@@ -130,7 +146,7 @@ export function FulfillmentForm({
                 <FormLabel>Fulfill To (Type) *</FormLabel>
                 {isLinked && linkedRequisition ? (
                     <p className="text-sm p-2 h-10 flex items-center rounded-md border border-input bg-muted">
-                        {linkedRequisition.requestedBy.type}
+                        {linkedRequisition.requestedByType}
                     </p>
                 ) : (
                     <Select
@@ -162,10 +178,10 @@ export function FulfillmentForm({
             name="recipientId"
             render={({ field }) => (
                 <FormItem>
-                <FormLabel>Specific {isLinked && linkedRequisition ? linkedRequisition.requestedBy.type : (selectedRecipientType || 'Recipient')} *</FormLabel>
+                <FormLabel>Specific {isLinked && linkedRequisition ? linkedRequisition.requestedByType : (selectedRecipientType || 'Recipient')} *</FormLabel>
                  {isLinked && linkedRequisition ? (
                     <p className="text-sm p-2 h-10 flex items-center rounded-md border border-input bg-muted">
-                        {linkedRequisition.requestedBy.name}
+                        {getLinkedRequisitionerName()}
                     </p>
                  ) : (
                     <Select
@@ -346,4 +362,3 @@ export function FulfillmentForm({
     </div>
   );
 }
-
