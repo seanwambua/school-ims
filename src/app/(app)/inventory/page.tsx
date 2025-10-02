@@ -144,8 +144,7 @@ export default function InventoryPage() {
   const [isBatchDeleteItemDialogOpen, setIsBatchDeleteItemDialogOpen] = React.useState(false);
   const [isBatchDeleteLocationDialogOpen, setIsBatchDeleteLocationDialogOpen] = React.useState(false);
 
-  const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
-  const [isExportMenuContextLoading, setIsExportMenuContextLoading] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState(false);
 
 
   React.useEffect(() => {
@@ -227,7 +226,7 @@ export default function InventoryPage() {
         name: getDisplayValue(locationToEdit.name),
         description: getDisplayValue(locationToEdit.description),
     });
-  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit]);
+  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit, editLocationForm]);
 
   const handleOpenAddItemDialogInternal = React.useCallback(() => {
     addItemForm.reset(defaultItemFormValues);
@@ -519,17 +518,10 @@ export default function InventoryPage() {
     [isLoadingInventoryStore, isInventoryImportProcessing]
   );
 
-  const handleExportMenuOpenChange = React.useCallback((open: boolean) => {
-    setExportMenuOpen(open);
-    if (open) {
-      setIsExportMenuContextLoading(pageIsLoading);
-    }
-  }, [pageIsLoading]);
-
-  const handleExportDecryptedInventoryCSV = React.useCallback(() => {
-    if (isExportMenuContextLoading) return;
-
-    setIsExportMenuContextLoading(true);
+  const handleExportInventoryCSV = React.useCallback(() => {
+    if (isExporting) return;
+    setIsExporting(true);
+    
     try {
       const itemsToExport = storeItems.map(item => {
         const categoryObj = categories.find(c => c.id === item.categoryId);
@@ -562,10 +554,9 @@ export default function InventoryPage() {
       exportDataToCSV(itemsToExport, filename);
       toast({ title: "Inventory Exported", description: "Inventory data has been exported to CSV."});
     } finally {
-      setIsExportMenuContextLoading(false);
-      setExportMenuOpen(false);
+      setIsExporting(false);
     }
-  }, [isExportMenuContextLoading, storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
+  }, [isExporting, storeItems, categories, units, storeLocationsFromInventoryStore, suppliers, toast]);
 
 
   const isSelectAllLocationsIndeterminate = selectedLocationIds.length > 0 && selectedLocationIds.length < locationsForDisplay.length;
@@ -690,24 +681,19 @@ export default function InventoryPage() {
                   <Upload className="mr-2 h-4 w-4" /> Import Items
                 </Button>
 
-                 {/* Export Dropdown */}
-                <DropdownMenu open={exportMenuOpen} onOpenChange={handleExportMenuOpenChange}>
-                  <DropdownMenuTrigger
-                    className={cn(buttonVariants({ variant: "outline" }), "w-full xs:w-auto")}
-                    // disabled={pageIsLoading} // Removed to prevent loops
-                  >
-                    <FileDown className="mr-2 h-4 w-4" /> Export Options
-                    {isExportMenuContextLoading && <span className="ml-2">...</span>}
+                 {/* Export Dropdown - UNCONTROLLED */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                     <Button variant="outline" className="w-full xs:w-auto">
+                        <FileDown className="mr-2 h-4 w-4" /> Export Options
+                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                      onSelect={() => {
-                        // setExportMenuOpen(false); // Already handled by onOpenChange on parent and in handleExport function
-                        setTimeout(handleExportDecryptedInventoryCSV, 0);
-                      }}
-                      disabled={isExportMenuContextLoading}
+                      onSelect={handleExportInventoryCSV}
+                      disabled={isExporting}
                     >
                       CSV File
                     </DropdownMenuItem>
