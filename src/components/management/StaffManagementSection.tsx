@@ -112,8 +112,7 @@ export function StaffManagementSection() {
         form.reset({ name: "", role: "", department: "", email: "", phone: "" });
     }
 
-    const handleStaffDialogSubmit = (values: StaffFormValues) => {
-        // Values from the form are plain text. They will be prepared for storage by the store actions.
+    const handleStaffDialogSubmit = async (values: StaffFormValues) => {
         const staffPayload = {
             name: values.name,
             role: values.role,
@@ -122,31 +121,35 @@ export function StaffManagementSection() {
             phone: values.phone,
         };
         
+        const handleError = (message: string) => {
+            const lowerCaseMessage = message.toLowerCase();
+            let field: 'name' | 'email' | 'role' = 'role'; // default to role
+            if (lowerCaseMessage.includes('name')) {
+                field = 'name';
+            } else if (lowerCaseMessage.includes('email')) {
+                field = 'email';
+            }
+            form.setError(field, { type: "manual", message });
+            toast({ title: "Error", description: message, variant: "destructive" });
+        };
+        
         if (editingStaffId && staffToEdit) {
-            const oldValuesDisplay = { // For logging, use display values of old state
-                name: getDisplayValue(staffToEdit.name),
-                role: getDisplayValue(staffToEdit.role),
-                department: getDisplayValue(staffToEdit.department),
-            };
-            const result = updateStaffMemberInStore(editingStaffId, staffPayload); // Store action handles encryption
-             if(result.success && result.data){
-                // logAuditEvent({action: 'UPDATE_STAFF', details: `Updated staff member from "${oldValuesDisplay.name}" to "${values.name}" (ID: ${editingStaffId})`, status: 'success', userContext: currentUser, targetId: editingStaffId, previousState: oldValuesDisplay, newState: values}); // Audit logging disabled
-                toast({ title: "Staff Updated", description: `"${values.name}" updated.` });
+            const success = await updateStaffMemberInStore(editingStaffId, staffPayload);
+             if(success){
+                const updatedStaff = getStaffMemberById(editingStaffId);
+                toast({ title: "Staff Updated", description: `"${getDisplayValue(updatedStaff?.name)}" updated.` });
                 handleCloseStaffFormDialogInternal();
             } else {
-                form.setError(result.message?.toLowerCase().includes("name") ? "name" : "role", {type: "manual", message: result.message || "Failed to update staff member."});
-                toast({ title: "Error", description: result.message || "Failed to update staff member.", variant: "destructive"});
+                handleError(useSettingsStore.getState().error || "Failed to update staff member.");
             }
 
         } else {
-            const result = addStaffMemberToStore(staffPayload); // Store action handles encryption
-            if(result.success && result.data){
-                // logAuditEvent({action: 'ADD_STAFF', details: `Added staff member "${values.name}"`, status: 'success', userContext: currentUser, targetId: result.data.id, newState: values}); // Audit logging disabled
-                toast({ title: "Staff Added", description: `"${values.name}" added.` });
+            const result = await addStaffMemberToStore(staffPayload);
+            if(result){
+                toast({ title: "Staff Added", description: `"${getDisplayValue(result.name)}" added.` });
                 handleCloseStaffFormDialogInternal();
             } else {
-                 form.setError(result.message?.toLowerCase().includes("name") ? "name" : "role", {type: "manual", message: result.message || "Failed to add staff member."});
-                 toast({ title: "Error", description: result.message || "Failed to add staff member.", variant: "destructive"});
+                 handleError(useSettingsStore.getState().error || "Failed to add staff member.");
             }
         }
     };
@@ -156,27 +159,28 @@ export function StaffManagementSection() {
         setIsDeleteStaffAlertDialogOpen(true);
     };
 
-    const executeDeleteStaff = () => {
+    const executeDeleteStaff = async () => {
         const staffToDelete = staffAboutToBeDeleted ? getStaffMemberById(staffAboutToBeDeleted.id) : null;
         if (staffToDelete) {
             const displayStaffName = getDisplayValue(staffToDelete.name);
-            deleteStaffMemberFromStore(staffToDelete.id);
-            // logAuditEvent({action: 'DELETE_STAFF', details: `Deleted staff member "${displayStaffName}"`, status: 'success', userContext: currentUser, targetId: staffToDelete.id, previousState: {name: displayStaffName, role: getDisplayValue(staffToDelete.role)}}); // Audit logging disabled
-            toast({ title: "Staff Member Deleted", description: `"${displayStaffName}" removed.`, variant: "destructive" });
+            const success = await deleteStaffMemberFromStore(staffToDelete.id);
+            if (success) {
+                toast({ title: "Staff Member Deleted", description: `"${displayStaffName}" removed.`, variant: "destructive" });
+            } else {
+                toast({ title: "Error Deleting Staff Member", description: useSettingsStore.getState().error || `Could not delete ${displayStaffName}.`, variant: "destructive" });
+            }
             setIsDeleteStaffAlertDialogOpen(false);
             setStaffToDeleteId(null);
         }
     };
 
-    const executeBatchDeleteStaff = () => {
-        const staffToDeleteDetails = selectedStaffIds
-            .map(id => getStaffMemberById(id))
-            .filter(Boolean)
-            .map(s => ({ id: s!.id, name: getDisplayValue(s!.name) })); // Get display names for logging
-
-        deleteMultipleStaffMembers(selectedStaffIds);
-        // logAuditEvent({action: 'BATCH_DELETE_STAFF', details: `Deleted ${selectedStaffIds.length} staff members. IDs: ${selectedStaffIds.join(', ')}`, status: 'success', userContext: currentUser, previousState: staffToDeleteDetails}); // Audit logging disabled
-        toast({ title: `${selectedStaffIds.length} Staff Member(s) Deleted`, description: "Selected staff members have been removed." });
+    const executeBatchDeleteStaff = async () => {
+        const success = await deleteMultipleStaffMembers(selectedStaffIds);
+        if (success) {
+            toast({ title: `${selectedStaffIds.length} Staff Member(s) Deleted`, description: "Selected staff members have been removed." });
+        } else {
+            toast({ title: "Batch Delete Error", description: useSettingsStore.getState().error || "Failed to delete some or all staff members.", variant: "destructive" });
+        }
         setIsBatchDeleteStaffDialogOpen(false);
         setSelectedStaffIds([]);
     };
@@ -191,7 +195,6 @@ export function StaffManagementSection() {
     const displayStaffMembers = React.useMemo(() => {
         if (!isClient) return [];
         return storeStaffMembers
-            .filter(s => s && typeof s.id === 'string' && s.id.trim() !== "" && typeof s.name === 'string' && s.name.trim() !== "")
             .map(s => ({
                 ...s,
                 name: getDisplayValue(s.name),
@@ -283,4 +286,3 @@ export function StaffManagementSection() {
         </Card>
     );
 }
-
