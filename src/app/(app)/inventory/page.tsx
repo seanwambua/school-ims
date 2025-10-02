@@ -213,7 +213,7 @@ export default function InventoryPage() {
       toast({ title: "Error", description: "Item to edit was not found.", variant: "destructive"});
       editItemForm.reset(defaultItemFormValues);
     }
-  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen, getItemById, toast, uiStore.closeEditItemDialog]);
+  }, [uiStore.editingItemId, uiStore.isEditItemDialogOpen]);
 
   React.useEffect(() => {
     if (!locationToEdit || !uiStore.isEditLocationDialogOpen) {
@@ -226,7 +226,7 @@ export default function InventoryPage() {
         name: getDisplayValue(locationToEdit.name),
         description: getDisplayValue(locationToEdit.description),
     });
-  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit, editLocationForm]);
+  }, [uiStore.editingLocationId, uiStore.isEditLocationDialogOpen, locationToEdit]);
 
   const handleOpenAddItemDialogInternal = React.useCallback(() => {
     addItemForm.reset(defaultItemFormValues);
@@ -681,24 +681,16 @@ export default function InventoryPage() {
                   <Upload className="mr-2 h-4 w-4" /> Import Items
                 </Button>
 
-                 {/* Export Dropdown - UNCONTROLLED */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                     <Button variant="outline" className="w-full xs:w-auto">
-                        <FileDown className="mr-2 h-4 w-4" /> Export Options
-                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Export Inventory As</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onSelect={handleExportInventoryCSV}
-                      disabled={isExporting}
-                    >
-                      CSV File
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                 {/* Export Button - Replaces Dropdown */}
+                <Button
+                  onClick={handleExportInventoryCSV}
+                  variant="outline"
+                  className="w-full xs:w-auto"
+                  disabled={isExporting || pageIsLoading}
+                >
+                  <FileDown className="mr-2 h-4 w-4" />
+                  {isExporting ? 'Exporting...' : 'Export CSV'}
+                </Button>
               </div>
             </div>
 
