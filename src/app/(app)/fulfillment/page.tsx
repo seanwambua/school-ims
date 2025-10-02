@@ -1,17 +1,16 @@
 
- 'use client';
+'use client';
 
 import * as React from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Unlock, Settings2, FilePenLine, Save, AlertCircle, HelpCircle } from "lucide-react"; // Removed Lock
+import { MoreHorizontal, PlusCircle, Eye, Printer, FileDown, ChevronLeft, ChevronRight, Trash2, Truck, ListChecks, Zap, Package, CheckCircle, XCircle, FileText, Upload, Settings2, FilePenLine, Save } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
-    DropdownMenuGroup,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -57,11 +56,11 @@ import { fulfillmentFormSchema, type FulfillmentFormValues, requisitionFormSchem
 import { FulfillmentForm, baseDefaultFulfillmentFormValues } from '@/components/fulfillment-form';
 import { RequisitionForm, defaultRequisitionFormValues } from '@/components/requisition-form';
 import Link from 'next/link';
-import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog';
+// import { FulfillmentImportDialog } from '@/components/fulfillment-import-dialog'; // Removed
 import { useRouter as useNextRouter } from 'next/navigation';
 import { RequisitionSummaryCard } from '@/components/requisition-summary-card';
 import { motion as fm } from "framer-motion";
-import { exportDataToCSV, downloadTextFile, safeFormatDate, cn, getDisplayValue } from '@/lib/utils'; // Removed mockEncrypt, mockDecrypt
+import { exportDataToCSV, downloadTextFile, safeFormatDate, cn, getDisplayValue } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 
@@ -80,20 +79,9 @@ const pageVariants = {
   },
 };
 
-type ParsedFulfillmentItemForPreview = Partial<Fulfillment> & {
-    _originalRow?: any;
-    _importErrors?: string[];
-    _rowIndex?: number;
-    _resolvedItemName?: string;
-    _resolvedRecipientName?: string;
-    _resolvedRequisitionNumber?: string;
-    _insufficientStock?: boolean;
-};
-
-
 export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId, setFulfillments: setFulfillmentsInStore, fetchFulfillments } = useFulfillmentStore();
-    const { getItemById, updateItem: updateInventoryItem, items: inventoryItems, fetchItems } = useInventoryStore();
+    const { getItemById: getInventoryItemById, updateItem: updateInventoryItem, items: inventoryItems, fetchItems } = useInventoryStore();
     const { staffMembers, grades, fetchStaffMembers, fetchGrades } = useSettingsStore();
     const {
         requisitions, getRequisitionById, updateRequisitionStatus,
@@ -103,7 +91,6 @@ export default function FulfillmentPage() {
     const router = useNextRouter();
     const {
         isAddFulfillmentDialogOpen, openAddFulfillmentDialog, closeAddFulfillmentDialog, fulfillingRequisitionId,
-        isFulfillmentImportDialogOpen, openFulfillmentImportDialog, closeFulfillmentImportDialog,
         isEditRequisitionDialogOpen, editingRequisitionId, openEditRequisitionDialog, closeEditRequisitionDialog,
     } = useUIDialogStore();
 
@@ -175,7 +162,7 @@ export default function FulfillmentPage() {
                 })),
             });
         }
-    }, [requisitionToAmend, isEditRequisitionDialogOpen, editRequisitionForm]);
+    }, [requisitionToAmend, isEditRequisitionDialogOpen]);
 
 
     const linkedRequisitionForDialog = React.useMemo(() => {
@@ -511,22 +498,8 @@ export default function FulfillmentPage() {
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <h1 className="text-2xl sm:text-3xl font-bold">Fulfillment Center</h1>
                     <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                         <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="outline" className="w-full sm:w-auto">
-                                    <Upload className="mr-2 h-4 w-4" /> Import Fulfillments
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Import Fulfillments Via</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem onSelect={openFulfillmentImportDialog}>
-                                    <Unlock className="mr-2 h-4 w-4" /> Import (CSV)
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
                         <Button onClick={handleExportFulfillments} variant="outline" className="w-full sm:w-auto">
-                            <FileDown className="mr-2 h-4 w-4" /> Export Fulfillments (CSV)
+                            <FileDown className="mr-2 h-4 w-4" /> Export Fulfillments
                         </Button>
                         <Button onClick={() => handleOpenDialogAndSetReqId()} className="w-full sm:w-auto"> <PlusCircle className="mr-2 h-4 w-4" /> New Impromptu Fulfillment </Button>
                     </div>
@@ -945,13 +918,7 @@ export default function FulfillmentPage() {
                     </AlertDialogContent>
                 </AlertDialog>
 
-
-                <FulfillmentImportDialog
-                    isOpen={isFulfillmentImportDialogOpen}
-                    onClose={closeFulfillmentImportDialog}
-                />
             </fm.div>
         </RHFFormProvider>
     );
 }
-
