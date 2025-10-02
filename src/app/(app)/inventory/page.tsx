@@ -680,7 +680,7 @@ export default function InventoryPage() {
                   <Upload className="mr-2 h-4 w-4" /> Import Items
                 </Button>
 
-                 {/* Export Button - Replaces Dropdown */}
+                 {/* Export Button */}
                 <Button
                   onClick={handleExportInventoryCSV}
                   variant="outline"

@@ -131,7 +131,6 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   const [isPreviewStep, setIsPreviewStep] = React.useState(false);
   const [previewData, setPreviewData] = React.useState<ParsedItem[]>([]);
 
-  const [internalIsLoading, setInternalIsLoading] = React.useState(false); // Renamed internal loading state
   const [mappingErrors, setMappingErrors] = React.useState<string[]>([]);
 
   React.useEffect(() => {
@@ -143,17 +142,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
   }, [isOpen, fetchCategories, fetchUnits, fetchSuppliers, fetchLocations]);
 
-  React.useEffect(() => {
-    // Sync internal loading state with global UI store state for inventory import
-    uiStore.setIsInventoryImportProcessing(internalIsLoading);
-  }, [internalIsLoading, uiStore]);
-
 
   const resetState = () => {
     setFile(null); setFileName(null); setRawParsedRows([]); setFileHeaders([]);
     setUserColumnMappings(initialUserColumnMappings);
     setIsMappingStep(false); setIsPreviewStep(false); setPreviewData([]);
-    setInternalIsLoading(false); setMappingErrors([]);
+    uiStore.setIsInventoryImportProcessing(false); setMappingErrors([]);
   };
 
   const onCloseDialog = () => { resetState(); onClose(); };
@@ -171,7 +165,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
   };
 
   const parseFile = (selectedFile: File) => {
-    setInternalIsLoading(true);
+    uiStore.setIsInventoryImportProcessing(true);
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
@@ -205,7 +199,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
       } catch (error) {
         toast({ title: "Error Parsing File", description: (error as Error).message, variant: "destructive" });
       } finally {
-        setInternalIsLoading(false);
+        uiStore.setIsInventoryImportProcessing(false);
       }
     };
     reader.readAsText(selectedFile);
@@ -319,7 +313,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         return;
     }
 
-    setInternalIsLoading(true);
+    uiStore.setIsInventoryImportProcessing(true);
     let successCount = 0;
     let errorCount = 0;
     let skippedCount = 0;
@@ -493,7 +487,7 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
     }
 
     setPreviewData(finalDataForImportProcessing); 
-    setInternalIsLoading(false);
+    uiStore.setIsInventoryImportProcessing(false);
 
     if (successCount > 0) {
       toast({ title: "Import Processed", description: `${successCount} item(s) processed successfully (added or updated).` });
@@ -554,14 +548,14 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
         {!isMappingStep && !isPreviewStep && (
             <div className="grid gap-4 py-4">
             <Label htmlFor="inventory-file-upload">Upload CSV File</Label>
-            <Input id="inventory-file-upload" type="file" accept=".csv" onChange={handleFileChange} disabled={internalIsLoading} />
+            <Input id="inventory-file-upload" type="file" accept=".csv" onChange={handleFileChange} disabled={uiStore.isInventoryImportProcessing} />
             {fileName && <p className="text-sm text-muted-foreground">Selected file: {fileName}</p>}
             </div>
         )}
         
-        {internalIsLoading && <div className="flex justify-center items-center py-10 flex-grow min-h-0"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing, please wait...</p></div>}
+        {uiStore.isInventoryImportProcessing && <div className="flex justify-center items-center py-10 flex-grow min-h-0"><HelpCircle className="animate-spin h-8 w-8 text-primary mr-2" /> <p>Processing, please wait...</p></div>}
 
-        {isMappingStep && !internalIsLoading && fileHeaders.length > 0 && (
+        {isMappingStep && !uiStore.isInventoryImportProcessing && fileHeaders.length > 0 && (
           <div className="flex-grow flex flex-col min-h-0 space-y-4 py-4">
             <h3 className="text-lg font-semibold">Map Your File Columns</h3>
             <p className="text-sm text-muted-foreground">
@@ -589,12 +583,12 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                 </div>
             </ScrollArea>
             <div className="pt-4 flex justify-end flex-shrink-0">
-                <Button onClick={handleConfirmMapping} disabled={!allRequiredFieldsMapped || internalIsLoading}>Confirm Mappings &amp; Preview</Button>
+                <Button onClick={handleConfirmMapping} disabled={!allRequiredFieldsMapped || uiStore.isInventoryImportProcessing}>Confirm Mappings &amp; Preview</Button>
             </div>
           </div>
         )}
 
-        {isPreviewStep && !internalIsLoading && previewData.length > 0 && (
+        {isPreviewStep && !uiStore.isInventoryImportProcessing && previewData.length > 0 && (
           <div className="flex-grow flex flex-col min-h-0 space-y-2 py-4">
             <h3 className="text-lg font-semibold">Reconciliation Preview</h3>
             <p className="text-sm text-muted-foreground">Review data. Rows with errors (red) or potential duplicates (yellow) need attention. Resolve duplicates before importing.</p>
@@ -678,13 +672,13 @@ export function InventoryImportDialog({ isOpen, onClose }: InventoryImportDialog
                  </ScrollArea>
             )}
             <div className="pt-4 flex justify-end flex-shrink-0"> 
-                <Button onClick={handleImportConfirm} disabled={internalIsLoading || previewData.length === 0 || !allDuplicatesResolved || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._duplicateResolutionAction === 'skip_import' || (item._isPotentialDuplicate && !item._duplicateResolutionAction))}>
-                    {internalIsLoading ? 'Importing...' : `Confirm Import (${previewData.filter(item => ((!item._importErrors || item._importErrors.length === 0) || (item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import' && (item._duplicateResolutionAction !== 'map_to_existing' || item._selectedExistingItemId) ) ) && !((item._importErrors && item._importErrors.length > 0) && !(item._isPotentialDuplicate && (item._duplicateResolutionAction === 'import_as_new' || item._duplicateResolutionAction === 'map_to_existing')))).length} valid)`}
+                <Button onClick={handleImportConfirm} disabled={uiStore.isInventoryImportProcessing || previewData.length === 0 || !allDuplicatesResolved || previewData.every(item => (item._importErrors && item._importErrors.length > 0) || item._duplicateResolutionAction === 'skip_import' || (item._isPotentialDuplicate && !item._duplicateResolutionAction))}>
+                    {uiStore.isInventoryImportProcessing ? 'Importing...' : `Confirm Import (${previewData.filter(item => ((!item._importErrors || item._importErrors.length === 0) || (item._isPotentialDuplicate && item._duplicateResolutionAction && item._duplicateResolutionAction !== 'skip_import' && (item._duplicateResolutionAction !== 'map_to_existing' || item._selectedExistingItemId) ) ) && !((item._importErrors && item._importErrors.length > 0) && !(item._isPotentialDuplicate && (item._duplicateResolutionAction === 'import_as_new' || item._duplicateResolutionAction === 'map_to_existing')))).length} valid)`}
                 </Button>
             </div>
           </div>
         )}
-         {isPreviewStep && !internalIsLoading && previewData.length === 0 && (
+         {isPreviewStep && !uiStore.isInventoryImportProcessing && previewData.length === 0 && (
             <div className="py-10 text-center text-muted-foreground flex-grow min-h-0">
                 <p>No data rows were found/parsed. Check file or mappings.</p>
             </div>
