@@ -140,7 +140,7 @@ export function RequisitionForm({
 
 
   const handleAddNewUnit = async (index: number, values: UnitFormValues) => {
-    const result = await addUnit(values);
+    const result = await addUnit({ name: values.name.trim() });
     if (result.success && result.data) {
       form.setValue(`items.${index}.itemUnit`, result.data.name, { shouldValidate: true });
       toast({ title: "Unit Added", description: `Successfully added unit "${result.data.name}".` });
