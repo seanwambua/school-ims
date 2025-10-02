@@ -196,7 +196,7 @@ export default function FulfillmentPage() {
         if (!isClient) return [];
         return requisitions.filter(req => {
             const isActionableStatus = req.status === 'Pending' || req.status === 'Approved' || req.status === 'PartiallyIssued';
-            const requesterName = getDisplayValue(req.requestedByStaffId) || getDisplayValue(req.requestedByGradeId)|| '';
+            const requesterName = getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name) || '';
             const matchesSearch = searchTermRequisitions === '' ||
                 getDisplayValue(req.requisitionNumber).toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
                 requesterName.toLowerCase().includes(searchTermRequisitions.toLowerCase()) ||
@@ -324,39 +324,87 @@ export default function FulfillmentPage() {
             return;
         }
 
-        const fulfillmentItemsForRecord: Array<Omit<FulfillmentItem, 'id'|'fulfillmentId'|'createdAt'|'updatedAt'>> = [];
-
         for (const fulfilledItem of itemsToProcess) {
             const stockItem = getInventoryItemById(fulfilledItem.itemId);
             if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
                 toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemName}". Available: ${stockItem?.quantity || 0}. Requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
                 return;
             }
-            if(stockItem) {
-                fulfillmentItemsForRecord.push({
-                    inventoryItemId: stockItem.id,
-                    itemName: getDisplayValue(stockItem.name),
-                    quantityIssued: fulfilledItem.quantityIssued,
-                });
-            }
         }
         
-        const newFulfillment = await addFulfillmentToStore({
-            items: fulfillmentItemsForRecord,
+        const fulfillmentPayload = {
+            items: itemsToProcess.map(item => ({
+                inventoryItemId: item.itemId,
+                itemName: item.itemName,
+                quantityIssued: item.quantityIssued,
+            })),
             recipientId: issuedToUserOrGrade.id,
             issuedToType: values.recipientType,
             type: values.requisitionId ? 'Requisition' : 'Impromptu',
             notes: values.notes,
             ...(values.requisitionId && { requisitionId: values.requisitionId }),
-        });
+        };
+
+        const newFulfillment = addFulfillmentToStore(fulfillmentPayload as any);
 
         if (newFulfillment) {
+            // Update inventory for each item
+            for (const item of newFulfillment.items) {
+                 if(item.inventoryItemId) {
+                    const stockItem = getInventoryItemById(item.inventoryItemId);
+                    if(stockItem) {
+                        updateInventoryItem(item.inventoryItemId, {
+                            quantity: stockItem.quantity - item.quantityIssued,
+                        });
+                    }
+                 }
+            }
+
+            // If linked to a requisition, update its status
+            if (newFulfillment.requisitionId) {
+                const req = getRequisitionById(newFulfillment.requisitionId);
+                if (req) {
+                    const allFulfillmentsForReq = [
+                        ...getFulfillmentsByRequisitionId(newFulfillment.requisitionId),
+                        newFulfillment,
+                    ];
+                    
+                    let allItemsFullyFulfilled = true;
+                    let atLeastOneItemPartiallyFulfilled = false;
+
+                    for (const reqItem of req.items) {
+                        const totalIssued = allFulfillmentsForReq
+                            .flatMap(f => f.items)
+                            .filter(fi => fi.inventoryItemId === reqItem.inventoryItemId || fi.itemName === reqItem.itemName)
+                            .reduce((sum, fi) => sum + fi.quantityIssued, 0);
+
+                        if (totalIssued < reqItem.quantityRequested) {
+                            allItemsFullyFulfilled = false;
+                        }
+                        if (totalIssued > 0) {
+                            atLeastOneItemPartiallyFulfilled = true;
+                        }
+                    }
+                    
+                    let newStatus: RequisitionStatus = req.status;
+                    if (allItemsFullyFulfilled) {
+                        newStatus = 'Issued';
+                    } else if (atLeastOneItemPartiallyFulfilled) {
+                        newStatus = 'PartiallyIssued';
+                    }
+
+                    if (newStatus !== req.status) {
+                        updateRequisitionStatus(req.id, newStatus);
+                    }
+                }
+            }
+            
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
         } else {
             toast({ title: "Error", description: useFulfillmentStore.getState().error || "Failed to record fulfillment.", variant: "destructive" });
         }
-    }, [staffMembers, grades, getInventoryItemById, addFulfillmentToStore, toast, closeAddFulfillmentDialog]);
+    }, [staffMembers, grades, getInventoryItemById, addFulfillmentToStore, updateInventoryItem, getRequisitionById, getFulfillmentsByRequisitionId, updateRequisitionStatus, toast, closeAddFulfillmentDialog]);
 
 
     const executeBatchDeleteFulfillment = React.useCallback(async () => {
@@ -643,7 +691,7 @@ export default function FulfillmentPage() {
                                                     {req.isAmended && <Badge variant="outline" className="ml-2 text-xs">Amended</Badge>}
                                                 </TableCell>
                                                 <TableCell><ClientOnlyDate date={req.dateRequested} /></TableCell>
-                                                <TableCell>{getDisplayValue(req.requestedByStaffId) || getDisplayValue(req.requestedByGradeId)} ({getDisplayValue(req.requestedByType)})</TableCell>
+                                                <TableCell>{getDisplayValue(req.requestedByStaff?.name) || getDisplayValue(req.requestedByGrade?.name)} ({getDisplayValue(req.requestedByType)})</TableCell>
                                                 <TableCell className="hidden md:table-cell truncate max-w-xs">{req.items.map(item => `${getDisplayValue(item.itemName)} (${item.quantityRequested})`).join(', ')}</TableCell>
                                                 <TableCell><Badge variant={getRequisitionStatusBadgeVariant(req.status)} className="whitespace-nowrap">{getDisplayValue(req.status)}</Badge></TableCell>
                                                 <TableCell className="text-right">
@@ -796,7 +844,7 @@ export default function FulfillmentPage() {
                         </DialogHeader>
                         {viewingFulfillment ? (
                             <div className="grid gap-3 py-4 text-sm max-h-[60vh] overflow-y-auto">
-                                <p><span className="font-semibold">Fulfilled To:</span> {getDisplayValue(viewingFulfillment.issuedToStaffId) || getDisplayValue(viewingFulfillment.issuedToGradeId)} ({getDisplayValue(viewingFulfillment.issuedToType)})</p>
+                                <p><span className="font-semibold">Fulfilled To:</span> {getDisplayValue(viewingFulfillment.issuedToStaff?.name) || getDisplayValue(viewingFulfillment.issuedToGrade?.name)} ({getDisplayValue(viewingFulfillment.issuedToType)})</p>
                                 <p><span className="font-semibold">Fulfilled By:</span> {getDisplayValue(viewingFulfillment.issuedBy?.name) || getDisplayValue(viewingFulfillment.issuedById)}</p>
                                 <div className="flex items-center"><span className="font-semibold mr-1">Type:</span> <Badge variant={viewingFulfillment.type === 'Requisition' ? 'secondary' : 'outline'}>{getDisplayValue(viewingFulfillment.type)}</Badge></div>
                                 {viewingFulfillment.requisitionId && <p><span className="font-semibold">Requisition No:</span> {getDisplayValue(getRequisitionById(viewingFulfillment.requisitionId)?.requisitionNumber) || viewingFulfillment.requisitionId}</p>}
@@ -829,7 +877,7 @@ export default function FulfillmentPage() {
                         {viewingRequisition ? (
                             <div className="grid gap-4 py-4 max-h-[60vh] overflow-y-auto pr-2">
                                 <div className="space-y-1">
-                                    <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaffId) || getDisplayValue(viewingRequisition.requestedByGradeId)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
+                                    <div className="flex items-center"><strong className="font-semibold mr-1">Requested By:</strong> {getDisplayValue(viewingRequisition.requestedByStaff?.name) || getDisplayValue(viewingRequisition.requestedByGrade?.name)} ({getDisplayValue(viewingRequisition.requestedByType)})</div>
                                     <div className="flex items-center"><strong className="font-semibold mr-1">Status:</strong> <Badge variant={getRequisitionStatusBadgeVariant(viewingRequisition.status)}>{getDisplayValue(viewingRequisition.status)}</Badge></div>
                                     {viewingRequisition.reason && <p><span className="font-semibold">Reason:</span> {getDisplayValue(viewingRequisition.reason)}</p>}
                                     {viewingRequisition.approvedById && <p><span className="font-semibold">Approved By:</span> {getDisplayValue(staffMembers.find(s=>s.id === viewingRequisition.approvedById)?.name || viewingRequisition.approvedById)}</p>}
