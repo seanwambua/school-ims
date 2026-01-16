@@ -309,12 +309,11 @@ export default function FulfillmentPage() {
 
     const handleAddFulfillmentSubmit = React.useCallback(async (values: FulfillmentFormValues) => {
         const itemsToProcess = values.items.filter(item => item.quantityIssued > 0);
-
         if (itemsToProcess.length === 0) {
             toast({ title: "No Items to Fulfill", description: "Please specify a quantity greater than 0 for at least one item.", variant: "destructive" });
             return;
         }
-        
+
         const newFulfillment = await addFulfillmentToStore({
             items: itemsToProcess.map(item => ({
                 inventoryItemId: item.itemId,
@@ -331,27 +330,22 @@ export default function FulfillmentPage() {
         if (newFulfillment) {
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
-            fetchItems(); // Re-fetch items to get updated stock
-            if (newFulfillment.requisitionId) {
-                fetchRequisitions(); // Re-fetch requisitions to get updated status
-            }
         } else {
             toast({ title: "Error", description: useFulfillmentStore.getState().error || "Failed to record fulfillment.", variant: "destructive" });
         }
-    }, [addFulfillmentToStore, toast, closeAddFulfillmentDialog, fetchItems, fetchRequisitions]);
+    }, [addFulfillmentToStore, toast, closeAddFulfillmentDialog]);
 
 
     const executeBatchDeleteFulfillment = React.useCallback(async () => {
         const success = await deleteMultipleFulfillments(selectedFulfillmentIds);
         if(success) {
             toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
-            fetchItems(); // Re-fetch items to reflect reverted stock
-            fetchRequisitions(); // Re-fetch requisitions in case their status changed
         } else {
-            toast({ title: "Batch Delete Failed", description: useFulfillmentStore.getState().error || "Failed to delete fulfillment records.", variant: "destructive" });
+            toast({ title: "Batch Delete Failed", description: useFulfillmentStore.getState().error || "Failed to delete one or more fulfillment records.", variant: "destructive" });
         }
-        setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
-    }, [deleteMultipleFulfillments, selectedFulfillmentIds, toast, fetchItems, fetchRequisitions]);
+        setIsBatchDeleteFulfillmentDialogOpen(false); 
+        setSelectedFulfillmentIds([]);
+    }, [deleteMultipleFulfillments, selectedFulfillmentIds, toast]);
 
     const handleSelectAllFulfillments = React.useCallback((checked: boolean | 'indeterminate') => {
       if (checked === true) setSelectedFulfillmentIds(currentFulfillmentRecords.map(f => f.id));
@@ -871,7 +865,7 @@ export default function FulfillmentPage() {
 
 
                 <AlertDialog open={isBatchDeleteFulfillmentDialogOpen} onOpenChange={setIsBatchDeleteFulfillmentDialogOpen}>
-                    <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Selected Fulfillment Records?</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete {selectedFulfillmentIds.length} fulfillment record(s)? This action cannot be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeBatchDeleteFulfillment} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete Records</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+                    <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete Selected Fulfillment Records?</AlertDialogTitle><AlertDialogDescription>Are you sure you want to delete {selectedFulfillmentIds.length} fulfillment record(s)? This action cannot be undone and will revert inventory stock levels.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={executeBatchDeleteFulfillment} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete Records</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
                 </AlertDialog>
 
                 {requisitionAboutToBeDeleted && (

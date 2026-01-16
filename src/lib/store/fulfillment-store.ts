@@ -4,6 +4,8 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Fulfillment, FulfillmentType, FulfillmentItem as FulfillmentItemTypePrisma, StaffMember, Grade } from '@prisma/client';
 import type { Requisition } from '@/lib/types';
 import { generateId } from '@/lib/utils';
+import { useInventoryStore } from './inventory-store';
+import { useRequisitionStore } from './requisition-store';
 
 const fulfillmentDateFields = ['updatedAt', 'dateIssued', 'createdAt'];
 
@@ -74,11 +76,15 @@ export const useFulfillmentStore = create(
                 throw new Error(errorData.message);
             }
             const newFulfillment = await response.json();
-            set(state => ({
-                fulfillments: [...state.fulfillments, newFulfillment].sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
-                isLoading: false,
-                lastUpdated: new Date()
-            }));
+            
+            // Refetch all related data to ensure consistency after the API transaction
+            await get().fetchFulfillments();
+            await useInventoryStore.getState().fetchItems();
+            if (newFulfillment.requisitionId) {
+                await useRequisitionStore.getState().fetchRequisitions();
+            }
+
+            set({ isLoading: false });
             return newFulfillment;
         } catch (error: any) {
             console.error("Error adding fulfillment:", error);
@@ -95,11 +101,14 @@ export const useFulfillmentStore = create(
                 const errorData = await response.json().catch(() => ({ message: 'Failed to delete fulfillment' }));
                 throw new Error(errorData.message);
             }
-            set(state => ({
-                fulfillments: state.fulfillments.filter(f => f.id !== fulfillmentId),
-                isLoading: false,
-                lastUpdated: new Date()
-            }));
+            
+            // Refetch all related data to ensure consistency after stock reversion and status updates
+            await get().fetchFulfillments();
+            await useInventoryStore.getState().fetchItems();
+            // We need to fetch requisitions in case its status was reverted
+            await useRequisitionStore.getState().fetchRequisitions();
+            
+            set({ isLoading: false });
             return true;
         } catch (error: any) {
             console.error("Error deleting fulfillment:", error);
@@ -114,15 +123,20 @@ export const useFulfillmentStore = create(
         try {
           // This executes deletes sequentially. For true parallel, Promise.all would be used.
           for (const id of fulfillmentIds) {
-            await get().deleteFulfillment(id);
+            const success = await get().deleteFulfillment(id);
+            if (!success) {
+                allSucceeded = false;
+                // The error from deleteFulfillment is already set in the store state.
+                // Stop here to prevent further failures.
+                break;
+            }
           }
-          // After loop, fetch latest state to ensure consistency
-          await get().fetchFulfillments();
         } catch (error: any) {
           allSucceeded = false;
           console.error("Error in batch deleting fulfillments:", error);
           set({ isLoading: false, error: error.message });
         }
+        set({ isLoading: false });
         return allSucceeded;
       },
 
@@ -217,7 +231,3 @@ export const useFulfillmentStore = create(
     }
   )
 );
-
-if (typeof window !== 'undefined') {
-  useFulfillmentStore.getState().fetchFulfillments();
-}
