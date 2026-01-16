@@ -80,7 +80,7 @@ const pageVariants = {
 
 export default function FulfillmentPage() {
     const { fulfillments, deleteFulfillment, deleteMultipleFulfillments, addFulfillment: addFulfillmentToStore, getFulfillmentsByRequisitionId, setFulfillments: setFulfillmentsInStore, fetchFulfillments } = useFulfillmentStore();
-    const { getItemById: getInventoryItemById, updateItem: updateInventoryItem, items: inventoryItems, fetchItems } = useInventoryStore();
+    const { getItemById: getInventoryItemById, items: inventoryItems, fetchItems } = useInventoryStore();
     const { staffMembers, grades, fetchStaffMembers, fetchGrades } = useSettingsStore();
     const {
         requisitions, getRequisitionById, updateRequisitionStatus,
@@ -308,42 +308,20 @@ export default function FulfillmentPage() {
 
 
     const handleAddFulfillmentSubmit = React.useCallback(async (values: FulfillmentFormValues) => {
-        const issuedToUserOrGrade = values.recipientType === 'Staff'
-            ? staffMembers.find(s => s.id === values.recipientId)
-            : grades.find(g => g.id === values.recipientId);
-
-        if (!issuedToUserOrGrade) {
-            toast({ title: "Error", description: "Invalid recipient selected.", variant: "destructive" });
-            return;
-        }
-
         const itemsToProcess = values.items.filter(item => item.quantityIssued > 0);
 
         if (itemsToProcess.length === 0) {
             toast({ title: "No Items to Fulfill", description: "Please specify a quantity greater than 0 for at least one item.", variant: "destructive" });
             return;
         }
-
-        const fulfillmentItemsForRecord: Array<Omit<FulfillmentItem, 'id'|'fulfillmentId'|'createdAt'|'updatedAt'>> = [];
-
-        for (const fulfilledItem of itemsToProcess) {
-            const stockItem = getInventoryItemById(fulfilledItem.itemId);
-            if (!stockItem || stockItem.quantity < fulfilledItem.quantityIssued) {
-                toast({ title: "Insufficient Stock", description: `Not enough stock for "${stockItem?.name || fulfilledItem.itemName}". Available: ${stockItem?.quantity || 0}. Requested: ${fulfilledItem.quantityIssued}`, variant: "destructive" });
-                return;
-            }
-            if(stockItem) {
-                fulfillmentItemsForRecord.push({
-                    inventoryItemId: stockItem.id,
-                    itemName: getDisplayValue(stockItem.name),
-                    quantityIssued: fulfilledItem.quantityIssued,
-                });
-            }
-        }
         
-        const newFulfillment = addFulfillmentToStore({
-            items: fulfillmentItemsForRecord,
-            recipientId: issuedToUserOrGrade.id,
+        const newFulfillment = await addFulfillmentToStore({
+            items: itemsToProcess.map(item => ({
+                inventoryItemId: item.itemId,
+                itemName: item.itemName,
+                quantityIssued: item.quantityIssued,
+            })),
+            recipientId: values.recipientId,
             issuedToType: values.recipientType,
             type: values.requisitionId ? 'Requisition' : 'Impromptu',
             notes: values.notes,
@@ -351,71 +329,29 @@ export default function FulfillmentPage() {
         });
 
         if (newFulfillment) {
-             // Update inventory for each item
-            for (const item of newFulfillment.items) {
-                 if(item.inventoryItemId) {
-                    const stockItem = getInventoryItemById(item.inventoryItemId);
-                    if(stockItem) {
-                        updateInventoryItem(item.inventoryItemId, {
-                            quantity: stockItem.quantity - item.quantityIssued,
-                        });
-                    }
-                 }
-            }
-            
-            // If linked to a requisition, update its status
-            if (newFulfillment.requisitionId) {
-                const req = getRequisitionById(newFulfillment.requisitionId);
-                if (req) {
-                    const allFulfillmentsForReq = getFulfillmentsByRequisitionId(newFulfillment.requisitionId);
-                    
-                    let allItemsFullyFulfilled = true;
-                    let atLeastOneItemPartiallyFulfilled = false;
-
-                    for (const reqItem of req.items) {
-                        const totalIssued = allFulfillmentsForReq
-                            .flatMap(f => f.items)
-                            .filter(fi => fi.inventoryItemId === reqItem.inventoryItemId || fi.itemName === reqItem.itemName)
-                            .reduce((sum, fi) => sum + fi.quantityIssued, 0);
-
-                        if (totalIssued < reqItem.quantityRequested) {
-                            allItemsFullyFulfilled = false;
-                        }
-                        if (totalIssued > 0) {
-                            atLeastOneItemPartiallyFulfilled = true;
-                        }
-                    }
-                    
-                    let newStatus: RequisitionStatus = req.status;
-                    if (allItemsFullyFulfilled) {
-                        newStatus = 'Issued';
-                    } else if (atLeastOneItemPartiallyFulfilled) {
-                        newStatus = 'PartiallyIssued';
-                    }
-
-                    if (newStatus !== req.status) {
-                        updateRequisitionStatus(req.id, newStatus);
-                    }
-                }
-            }
-
             toast({ title: "Items Fulfilled", description: "The fulfillment has been recorded and stock updated." });
             closeAddFulfillmentDialog();
+            fetchItems(); // Re-fetch items to get updated stock
+            if (newFulfillment.requisitionId) {
+                fetchRequisitions(); // Re-fetch requisitions to get updated status
+            }
         } else {
             toast({ title: "Error", description: useFulfillmentStore.getState().error || "Failed to record fulfillment.", variant: "destructive" });
         }
-    }, [staffMembers, grades, getInventoryItemById, addFulfillmentToStore, updateInventoryItem, getRequisitionById, getFulfillmentsByRequisitionId, updateRequisitionStatus, toast, closeAddFulfillmentDialog]);
+    }, [addFulfillmentToStore, toast, closeAddFulfillmentDialog, fetchItems, fetchRequisitions]);
 
 
     const executeBatchDeleteFulfillment = React.useCallback(async () => {
         const success = await deleteMultipleFulfillments(selectedFulfillmentIds);
         if(success) {
             toast({ title: `${selectedFulfillmentIds.length} Fulfillment Record(s) Deleted`, description: "Selected fulfillment records have been removed." });
+            fetchItems(); // Re-fetch items to reflect reverted stock
+            fetchRequisitions(); // Re-fetch requisitions in case their status changed
         } else {
             toast({ title: "Batch Delete Failed", description: useFulfillmentStore.getState().error || "Failed to delete fulfillment records.", variant: "destructive" });
         }
         setIsBatchDeleteFulfillmentDialogOpen(false); setSelectedFulfillmentIds([]);
-    }, [deleteMultipleFulfillments, selectedFulfillmentIds, toast]);
+    }, [deleteMultipleFulfillments, selectedFulfillmentIds, toast, fetchItems, fetchRequisitions]);
 
     const handleSelectAllFulfillments = React.useCallback((checked: boolean | 'indeterminate') => {
       if (checked === true) setSelectedFulfillmentIds(currentFulfillmentRecords.map(f => f.id));

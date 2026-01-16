@@ -4,7 +4,6 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Fulfillment, FulfillmentType, FulfillmentItem as FulfillmentItemTypePrisma, StaffMember, Grade } from '@prisma/client';
 import type { Requisition } from '@/lib/types';
 import { generateId } from '@/lib/utils';
-// Removed encryptedLocalStorage
 
 const fulfillmentDateFields = ['updatedAt', 'dateIssued', 'createdAt'];
 
@@ -25,9 +24,9 @@ interface FulfillmentState {
       notes?: string;
     },
     dateIssued?: Date
-  ) => Fulfillment | null;
-  deleteFulfillment: (fulfillmentId: string) => boolean;
-  deleteMultipleFulfillments: (fulfillmentIds: string[]) => boolean;
+  ) => Promise<Fulfillment | null>;
+  deleteFulfillment: (fulfillmentId: string) => Promise<boolean>;
+  deleteMultipleFulfillments: (fulfillmentIds: string[]) => Promise<boolean>;
   getFulfillmentsByRequisitionId: (requisitionId: string) => Fulfillment[];
   getFulfillmentsByPeriod: (startDate: Date, endDate: Date, type?: FulfillmentType) => Fulfillment[];
   countFulfillmentsToday: (type?: FulfillmentType) => number;
@@ -43,83 +42,88 @@ export const useFulfillmentStore = create(
       lastUpdated: null,
 
       fetchFulfillments: async () => {
-        set({ isLoading: false, lastUpdated: new Date() });
+        set({ isLoading: true, error: null });
+        try {
+          const response = await fetch('/api/fulfillments');
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'Failed to fetch fulfillments' }));
+            throw new Error(errorData.message);
+          }
+          const fulfillments = await response.json();
+          set({ 
+            fulfillments: fulfillments.sort((a: Fulfillment,b: Fulfillment) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
+            isLoading: false,
+            lastUpdated: new Date()
+          });
+        } catch (error: any) {
+          console.error("Error fetching fulfillments:", error);
+          set({ isLoading: false, error: error.message });
+        }
       },
 
-      addFulfillment: (fulfillmentData, dateIssued) => {
+      addFulfillment: async (fulfillmentData, dateIssued) => {
+        set({ isLoading: true, error: null });
         try {
-          const now = new Date();
-          const currentUserId = "local-user"; 
-
-          const newFulfillment: Fulfillment = {
-            id: generateId('ful'),
-            issuedToType: fulfillmentData.issuedToType,
-            issuedToStaffId: fulfillmentData.issuedToType === 'Staff' ? fulfillmentData.recipientId : null,
-            issuedToGradeId: fulfillmentData.issuedToType === 'Grade' ? fulfillmentData.recipientId : null,
-            issuedById: currentUserId,
-            type: fulfillmentData.type,
-            requisitionId: fulfillmentData.requisitionId || null,
-            notes: fulfillmentData.notes || null,
-            dateIssued: dateIssued || now,
-            userId: currentUserId,
-            createdAt: now,
-            updatedAt: now,
-            items: fulfillmentData.items.map(item => ({
-              id: generateId('fulitem'),
-              fulfillmentId: '', // Will be set below
-              inventoryItemId: item.inventoryItemId,
-              itemName: item.itemName,
-              quantityIssued: item.quantityIssued,
-              createdAt: now,
-              updatedAt: now,
-            })),
-          };
-          newFulfillment.items.forEach(item => item.fulfillmentId = newFulfillment.id);
-
-          set((state) => ({
-            fulfillments: [...state.fulfillments, newFulfillment].sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
-            isLoading: false,
-            error: null,
-            lastUpdated: new Date()
-          }));
-          return newFulfillment;
-        } catch (e) {
-            console.error("Error adding fulfillment locally:", e);
-            set({ error: "Failed to add fulfillment locally" });
+            const response = await fetch('/api/fulfillments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...fulfillmentData, dateIssued }),
+            });
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({ message: 'Failed to record fulfillment' }));
+                throw new Error(errorData.message);
+            }
+            const newFulfillment = await response.json();
+            set(state => ({
+                fulfillments: [...state.fulfillments, newFulfillment].sort((a,b) => new Date(b.dateIssued).getTime() - new Date(a.dateIssued).getTime()),
+                isLoading: false,
+                lastUpdated: new Date()
+            }));
+            return newFulfillment;
+        } catch (error: any) {
+            console.error("Error adding fulfillment:", error);
+            set({ isLoading: false, error: error.message });
             return null;
         }
       },
 
-      deleteFulfillment: (fulfillmentId) => {
+      deleteFulfillment: async (fulfillmentId) => {
+        set({ isLoading: true, error: null });
         try {
-          set((state) => ({
-            fulfillments: state.fulfillments.filter((f) => f.id !== fulfillmentId),
-            isLoading: false,
-            error: null,
-            lastUpdated: new Date()
-          }));
-          return true;
-        } catch (e) {
-            console.error("Error deleting fulfillment locally:", e);
-            set({ error: "Failed to delete fulfillment locally" });
+            const response = await fetch(`/api/fulfillments/${fulfillmentId}`, { method: 'DELETE' });
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({ message: 'Failed to delete fulfillment' }));
+                throw new Error(errorData.message);
+            }
+            set(state => ({
+                fulfillments: state.fulfillments.filter(f => f.id !== fulfillmentId),
+                isLoading: false,
+                lastUpdated: new Date()
+            }));
+            return true;
+        } catch (error: any) {
+            console.error("Error deleting fulfillment:", error);
+            set({ isLoading: false, error: error.message });
             return false;
         }
       },
 
-      deleteMultipleFulfillments: (fulfillmentIds) => {
+      deleteMultipleFulfillments: async (fulfillmentIds) => {
+        set({ isLoading: true, error: null });
+        let allSucceeded = true;
         try {
-            set(state => ({
-                fulfillments: state.fulfillments.filter(f => !fulfillmentIds.includes(f.id)),
-                isLoading: false,
-                error: null,
-                lastUpdated: new Date()
-            }));
-            return true;
-        } catch (e) {
-            console.error("Error deleting multiple fulfillments locally:", e);
-            set({ error: "Failed to delete multiple fulfillments locally" });
-            return false;
+          // This executes deletes sequentially. For true parallel, Promise.all would be used.
+          for (const id of fulfillmentIds) {
+            await get().deleteFulfillment(id);
+          }
+          // After loop, fetch latest state to ensure consistency
+          await get().fetchFulfillments();
+        } catch (error: any) {
+          allSucceeded = false;
+          console.error("Error in batch deleting fulfillments:", error);
+          set({ isLoading: false, error: error.message });
         }
+        return allSucceeded;
       },
 
       getFulfillmentsByRequisitionId: (requisitionId: string) => {
@@ -148,7 +152,7 @@ export const useFulfillmentStore = create(
     }),
     {
       name: 'fulfillment-storage',
-      storage: createJSONStorage(() => localStorage, { // Changed to localStorage
+      storage: createJSONStorage(() => localStorage, { 
          replacer: (key, value) => {
           if (fulfillmentDateFields.includes(key) && value instanceof Date) {
             return value.toISOString();
@@ -203,10 +207,12 @@ export const useFulfillmentStore = create(
           return value;
         },
       }),
-      version: 4, // Incremented version
+      version: 4, 
       migrate: (persistedState: unknown, version: number) => {
-        console.log(`Migrating fulfillment-storage from version ${version} to 4 (encryption removed).`);
-        return persistedState as FulfillmentState;
+        console.log(`Migrating fulfillment-storage from version ${version} to 4 (API integration).`);
+        const state = persistedState as FulfillmentState;
+        // Basic migration: just return state. A more complex one might clear API-fetched data.
+        return { ...state, isLoading: false, error: null };
       },
     }
   )
