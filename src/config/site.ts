@@ -40,6 +40,11 @@ export const siteConfig = {
       icon: Users, 
     },
     {
+      title: 'Grades',
+      href: '/grades',
+      icon: BookOpen,
+    },
+    {
       title: 'Reports',
       href: '/reports',
       icon: BarChart,

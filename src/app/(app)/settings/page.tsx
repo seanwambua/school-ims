@@ -44,6 +44,7 @@ import { StaffManagementSection } from '@/components/management/StaffManagementS
 import { GradesManagementSection } from '@/components/management/GradesManagementSection';
 import { getDisplayValue } from '@/lib/utils';
 import type { Category, Unit, Supplier } from '@/lib/types'; // Import types
+import Link from 'next/link';
 
 
 type SettingType = 'category' | 'unit' | 'supplier';
@@ -276,14 +277,6 @@ const EditableNameList: React.FC<EditableNameListProps> = ({
   );
 };
 
-const StaffManagementPopoverContent: React.FC = () => {
-    return <StaffManagementSection />;
-};
-
-const GradesManagementPopoverContent: React.FC = () => {
-    return <GradesManagementSection />;
-};
-
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
   visible: {
@@ -323,44 +316,8 @@ export default function SettingsPage() {
       animate="visible"
     >
       <h1 className="text-2xl sm:text-3xl font-bold">Settings</h1>
-
+        
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <Card>
-              <CardHeader><CardTitle>Manage Staff Members</CardTitle><CardDescription>Add, edit, or remove staff members.</CardDescription></CardHeader>
-              <CardContent className="flex justify-center items-center py-6 relative aspect-video">
-                <Users className="h-20 w-20 text-muted-foreground" data-ai-hint="team people"/>
-              </CardContent>
-              <CardFooter>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button className="w-full">Manage Staff <Cog className="ml-2 h-4 w-4" /></Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-full max-w-lg sm:max-w-xl md:max-w-2xl lg:max-w-3xl p-0" align="center">
-                    <StaffManagementPopoverContent />
-                  </PopoverContent>
-                </Popover>
-              </CardFooter>
-          </Card>
-
-          <Card>
-              <CardHeader><CardTitle>Manage Grades/Classes</CardTitle><CardDescription>Add, edit, or remove grades or classes.</CardDescription></CardHeader>
-              <CardContent className="flex justify-center items-center py-6 relative aspect-video">
-                 <BookOpen className="h-20 w-20 text-muted-foreground" data-ai-hint="education classroom"/>
-              </CardContent>
-              <CardFooter>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button className="w-full">Manage Grades <Cog className="ml-2 h-4 w-4" /></Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl p-0" align="center">
-                     <GradesManagementPopoverContent />
-                  </PopoverContent>
-                </Popover>
-              </CardFooter>
-          </Card>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <EditableNameList
           title="Item Categories"
           description="Manage categories for inventory items."
@@ -388,11 +345,26 @@ export default function SettingsPage() {
           description="Manage list of suppliers."
           itemType="supplier"
           items={storeSuppliers}
-          onAdd={(data, type) => addSupplier(data as SupplierFormValuesLocal)}
-          onUpdate={(id, data, type) => updateSupplier(id, data as SupplierFormValuesLocal)}
+          onAdd={(data, type) => addSupplier(data as SupplierFormValues)}
+          onUpdate={(id, data, type) => updateSupplier(id, data as SupplierFormValues)}
           onDelete={(id, type) => deleteSupplier(id)}
           isLoading={!isClient || isLoadingSettings}
         />
+        
+        <Card>
+            <CardHeader>
+                <CardTitle>Manage Staff & Grades</CardTitle>
+                <CardDescription>Access dedicated pages for managing people and classes.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4 pt-2">
+                <Button asChild>
+                    <Link href="/staff">Manage Staff <Users className="ml-2 h-4 w-4" /></Link>
+                </Button>
+                <Button asChild>
+                    <Link href="/grades">Manage Grades <BookOpen className="ml-2 h-4 w-4" /></Link>
+                </Button>
+            </CardContent>
+        </Card>
       </div>
     </fm.div>
   );
